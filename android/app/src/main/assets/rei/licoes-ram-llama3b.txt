@@ -1,0 +1,1630 @@
+recomendacao|Você já assistiu algum anime com personagens que se parecem com você?
+recomendacao|Qual é o seu anime favorito de estudo?
+recomendacao|Você gostaria de saber mais sobre anime brasileiros?
+recomendacao|Qual é o seu gênero de anime favorito?
+recomendacao|Você já participou de um estudo de anime em sua escola?
+recomendacao|Qual é o seu anime preferido de meios-tempos?
+recomendacao|Você gostaria de conhecer mais sobre o universo anime?
+recomendacao|Você já assistiu algum anime com uma trama inspirada em livros?
+recomendacao|Qual é o seu anime de mais tempo de duração?
+recomendacao|Você gostaria de saber mais sobre a importância da diversidade em anime?
+recomendacao|Pergunta | Resposta |
+recomendacao|Você gosta de anime com personagens fortes e independentes? | Sim/Não |
+recomendacao|Qual é o seu anime favorito e por que você o ama? |  |
+recomendacao|Você acha que a qualidade de uma animes é determinada por sua história ou por seus personagens? | Sim/Não |
+recomendacao|Você costuma assistir anime ao vivo ou pré-roll? | Sim/Não |
+recomendacao|Você acha que os animes podem influenciar negativamente a sociedade? | Sim/Não |
+recomendacao|Você gosta de assistir a animes com temas de romance ou drama? | Sim/Não |
+recomendacao|Você acha que os animes podem ser uma forma de expressão cultural eficaz? | Sim/Não |
+comunidade|O que você gosta de assistir nos animes?
+comunidade|Você prefere assistir animes de gênero específico?
+comunidade|Quais são os seus hobbies fora de assistir animes?
+comunidade|Qual é a sua cidade natal e qual a sua biblioteca local favorita?
+comunidade|Você acha que os animes ajudam na formação de cidadãos mais cultos?
+comunidade|Você tem um anime favorito e qual é?
+comunidade|Você acredita que os animes possam influenciar a cultura popular?
+comunidade|Qual é a sua opinião sobre a importância da preservação da cultura japonesa?
+comunidade|Você gostaria de criar uma biblioteca de animes em sua cidade?
+comunidade|Você acha que os animes podem ser uma ferramenta de educação para crianças?
+comunidade|Quem é o seu personagem favorito e o que o faz querer?
+comunidade|Você já assistiu a uma animes que mudou a sua perspectiva sobre a vida?
+comunidade|Qual animes que você acha mais influente nos últimos anos?
+comunidade|Se você tivesse que escolher um animes para representar a sua personalidade, qual seria?
+comunidade|Você já se identificou com um personagem de animes de uma maneira tão forte que foi como se fosse ele mesmo?
+comunidade|Qual animes que você acha mais perfeito para um fim de semana relaxante?
+comunidade|Você já assistiu a um animes que você não gostou, mas que foi bom para o seu desenvolvimento como pessoa?
+comunidade|Qual animes que você acha mais interessante para uma série de filmes?
+comunidade|Se você tivesse que escolher um animes para passar a um amigo que não gosta de anime, qual seria?
+comunidade|Você já se sentiu ansioso ou nervoso enquanto assistia a um animes?
+contexto_continuacao|Continuação | Pergunta |
+contexto_continuacao|Estou procurando por um anime que combine ação e comédia. | Qual é o seu anime favorito de ação? |
+contexto_continuacao|Não, eu prefiro anime com uma trama mais complexa. | Qual é o seu anime favorito de ficção científica? |
+contexto_continuacao|Eu gostaria de saber se a ReiAnix tem novos lançamentos. | Você sabia que a ReiAnix tem uma seção de filmes de anime? |
+contexto_continuacao|Eu estou procurando por um anime com personagens secundários interessantes. | Qual é o seu anime favorito com personagens secundários bem desenvolvidos? |
+contexto_continuacao|Eu gostaria de saber se a ReiAnix tem uma comunidade ativa. | Você sabia que a ReiAnix tem um fórum para discutir sobre anime? |
+contexto_continuacao|Eu estou procurando por um anime com uma animação de alta qualidade. | Qual é o seu anime favorito com animação de alta qualidade? |
+contexto_continuacao|Eu gostaria de saber se a ReiAnix tem uma lista de recomendações. | Você sabia que a ReiAnix tem uma lista de recomendações de anime? |
+contexto_continuacao|Eu estou procurando por um anime com uma trama inspirada em livros. | Qual é o seu anime favorito inspirado em livros? |
+contexto_continuacao|Eu gostaria de saber se a ReiAnix tem uma seção de anime clássico. | Você sabia que a ReiAnix tem uma seção de anime clássico?
+contexto_continuacao|Você está assistindo o anime "Demon Slayer" e você gosta de uma determinada personagem, mas você não sabe mais nada dele?
+contexto_continuacao|Qual é o nome do personagem principal de "Demon Slayer"?
+contexto_continuacao|Você está procurando por novos animes para assistir, mas não sabe mais nada sobre eles?
+contexto_continuacao|Qual é a aplicação de você que está assistindo o ReiAnix?
+contexto_continuacao|Você está assistindo "Attack on Titan" e está pensando em assistir outro anime de ação e suspense?
+contexto_continuacao|Qual é o tipo de ação que você prefere na sua anime favorito?
+contexto_continuacao|Você está procurando por um anime de fantasia com personagens mágicos?
+contexto_continuacao|Qual é o tipo de fantasia que você mais gosta?
+contexto_continuacao|Você está assistindo "Fullmetal Alchemist: Brotherhood" e está pensando em assistir outro anime de aventura?
+contexto_continuacao|Qual é a sua razão para assistir um anime de aventura?
+capacidade|O que você acha do anime "Attack on Titan"?
+capacidade|Você preferiria assistir a um anime de ação ou de drama?
+capacidade|Qual é o seu anime favorito de todos os tempos?
+capacidade|Você acha que os estúdios de anime deveriam criar mais anime de séries?
+capacidade|Você gosta de assistir a anime com histórias complexas ou simples?
+capacidade|Qual é o seu gênero de anime preferido (ação, comédia, romance, etc.)?
+capacidade|Você acha que os anime devem ser mais representativos da cultura japonesa?
+capacidade|Você gostaria de assistir a um anime com um elenco mais diverso?
+capacidade|Você acha que os anime devem ser mais focados em temas sociais?
+capacidade|Quem é o criador da app ReiAnix?
+capacidade|Qual é o melhor anime de sua lista favorita?
+capacidade|O que você achou do anime "Attack on Titan"?
+capacidade|Qual é o anime mais antigo que você assistiu?
+capacidade|Você gosta mais de anime de action ou romance?
+capacidade|Qual é o anime que mais fez você chorar?
+capacidade|Você assistiu ao anime "One Piece" desde o início ou adicionou a partir de algum momento?
+capacidade|Qual anime é mais adictivo?
+capacidade|Qual é o seu anime favorito que foi cancelado?
+capacidade|Qual é o anime com mais episódios de sua lista favorita?
+capacidade|Capacidade | Pergunta |
+factual|Fato | Pergunta |
+factual|---- | --------- |
+factual|1,5 milhões de assinantes | Qual é o número de assinantes do Rei Anix? |
+factual|2021 | Em que ano foi lançado o Rei Anix? |
+factual|Brasil e Japão | Com que países o Rei Anix tem parceria? |
+factual|Ação e aventura | Qual o gênero principal do Rei Anix? |
+factual|300 episódios | Quanto tempo dura a série do Rei Anix? |
+factual|Vídeos de qualidade | Quais são os requisitos necessários para assistir os episódios? |
+factual|Comédia e ação | Quais são as principais características da série do Rei Anix? |
+factual|Fórmula de episódio | Qual é a fórmula de episódio do Rei Anix? |
+factual|Desenhos animados | O Rei Anix é um desenho animado em 2D ou 3D? |
+factual|Plataformas de streaming | No qual plataformas o Rei Anix está disponível? |
+opiniao|Opinião | Pergunta |
+opiniao|---------|-----------|
+opiniao|Excelente | Qual é o seu anime favorito de todos os tempos? |
+opiniao|Bom gosto | Você acha que as bibliotecas locais devem oferecer streaming de conteúdo de anime? |
+opiniao|Nada de especial | Qual é o gênero de anime que mais você assiste? |
+opiniao|Bom gosto | Você acredita que a tecnologia deve ser usada para melhorar a experiência de assistir a anime? |
+opiniao|Nada de especial | Qual é o anime que você gostaria de ver mais, mas não tem tempo de assistir? |
+opiniao|Excelente | Você acha que o Rei Anix oferece uma boa seleção de anime? |
+opiniao|Bom gosto | Você prefere assistir a anime em formato de TV ou em streaming? |
+opiniao|Nada de especial | Qual é o seu anime mais recente favorito? |
+opiniao|Bom gosto | Você acha que as bibliotecas locais devem oferecer eventos e atividades relacionadas a anime? |
+opiniao|Nada de especial | Qual é o seu anime que mais você recomenda para um novo assistente? |
+opiniao|Qual é a sua série de anime favorita?
+opiniao|Você acha que a qualidade dos animes pode ser melhorada?
+opiniao|Quais são as suas opiniões sobre a música nos animes?
+opiniao|Você acredita que os animes podem influenciar a cultura popular?
+opiniao|Você acha que os animes podem ser uma forma eficaz de expressar emoções?
+opiniao|Quais são as suas opiniões sobre a representação de personagens em animes?
+opiniao|Você acha que os animes podem ser uma forma de educação?
+opiniao|Quais são as suas opiniões sobre a exclusão de gêneros específicos de animes?
+social|Pergunta | Opção 1 | Opção 2 | Opção 3 | Opção 4 |
+social|--- | --- | --- | --- | --- |
+social|Você gosta de anime? | Sim | Não | Não sei | Não se aplica |
+social|Qual é a sua área de interesse? | Anime, mangá e música | Anime e video games | Anime e livros | Não se aplica |
+social|Qual é o seu anime preferido? | - | - | - | - |
+social|Você já esteve em uma biblioteca? | Sim | Não | Não sei | Não se aplica |
+social|Qual é a sua biblioteca favorita? | - | - | - | - |
+social|Você prefere ler ou assistir ao anime? | Ler | Assistir | Ambos | Não se aplica |
+social|Qual é o seu anime de estreia favorito? | - | - | - | - |
+social|Você acha que a tecnologia afeta a forma como consumimos conteúdo? | Sim | Não | Não sei | Não se aplica |
+social|Você prefere utilizar aplicativos ou sites para assistir anime? | Aplicativo | Site | Ambos | Não se aplica |
+social|Qual é o seu objetivo ao utilizar a app ReiAnix? | - | - | - | - |
+social|Qual é o seu anime favorito? | - |
+social|Quais animes você gostaria de ver mais? | - |
+social|Você tem um anime que o faça sorrir? | - |
+social|Quais personagens de anime você mais admira? | - |
+social|Qual é a sua série de anime favorita do ano? | - |
+social|Você gosta de animes românticos? | - |
+social|Qual é o seu anime mais recente? | - |
+social|Você prefere animes com muitas ações ou com uma trama mais suave? | - |
+ajuda_app|O que é o ReiAnix e como funciona?
+ajuda_app|Qual tipo de conteúdo é oferecido pela app ReiAnix?
+ajuda_app|Como consigo acessar meus aviãos no ReiAnix?
+ajuda_app|Por que não consigo encontrar meus anime favoritos no ReiAnix?
+ajuda_app|Quais são os benefícios de usar a app ReiAnix?
+ajuda_app|Como posso criar uma conta no ReiAnix?
+ajuda_app|Posso assistir a anime offline com a app ReiAnix?
+ajuda_app|O que é a biblioteca local do ReiAnix e como funciona?
+ajuda_app|Quais são os meus recursos disponíveis como usuário do ReiAnix?
+ajuda_app|Como posso contribuir com a biblioteca local do ReiAnix?
+ajuda_app|Quem é o protagonista de "Demon Slayer: Kimetsu no Yaiba"?
+ajuda_app|Qual é o nome do anime que conta a história de um grupo de jovens que lutam contra monstros em um mundo fantasia?
+ajuda_app|Quem é o principal vilão de "Attack on Titan"?
+ajuda_app|Qual é o nome do mundo que os personagens de "One Piece" estão tentando conquistar?
+ajuda_app|Quem é a personagem principal de "Naruto"?
+ajuda_app|Qual é o nome do anime que conta a história de um jovem que se torna um ninja?
+ajuda_app|Quem é o criador de "Haikyuu"?
+ajuda_app|Qual é o nome do anime que conta a história de um grupo de jovens que lutam contra monstros em uma escola?
+ajuda_app|Quem é a personagem principal de "Fullmetal Alchemist: Brotherhood"?
+ajuda_app|Qual é o nome do anime que conta a história de um jovem que viaja pelo tempo?
+memoria|Memória | Pergunta |
+memoria|O que é Rei Anix? | Uma app de anime para usuários |
+memoria|Qual é o objetivo do Rei Anix? | Aprender e compartilhar conhecimento |
+memoria|Quais são os principais fórmulas de pesquisa? | Bibliografia, referências e autores |
+memoria|O que é biblioteca local? | Coleção de livros e recursos |
+memoria|Quais são as principais coisas a considerar ao acessar bibliotecas locais? | Regras de uso, prazos de devolução |
+memoria|Qual é o conceito de bibliografia? | Lista de fontes de informação |
+memoria|Como é feita a pesquisa em uma biblioteca local? | Consultar catálogos e livros |
+memoria|Quais são as principais coisas para lembrar ao usar a internet para pesquisas? | Autenticidade, credibilidade |
+memoria|O que é a função do autores e das autoresas em uma biblioteca? | Participear da criação do conhecimento
+memoria|Qual é o nome do anime mais assistido no ReiAnix? | Qual anime você assistiu na última vez? |
+memoria|Qual é o gênero do anime "Attack on Titan"? | Qual é o seu anime favorito de todos os tempos? |
+memoria|Qual é o nome da plataforma para anotar anime favoritos? | Qual é a sua melhor anotação em AniList? |
+memoria|Quais são os três maiores gêneros de anime no ReiAnix? | Você tem algum anime que você não acaba de assistir? |
+memoria|Qual é a data de lançamento do seu primeiro anime? | Qual é o seu anime mais recente assistido? |
+memoria|Quem é o protagonista do anime "Naruto"? | Qual é o seu anime mais apreciado? |
+memoria|Qual é o nome da comunidade de anime no ReiAnix? | Você tem algum anime que não gosta? |
+memoria|Quais são as três categorias principais de anime no AniList? | Qual é a sua experiência com anime? |
+memoria|Qual é o seu anime favorito entre os mais recentes? | Você tem algum anime que você gostaria de ver?
+memoria|1 | Você acha que o Rei Anix é um serviço legal? |
+outro|Quem é o principal personagem da série "Haikyuu!!"?
+outro|Qual é o nome da série de animação sobre livros que você mencionou?
+outro|Qual é o nome do app que você usou para assistir à série "Attack on Titan"?
+outro|Qual é o nome do personagem que é o protagonista da série "Naruto"?
+outro|Qual é o nome da biblioteca pública local em que você gosta de frequentar?
+outro|Qual é o nome da série de animação sobre esportes que você mencionou?
+outro|Quem é o autor da série de manga "Fullmetal Alchemist"?
+outro|Qual é o nome da cidade onde se passa a série "One Piece"?
+outro|Qual é o nome do personagem que é o antagonista da série "Death Note"?
+outro|Qual é o nome do estúdio de anime que produziu a série "Dragon Ball"?
+outro|Qual é o nome do livro que você gostaria de ler mais?
+outro|Outro | Pergunta |
+outro|--------------------- | --------------------- |
+outro|ReiAnix é uma aplicação oficial de AniList | Qual é o seu anime favorito de todos os tempos? |
+outro|Você pode encontrar uma grande variedade de animes | Qual é o seu gênero de anime preferido? |
+outro|Com uma interface fácil de usar | Você assiste animes em que plataforma? |
+outro|Com recursos exclusivos e atualizações regulares | Qual é o seu anime mais recente assistido? |
+outro|Você pode criar uma lista pessoal de animes | Você segue algum anime de uma forma específica (e.g. simulado, dorama, etc.)? |
+outro|Com uma comunidade ativa e engajada | Qual é o seu anime com mais episódios? |
+outro|Com recursos de busca e filter | Você prefere animes com personagens mais complexos? |
+recomendacao|estou procurando por animes com personagens interessantes, manda uma lista de sugestões
+recomendacao|não tenho muito tempo, qual anime leve é o mais bom?
+recomendacao|quero ver algo novo, mas não sei se posso me comprometer com uma série toda
+recomendacao|estou cansado de animes com histórias longas, me indica algo curto
+recomendacao|estou procurando por animes de ação, mas sem muito violência, sugira alguma coisa
+recomendacao|quero ver algo com humor, mas não quero rir muito
+recomendacao|não sei se vou assistir, me dá uma dica sobre algum anime que seja bom
+recomendacao|estou procurando por animes de romance, mas sem muito sentimentalismo, sugira
+recomendacao|quero ver algo de ficção científica, mas não quero perder o controle do meu cérebro
+recomendacao|estou procurando por animes de aventura, com personagens fortes e histórias envolventes
+recomendacao|não sei se vou assistir, me dá uma sugestão de anime que seja fácil de entender
+recomendacao|estou procurando por animes de comédia, mas sem muito gírias ou jargões
+recomendacao|quero ver algo com personagens interessantes e histórias envolventes, manda
+recomendacao|não sei se vou continuar, me dá uma dica sobre algum anime que seja bom
+recomendacao|estou procurando por animes de fantasia, com mundo criativos e personagens fortes
+recomendacao|não sei se vou assistir, me dá uma sugestão de anime que seja leve e divertido
+recomendacao|estou procurando por animes de animação tradicional, com estilo próprio e personagens interessantes
+recomendacao|quero ver algo com história envolvente e personagens complexos, sugira algo
+recomendacao|não sei se vou assistir, me dá uma dica sobre algum anime que seja bem valorizado.
+recomendacao|estou com dor de cabeça, me ajuda a escolher um anime relaxante
+recomendacao|quero um anime com personagens animados, manda uma lista
+recomendacao|estou procurando por um anime de ação, mas não quero muito violento, o que é bom?
+recomendacao|me encontra um anime de humor, mas não muito comédia, manda ai
+recomendacao|estou com muita fome, me indica um anime de comida
+recomendacao|quero assistir a um anime de aventura, mas com um final feliz, manda uma sugestão
+recomendacao|estou procurando por um anime com personagens mais velhos, manda uma lista
+recomendacao|me ajuda a escolher um anime de romance, mas não muito choro, o que é bom?
+recomendacao|estou com muito estresse, me recomenda um anime de relaxamento, manda ai
+recomendacao|quero um anime com história, mas não muito longa, manda uma sugestão
+recomendacao|estou procurando por um anime de fantasia, mas sem monstros, manda uma lista
+recomendacao|me encontra um anime de música, mas não muito musical, manda ai
+recomendacao|estou com muita dor de ouvido, me ajuda a escolher um anime com som suave
+recomendacao|quero assistir a um anime de esportes, mas com um tom leve, manda uma sugestão
+recomendacao|estou procurando por um anime com personagens mais fracas, manda uma lista
+recomendacao|me recomenda um anime de suspense, mas não muito assustador, o que é bom?
+recomendacao|estou com muito sono, me ajuda a escolher um anime de sonhos, manda ai
+recomendacao|quero um anime com animação tradicional, manda uma lista
+recomendacao|estou procurando por um anime de comédia de situação, manda uma sugestão
+recomendacao|me encontra um anime de drama, mas sem muito choro, manda ai
+recomendacao|estou com muita dor de cabeça de novo, manda um anime de relaxamento, manda ai
+recomendacao|eu quero assistir a um anime de action pra hoje
+recomendacao|qual é o melhor anime de aventura de todos os tempos?
+recomendacao|me manda um anime leve pra assistir antes de dormir
+recomendacao|quais são os melhores animes de fantasia para iniciantes?
+recomendacao|estou procurando por um anime de romance com personagens fortes
+recomendacao|qual é o melhor anime de música para aprender a tocar guitarra?
+recomendacao|quais são as melhores animes de ciência-ficção para jovens?
+recomendacao|estou procurando por um anime de humor para compartilhar com amigos
+recomendacao|meu irmão gosta de anime de ação, manda um recomendo
+recomendacao|qual é o melhor anime de animes pra quem gosta de aventura?
+recomendacao|estou procurando por um anime de super-heróis para assistir com amigos
+recomendacao|qual é o melhor anime de comédia para adultos?
+recomendacao|meu melhor amigo gosta de anime de romance, manda um
+recomendacao|estou procurando por um anime de terror pra assistir sozinho
+recomendacao|qual é o melhor anime de animes pra quem gosta de fantasia?
+recomendacao|estou procurando por um anime de esportes pra assistir com amigos
+recomendacao|qual é o melhor anime de animes pra quem gosta de música?
+recomendacao|meu pai gosta de anime de ação, manda um recomendo
+recomendacao|estou procurando por um anime de animes pra quem gosta de ciência-ficção?
+recomendacao|estou com dor de cabeça, qual anime é leve para assistir?
+recomendacao|não encontrei a série que eu estava procurando, manda ai.
+recomendacao|qual é o melhor anime de ação para o meu nível?
+recomendacao|preciso de ajuda para encontrar um anime de aventura.
+recomendacao|estou cansado, qual anime é curto para assistir antes de dormir?
+recomendacao|qual é o anime mais novo que você conhece?
+recomendacao|não gostei do último episódio, que anime é mais divertido?
+recomendacao|estou procurando por um anime de romance, qual é o melhor?
+recomendacao|qual é o anime mais longo que você viu?
+recomendacao|não entendi a trama, qual anime é mais simples?
+recomendacao|estou com fome, qual anime é o mais leve?
+recomendacao|qual é o melhor anime de comédia?
+recomendacao|não encontrei o meu anime favorito, manda ai.
+recomendacao|qual é o anime mais popular que você viu?
+recomendacao|qual é o anime com a trama mais interessante?
+recomendacao|estou procurando por um anime de fantasia, qual é o melhor?
+recomendacao|qual é o anime mais difícil de assistir?
+recomendacao|qual é o anime mais recente que você assistiu?
+recomendacao|qual é o anime mais longo que você assistiu?
+recomendacao|não gosto de séries, qual anime é mais curto?
+recomendacao|estou procurando por um anime de comédia, tem alguma sugestão?
+recomendacao|preciso de uma boa comédia de anime para me distrair
+recomendacao|qual é o anime mais leve que você conhece, ai?
+recomendacao|estou procurando por algo para assistir com amigos
+recomendacao|qual é a melhor série anime para principiantes?
+recomendacao|quero algo divertido para me relaxar
+recomendacao|tem um anime que seja uma mistura de comédia e aventura?
+recomendacao|estou procurando por um anime com personagens interessantes
+recomendacao|qual é o melhor anime de romance que você viu?
+recomendacao|preciso de algo leve para assistir enquanto jogo
+recomendacao|qual é o anime mais antigo que você conhece?
+recomendacao|quero algo que seja uma mistura de ação e comédia
+recomendacao|estou procurando por um anime com uma história boa
+recomendacao|qual é o melhor anime de fantasia que você viu?
+recomendacao|preciso de algo para me distrair antes de dormir
+recomendacao|qual é o anime mais popular que você conhece?
+recomendacao|estou procurando por um anime com personagens bem desenvolvidos
+recomendacao|qual é o melhor anime de desenho animado que você viu?
+recomendacao|estou muito cansado, ajuda me com algumas recomendações de animes
+recomendacao|preciso de algo animado e divertido pra me animar
+recomendacao|qual é o melhor anime para um iniciante como eu?
+recomendacao|estou procurando por animes de ação, manda uma lista
+recomendacao|quero ver algo sério, mas não muito trágico, o que você recomenda?
+recomendacao|estou com vontade de ver um anime de comédia, tente me ajudar
+recomendacao|quero ver algo que não seja muito longo, só uma temporada ou o que for
+recomendacao|estou procurando por animes de fantasia, qual é o melhor?
+recomendacao|qual é o anime com mais personagens principais, ajude!
+recomendacao|estou com vontade de ver um anime de romance, mas não muito dramático
+recomendacao|estou procurando por animes de aventura, manda algumas sugestões
+recomendacao|quero ver algo que seja uma mistura de gêneros, como comédia e ação
+recomendacao|estou com vontade de ver um anime de sci-fi, mas não muito complexo
+recomendacao|estou procurando por animes com personagens interessantes, ajude!
+recomendacao|qual é o melhor anime para quem gosta de história, manda uma sugestão
+recomendacao|estou procurando por animes de anime com uma boa trama, ajude!
+recomendacao|qual é o anime mais famoso do Rei Anix, manda uma recomendação
+recomendacao|estou procurando por animes de anime com uma boa atmosfera, ajude!
+recomendacao|estou com vontade de ver um anime de anime de personagens gay, manda uma sugestão
+recomendacao|qual é o melhor anime para quem gosta de personagens fortes, ajude!
+recomendacao|estou com dor de cabeça, me recomenda um anime relaxante pra relaxar agora
+recomendacao|quis encontrar um anime de aventura para assistir com meus amigos, alguma sugestão?
+recomendacao|estou procurando por um anime de romance, algo leve pra me sentir bem
+recomendacao|quero encontrar um anime com personagens interessantes, nada muito óbvio
+recomendacao|estou com vontade de assistir a um anime de comédia, algo que faça rir
+recomendacao|preciso de uma sugestão de anime para assistir hoje à noite
+recomendacao|estou procurando por um anime de ficção científica, algo com uma trama interessante
+recomendacao|quis encontrar um anime de animê com personagens inspirados em humanos
+recomendacao|estou com dificuldade para escolher um anime, sugestão?
+recomendacao|estou procurando por um anime de ação, algo com muita adrenalina
+recomendacao|quero encontrar um anime de história, algo com uma trama complexa
+recomendacao|estou procurando por um anime de animê com um final satisfatório
+recomendacao|quis encontrar um anime de fantasia, algo com criaturas interessantes
+recomendacao|estou procurando por um anime de animê com uma boa produção
+recomendacao|estou procurando por um anime de animê com personagens desenvolvidos
+recomendacao|estou procurando por um anime de animê com uma trama interessante e complexa
+recomendacao|quis encontrar um anime de animê com uma boa dublagem
+recomendacao|estou procurando por um anime de animê com uma boa qualidade de imagem
+recomendacao|estou procurando por um anime de romance, algo que me faça chorar, me informe
+recomendacao|quero algo com personagens jovens, o que te recomenda para um anoitecer de quinta?
+recomendacao|preciso de um anime curto para assistir enquanto estou na aula de japonês
+recomendacao|quero algo com uma história épica, me informe sobre os melhores animes históricos
+recomendacao|estou procurando por um anime de aventura que me faça querer viajar
+recomendacao|muito obrigado, ReiAnix, eu estou ansioso para assistir a um novo anime
+recomendacao|estou procurando por um anime de comédia que faça rir todos os dias
+recomendacao|quero algo com personagens interessantes, me informe sobre os melhores animes de personagens
+recomendacao|preciso de um anime com uma boa trilha sonora, me informe sobre os melhores animes de música
+recomendacao|estou procurando por um anime de sci-fi que me faça pensar
+recomendacao|muito obrigado, ReiAnix, eu vou assistir a esse novo anime hoje à noite
+recomendacao|estou procurando por um anime de drama que me faça chorar
+recomendacao|quero algo com uma história complexa, me informe sobre os melhores animes de história
+recomendacao|preciso de um anime com personagens jovens, me informe sobre os melhores animes de adolescentes
+recomendacao|estou procurando por um anime de ação que me faça querer gritar de alegria
+recomendacao|quero algo com uma boa ilustração, me informe sobre os melhores animes de desenho
+recomendacao|muito obrigado, ReiAnix, eu estou ansioso para assistir a esse novo anime
+recomendacao|estou procurando por um anime de fantasia que me faça sonhar
+recomendacao|quero algo com personagens animados, manda alguém bom
+recomendacao|estou procurando por um anime com história, por favor
+recomendacao|preciso de algo leve para assistir antes de dormir
+recomendacao|quero assistir a um anime com personagens divertidos
+recomendacao|estou procurando por um anime com muitas aventuras
+recomendacao|preciso de um anime para aprender algo novo
+recomendacao|estou procurando por um anime com música boa
+recomendacao|quero assistir a um anime com personagens complexos
+recomendacao|estou procurando por um anime com humor
+recomendacao|quero assistir a um anime com uma trama interessante
+recomendacao|estou procurando por um anime com personagens amigáveis
+recomendacao|quero assistir a um anime com muitas cenas de ação
+recomendacao|estou procurando por um anime com uma mensagem positiva
+recomendacao|quero assistir a um anime com personagens com habilidades únicas
+recomendacao|estou procurando por um anime com uma atmosfera misteriosa
+recomendacao|quero assistir a um anime com uma história emocional
+recomendacao|estou procurando por um anime com personagens com conflitos interessantes
+recomendacao|quero assistir a um anime com muitas referências culturais
+recomendacao|eu estou procurando por um anime que faça sentido para a minha idade, mas não é muito dramático
+recomendacao|qual é o anime que você mais gosta de assistir quando se sente cansado?
+recomendacao|quero algo de ação, mas sem demais explosões, tem alguma opção?
+recomendacao|estou procurando por um anime para assistir com minha irmã, mas ela gosta de histórias de amor
+recomendacao|qual é o anime mais fácil de assistir para quem está começando a se interessar pela anime?
+recomendacao|estou procurando por um anime que faça sentido para pessoas com deficiência
+recomendacao|qual é o anime que mais se assemelha a um filme de animação western?
+recomendacao|quero ver algo que faça sentido para o meu estilo de música
+recomendacao|qual é o anime que mais se assemelha a um filme de animação de fantasia?
+recomendacao|estou procurando por um anime para assistir enquanto estou aprendendo uma nova língua
+recomendacao|quero algo que faça sentido para o meu estilo de vida no trabalho
+recomendacao|estou procurando por um anime que faça sentido para pessoas que gostam de história
+recomendacao|qual é o anime mais famoso de todos os tempos?
+recomendacao|quero algo que faça sentido para pessoas que gostam de aventuras
+recomendacao|estou procurando por um anime para assistir enquanto estou fazendo exercícios
+recomendacao|qual é o anime que mais se assemelha a um filme de animação de super-heróis?
+recomendacao|quero algo que faça sentido para pessoas que gostam de ciência
+recomendacao|estou procurando por um anime para assistir enquanto estou viajando
+recomendacao|qual é o anime mais difícil de assistir, e por quê?
+recomendacao|quero algo que faça sentido para pessoas que gostam de música
+recomendacao|estou procurando por um anime que faça sentido para pessoas que gostam de política
+recomendacao|estou aqui em casa após um longo trabalho, preciso de um anime para me relaxar
+recomendacao|alguém sabe o que recomendar em vez de meus hobbies?
+recomendacao|estou procurando por algo com personagens interessantes e história
+recomendacao|qual anime de ação tem personagens mais interessantes?
+recomendacao|estou cansado e preciso de um anime leve para me distrair
+recomendacao|qual é o anime mais popular entre os japoneses?
+recomendacao|procurando por um anime com um único herói
+recomendacao|estou procurando por algo de comédia, mas não muito longo
+recomendacao|qual é o anime com mais episódios?
+recomendacao|estou procurando por um anime com personagens mais complexos
+recomendacao|o que é o melhor anime de fantasia?
+recomendacao|quero algo que me faça feliz, não muito triste
+recomendacao|estou procurando por um anime com uma boa trama
+recomendacao|qual é o anime mais longo que você recomendaria?
+recomendacao|procurando por um anime com personagens mais amigáveis
+recomendacao|estou procurando por algo de ciência-ficção, mas não muito longo
+recomendacao|qual é o anime mais divertido do ano?
+recomendacao|estou procurando por um anime com uma boa animação
+recomendacao|estou procurando por um anime para assistir com o meu irmão, precisa ser divertido
+recomendacao|não posso assistir a nenhum anime que contenha violência excessiva
+recomendacao|quero algo de ação, mas sem violência, por favor
+recomendacao|qual é o melhor anime de aventura para adolescentes?
+recomendacao|preciso de um anime para assistir enquanto estudo
+recomendacao|o que você recomenda para um anime de romance leve?
+recomendacao|estou procurando por um anime com um final feliz
+recomendacao|não gostei de um anime que eu assisti anteriormente, qual é o próximo?
+recomendacao|qual é o anime mais popular do momento?
+recomendacao|estou procurando por um anime de comédia, mas sem piadas pesadas
+recomendacao|qual é o melhor anime de ficção científica para adolescentes?
+recomendacao|estou procurando por um anime com personagens inspirados em histórias reais
+recomendacao|não posso assistir a nenhum anime que contenha temas políticos
+recomendacao|qual é o anime mais longo que você recomenda?
+recomendacao|estou procurando por um anime de anime que contenha um clima acalmando
+recomendacao|qual é o melhor anime de animação para crianças pequenas?
+recomendacao|estou procurando por um anime com personagens que sejam muito interessantes, manda um que eu possa assistir!
+recomendacao|eu estou no quarto e não sei o que assistir, recomenda um que seja muito emocionante!
+recomendacao|estou procurando por algo que seja muito leve e fácil de assistir, manda um que seja para iniciantes!
+recomendacao|quero assistir a algo que seja muito romântico e sensacional, manda um que seja para os amantes do romance!
+recomendacao|estou procurando por um anime que seja muito aventureiro e cheio de ação, manda um que seja para os fãs do gênero!
+recomendacao|eu estou procurando por algo que seja muito histórico e cheio de drama, manda um que seja para os amantes da história!
+comunidade|Eu amo o Rei Anix, mas estou procurando por um novo anime para assistir
+comunidade|Achei o Rei Anix muito adorável, estou procurando por mais anime assim
+comunidade|Qual é o melhor anime para quem gosta de comédia e ação?
+comunidade|Estou procurando por algo leve e fácil de assistir, o que você recomenda?
+comunidade|Meu filho gosta de anime de ação, qual é o melhor para ele?
+comunidade|Eu estou procurando por algo mais maduro, qual é o melhor anime para adultos?
+comunidade|Qual é o melhor anime de aventura para quem gosta de explorar mundos novos?
+comunidade|Estou procurando por algo que combine comédia e drama, o que você acha?
+comunidade|Qual é o melhor anime para quem gosta de histórias de amor?
+comunidade|Eu estou procurando por algo mais animado, qual é o melhor anime para animar a casa?
+comunidade|Qual é o melhor anime de fantasia para quem gosta de sonhos mágicos?
+comunidade|Estou procurando por algo que seja mais profundo, qual é o melhor anime para reflexão?
+comunidade|Qual é o melhor anime de música para quem gosta de arte e criatividade?
+comunidade|Eu estou procurando por algo mais leve e divertido, qual é o melhor anime para o fim de semana?
+comunidade|Qual é o melhor anime de desafio para quem gosta de competir e vencer?
+comunidade|Estou procurando por algo que seja mais emocionais, qual é o melhor anime para chorar?
+comunidade|Qual é o melhor anime de super-heróis para quem gosta de salvar o mundo?
+comunidade|Eu estou procurando por algo mais engraçado, qual é o melhor anime para rir?
+comunidade|Qual é o melhor anime de revanche para quem gosta de vingança?
+comunidade|Estou procurando por algo que seja mais inspirador, qual é o melhor anime para motivar?
+comunidade|Eu estou procurando por um anime de rom-com leve para assistir enquanto janto hoje à noite, pode me recomendar algo bom?
+comunidade|Muito bem, se estiver procurando por algo leve, eu diria que "Toradora!" é uma ótima escolha, mas se preferir algo mais moderno, "Kaguya-sama: Love is War" é muito divertido!
+comunidade|Uau, obrigado por sugestão, mas eu preciso de algo ainda mais curto, como, 20 minutos, é isso?
+comunidade|Entendi, se isso for o caso, eu recomendaria "Non Non Biyori", é uma série muito leve e tranquila, com episódios de apenas 20 minutos!
+comunidade|Era isso que eu estava procurando! Obrigado, Rei Anix, você é um ótimo assistente de anime!
+comunidade|Não há de quê, é sempre um prazer ajudar! Se precisar de mais sugestões ou tiver alguma outra pergunta, basta perguntar!
+comunidade|Muito obrigado, Rei Anix! Eu vou conferir "Non Non Biyori" e ver o que é!
+comunidade|E você, o que é que você gosta de assistir na hora da noite, Rei Anix?
+comunidade|Muitas coisas, mas eu diria que acho que eu me apaixonaria por assistir a "Hataraku Saibou"!
+comunidade|Muito bom, "Hataraku Saibou" é um anime muito bom! Se preferir algo mais leve, eu diria que "Barakamon" é uma ótima escolha!
+comunidade|Entendo, se você está procurando por algo mais leve, eu recomendaria "Gintama", é um anime muito divertido e com uma história leve!
+comunidade|E você, Rei Anix, tem algum anime preferido para assistir enquanto janta?
+comunidade|Muitas coisas, mas eu diria que "Nichijou" é um anime muito bom para assistir enquanto janta!
+comunidade|Eu não sei, eu estou sempre procurando por algo novo para assistir! Rei Anix, você pode me ajudar?
+comunidade|Claro, eu posso ajudar! Se você estiver procurando por algo novo, eu recomendaria "Kimi no Na wa", é um anime muito bonito e leve!
+comunidade|Muito obrigado, Rei Anix! Eu vou conferir "Kimi no Na wa" e ver o que é!
+comunidade|E você, Rei Anix, tem algum anime que você gostaria de ver?
+comunidade|Muitas coisas, mas eu diria que eu gostaria de ver "The Ancient Magus' Bride"!
+comunidade|Muito bem, "The Ancient Magus' Bride" é um anime muito bom! Se você estiver procurando por algo mais leve, eu diria que "A Silent Voice" é uma ótima escolha!
+comunidade|Entendo, se você está procurando por algo mais leve, eu recomendaria "Haikyuu!!", é um anime muito divertido e com uma história leve!
+comunidade|E você, Rei Anix, tem algum anime que você gostaria de ver com amigos?
+comunidade|Muitas coisas, mas eu diria que eu gostaria de ver "One Punch Man" com amigos!
+comunidade|estou procurando por um anime de humor para passar o tempo com amigos
+comunidade|não tenho tempo de assistir a nada de longo, quero algo rápido
+comunidade|estou procurando por um anime com personagens engraçados para assistir com meus amigos
+comunidade|não estou me sentindo bem hoje, precisa de algo leve para me fazer sorrir
+comunidade|estou procurando por um anime de comédia que não seja muito violento
+comunidade|preciso de ajuda, quero assistir a um anime curto e leve hoje
+comunidade|estou procurando por um anime que seja uma boa escolha para iniciantes
+comunidade|não tenho tempo de assistir a séries longas, quero algo curto e rápido
+comunidade|estou procurando por um anime com personagens interessantes para assistir
+comunidade|não estou me sentindo bem hoje, precisa de algo leve para me relaxar
+comunidade|estou procurando por um anime que seja uma boa escolha para assistir com amigos
+comunidade|não tenho ideia de onde começar, precisa de recomendação
+comunidade|estou procurando por um anime que seja uma boa escolha para iniciantes em anime
+comunidade|não estou me sentindo bem hoje, precisa de algo leve para me fazer rir
+comunidade|estou procurando por um anime que seja uma boa escolha para assistir com amigos que gostam de comédia
+comunidade|não tenho tempo de assistir a séries longas, quero algo curto e rápido para assistir
+comunidade|estou procurando por um anime que seja uma boa escolha para iniciantes em anime e que seja leve
+comunidade|não estou me sentindo bem hoje, precisa de algo leve para me fazer sorrir e me relaxar
+comunidade|o que é esse anime que eu gosto tanto?
+comunidade|sugestão, qual anime é mais leve e fácil de assistir?
+comunidade|eu estou procurando por algo para relaxar, me indica um anime!
+comunidade|estou procurando por um anime que seja um pouco mais leve
+comunidade|o que é o melhor anime para relaxar?
+comunidade|sugestão de anime curto e fácil de assistir?
+comunidade|estou procurando por um anime que seja divertido e leve!
+comunidade|qual é o anime mais leve e fácil de assistir?
+comunidade|eu estou procurando por algo que seja um pouco mais leve
+comunidade|sugestão de anime para quem gosta de aventuras?
+comunidade|o que é o melhor anime para quem não gosta de violência?
+comunidade|estou procurando por um anime que seja curto e fácil de assistir!
+comunidade|qual é o anime mais leve e divertido?
+comunidade|eu estou procurando por um anime que seja um pouco mais leve!
+comunidade|sugestão de anime para quem gosta de romance?
+comunidade|o que é o melhor anime para quem está procurando por algo leve?
+comunidade|estou procurando por um anime que seja fácil de assistir!
+comunidade|qual é o anime mais leve e curto?
+comunidade|eu estou procurando por um anime que seja divertido e leve!
+comunidade|sugestão de anime para quem gosta de comédia?
+comunidade|o que é o melhor anime para quem está procurando por algo leve e divertido?
+comunidade|estou procurando por um anime para assistir com meu filho de 8 anos, o que é bom para essa idade?
+comunidade|não consigo encontrar o anime que eu procurei, pode me ajudar?
+comunidade|estou cansada de assistir a animes com muita violência, qual é bom pra relaxar?
+comunidade|meu irmão está procurando por um anime de ação, o que é bom para ele?
+comunidade|estou procurando por um anime com personagens interessantes, qual é bom?
+comunidade|não sei se o ReiAnix tem alguma recomendação para animes de aventura?
+comunidade|estou procurando por um anime para assistir com meu melhor amigo, qual é bom para isso?
+comunidade|estou procurando por um anime com um bom final, qual é bom?
+comunidade|meu irmão está procurando por um anime de comédia, o que é bom para ele?
+comunidade|estou procurando por um anime com uma boa trama, qual é bom?
+comunidade|estou procurando por um anime com personagens bem desenvolvidos, qual é bom?
+comunidade|meu irmão está procurando por um anime de fantasia, o que é bom para ele?
+comunidade|estou procurando por um anime para assistir antes de dormir, qual é bom?
+comunidade|não sei se o ReiAnix tem alguma recomendação para animes de romance?
+comunidade|estou procurando por um anime com uma boa qualidade de áudio, qual é bom?
+comunidade|estou procurando por um anime com personagens interessantes e uma boa trama, qual é bom?
+comunidade|meu irmão está procurando por um anime de ciência ficção, o que é bom para ele?
+comunidade|estou procurando por um anime para assistir com meu grupo de amigos, qual é bom para isso?
+comunidade|estou com saudade do anime "Toradora", como posso me recomendar outro com similar estilo?
+comunidade|estou procurando por um anime que me faça chorar, mas não seja muito triste, ajuda?
+comunidade|estou com um dia difícil e preciso de uma boa dose de otimismo, recomenda algum anime leve?
+comunidade|me disser se o "Naruto" ainda é bom, ou se posso passar para algo mais recente?
+comunidade|estou procurando por um anime que me faça rir e me leve a um estado de euforia, recomenda?
+comunidade|me ajude, estou perdido em uma trama complicada, qual é o anime mais fácil de seguir?
+comunidade|estou procurando por um anime que me faça refletir, algo que me faça pensar sobre a vida?
+comunidade|estou procurando por um anime que seja uma mistura de ação e aventura, recomenda?
+comunidade|me disser se o "Haikyuu" ainda é bom, ou se posso passar para algo mais recente?
+comunidade|estou procurando por um anime que seja uma mistura de comédia e drama, recomenda?
+comunidade|me ajude, estou procurando por um anime que seja uma sequência do "One Punch Man", qual é a melhor opção?
+comunidade|estou procurando por um anime que seja uma mistura de romance e drama, recomenda?
+comunidade|me disser se o "My Hero Academia" ainda é bom, ou se posso passar para algo mais recente?
+comunidade|estou procurando por um anime que me faça sentir triste, mas não seja muito sombrio, ajuda?
+comunidade|estou procurando por um anime que seja uma mistura de ficção científica e aventura, recomenda?
+comunidade|me ajude, estou procurando por um anime que seja uma sequência do "Demon Slayer", qual é a melhor opção?
+comunidade|estou procurando por um anime que seja uma mistura de ação e espionagem, recomenda?
+comunidade|me disser se o "Black Clover" ainda é bom, ou se posso passar para algo mais recente?
+comunidade|estou procurando por um anime que seja uma mistura de comédia e ação, recomenda?
+comunidade|estou procurando por um anime que seja uma mistura de romance e aventura, ajuda?
+comunidade|Oi Rei Anix, estou procurando por um anime para assistir enquanto jogo, alguém me recomendaria?
+comunidade|Estou começando a assistir a "O Anime Rei", mas não estou seguro se é o certo para mim, pode me ajudar?
+comunidade|Quero assistir a um anime leve e divertido para relaxar, você tem alguma sugestão?
+comunidade|Não tenho muita experiência com animes, qual é o melhor para começar?
+comunidade|Estou procurando por um anime com personagens interessantes, mas sem muitos conflitos, pode me ajudar?
+comunidade|Estou cansado e preciso de um anime leve para assistir antes de dormir, manda um anime curto!
+comunidade|Quero assistir a um anime com uma trama interessante, mas sem muitos episódios, você tem alguma sugestão?
+comunidade|Não tenho tempo para assistir a animes longos, qual é o melhor para começar?
+comunidade|Quero assistir a um anime com personagens bem desenvolvidos, mas sem muitos conflitos, pode me ajudar?
+comunidade|Estou procurando por um anime com uma atmosfera agradável, você tem alguma sugestão?
+comunidade|Quero assistir a um anime que seja uma boa mistura de ação e comédia, você tem alguma sugestão?
+comunidade|Não sei o que é um "anime", pode me explicar o que é?
+comunidade|Quero assistir a um anime que seja uma boa mistura de aventura e fantasia, você tem alguma sugestão?
+comunidade|Estou procurando por um anime com uma trama interessante, mas sem muitos personagens secundários, pode me ajudar?
+comunidade|Não tenho muito dinheiro para comprar animes, qual é o melhor para começar?
+comunidade|Quero assistir a um anime que seja uma boa mistura de romance e comédia, você tem alguma sugestão?
+comunidade|Estou procurando por um anime com uma atmosfera sombria, você tem alguma sugestão?
+comunidade|Quero assistir a um anime que seja uma boa mistura de ação e suspense, você tem alguma sugestão?
+comunidade|Não sei qual anime escolher, você pode me ajudar a decidir?
+comunidade|Estou procurando por um anime com personagens interessantes, mas sem muitos episódios, você tem alguma sugestão?
+comunidade|Quero assistir a um anime que seja uma boa mistura de fantasia e aventura, você tem alguma sugestão?
+comunidade|eu estou procurando por um anime de aventura para começar um novo hino de amor, o que eu devo escolher?
+comunidade|estou tendo um mau dia, me recomenda algo para relaxar, qual é o seu anime favorito?
+comunidade|estou procurando por um anime de comédia para assistir com meus amigos, qual é o melhor?
+comunidade|meu irmão é fã do anime "Attack on Titan", o que eu posso recomendar para ele?
+comunidade|estou procurando por um anime de fantasia para assistir em uma noite de lua cheia, qual é o melhor?
+comunidade|meu irmão está procurando por um anime de ação para assistir enquanto corre, o que eu devo escolher?
+comunidade|estou procurando por um anime de romance para assistir com minha melhor amiga, qual é o melhor?
+comunidade|meu irmão é fã do anime "One Piece", qual é o próximo anime que ele deve assistir?
+comunidade|estou procurando por um anime de desenho animado para assistir com meus filhos, qual é o melhor?
+comunidade|meu irmão está procurando por um anime de suspense para assistir enquanto está nervoso, o que eu devo escolher?
+comunidade|estou procurando por um anime de aventura para assistir enquanto estou viajando, qual é o melhor?
+comunidade|meu irmão é fã do anime "Naruto", qual é o próximo anime que ele deve assistir?
+comunidade|estou procurando por um anime de comédia para assistir enquanto estou com fome, qual é o melhor?
+comunidade|meu irmão está procurando por um anime de ação para assistir enquanto está cansado, o que eu devo escolher?
+comunidade|estou procurando por um anime de fantasia para assistir em uma noite de Natal, qual é o melhor?
+comunidade|meu irmão é fã do anime "Bleach", qual é o próximo anime que ele deve assistir?
+comunidade|estou procurando por um anime de romance para assistir enquanto estou chateado, qual é o melhor?
+comunidade|meu irmão está procurando por um anime de aventura para assistir enquanto está viajando, qual é o melhor?
+comunidade|meu irmão é fã do anime "Fairy Tail", qual é o próximo anime que ele deve assistir?
+comunidade|oi ReiAnix, preciso saber se você tem algum anime de mechas que seja mais leve do que o Gundam SEED?
+comunidade|estou procurando por um anime para assistir com meu grupo de amizade, mas não sei o que escolher, você tem alguma sugestão?
+comunidade|meu filho gosta de anime de ação, mas não gosta de filmes muito violentos, você tem algum anime que seja adequado para ele?
+comunidade|estou procurando por um anime com personagens interessantes, mas não muito complicados, você tem alguma recomendação?
+comunidade|quero assistir a um anime com uma trama interessante e não muito previsível, você tem alguma sugestão?
+comunidade|meu amigo gosta de anime de fantasia, mas não gosta de filmes muito longos, você tem algum anime que seja adequado para ele?
+comunidade|estou procurando por um anime com um final satisfatório, não que seja muito triste ou confuso, você tem alguma recomendação?
+comunidade|quero assistir a um anime com uma atmosfera alegre e otimista, você tem alguma sugestão?
+comunidade|meu filho gosta de anime de aventura, mas não gosta de filmes muito cheios de efeitos especiais, você tem algum anime que seja adequado para ele?
+comunidade|estou procurando por um anime com personagens bem desenvolvidos, mas não muito complicados, você tem alguma recomendação?
+comunidade|quero assistir a um anime com uma trama interessante e muitos personagens, mas não muito confuso, você tem alguma sugestão?
+comunidade|meu amigo gosta de anime de comédia, mas não gosta de filmes muito longos, você tem algum anime que seja adequado para ele?
+comunidade|estou procurando por um anime com um final satisfatório e uma trama interessante, você tem alguma recomendação?
+comunidade|quero assistir a um anime com uma atmosfera sombria e emocional, mas não muito triste, você tem alguma sugestão?
+comunidade|meu filho gosta de anime de ciência ficção, mas não gosta de filmes muito complexos, você tem algum anime que seja adequado para ele?
+comunidade|estou procurando por um anime com personagens interessantes e uma trama interessante, mas não muito complicados, você tem alguma recomendação?
+comunidade|quero assistir a um anime com uma atmosfera alegre e otimista, mas não muito confuso, você tem alguma sugestão?
+comunidade|meu amigo gosta de anime de ação, mas não gosta de filmes muito violentos, você tem algum anime que seja adequado para ele?
+comunidade|estou procurando por anime de ação, mas quero algo que não seja muito violento
+comunidade|estou procurando por um anime de humor que não seja muito longo
+comunidade|me ajudou a encontrar um anime que seja leve e divertido para hoje
+comunidade|quero ver algo curto para não me deixar dormir com a mente aberta
+comunidade|estou procurando por um anime de romance que seja leve e fácil de assistir
+comunidade|meu filho gosta de anime, pode me recomendar algo leve?
+comunidade|estou procurando por um anime que seja divertido e não muito longo
+comunidade|quero encontrar um anime que seja uma mistura de ação e comédia
+comunidade|estou procurando por um anime que seja fácil de assistir e não muito intenso
+comunidade|quero encontrar um anime que seja leve e divertido para o anoitecer
+comunidade|estou procurando por um anime de fantasia que não seja muito sombria
+comunidade|quero encontrar um anime que seja uma mistura de aventura e comédia
+comunidade|estou procurando por um anime que seja fácil de assistir e não muito longo
+comunidade|quero encontrar um anime que seja leve e divertido para o fim de semana
+comunidade|estou procurando por um anime de científico que não seja muito complexo
+comunidade|quero encontrar um anime que seja uma mistura de drama e comédia
+comunidade|quero encontrar um anime que seja leve e divertido para o horário de cinema
+comunidade|Estou com a dor de cabeça e preciso de um pouco de anime para me relaxar, qual é o melhor para começar o dia?
+comunidade|Preciso de algo leve e animado pra passar o tempo enquanto estou estudiando, manda um anime bom pra mim?
+comunidade|Estou me sentindo muito triste hoje e preciso de um pouco de anime para me acalmar, qual é o melhor para me fazer chorar?
+comunidade|Quero assistir a um anime curto e emocionante pra me fazer esquecer da dor de cabeça, o que você recomenda?
+comunidade|Preciso de um anime pra me fazer rir e me distrair daquela hora ruim que estou passando, qual é o melhor para mim?
+comunidade|Estou procurando por um anime que seja emocionante, mas não seja muito intenso, o que você sugere?
+comunidade|Meu dia está ruim e preciso de algo para me fazer sentir melhor, qual é o melhor anime para eu assistir?
+comunidade|Preciso de um anime que seja leve e alegre para me fazer esquecer daquela situação ruim, qual é o melhor?
+comunidade|Estou procurando por um anime com uma boa história de fundo, o que você recomenda?
+comunidade|Preciso de algo para me fazer chorar e me fazer sentir viva, qual é o melhor anime?
+comunidade|Estou com a dor de cabeça e preciso de algo para me acalmar, qual é o melhor anime para eu assistir?
+comunidade|Quero assistir a um anime com personagens interessantes, o que você sugere?
+comunidade|Preciso de um anime que seja emocionante, mas não seja muito longo, qual é o melhor?
+comunidade|Estou procurando por um anime com uma boa animação, o que você recomenda?
+comunidade|Meu dia está ruim e preciso de algo para me fazer sentir melhor, qual é o melhor anime pra eu assistir?
+comunidade|Preciso de um anime que seja leve e animado, mas não seja muito longo, qual é o melhor?
+comunidade|Estou procurando por um anime com uma boa mistura de ação e emoção, o que você sugere?
+comunidade|Quero assistir a um anime com uma boa mensagem de vida, qual é o melhor?
+comunidade|Preciso de um anime que seja emocionante, mas não seja muito triste, qual é o melhor?
+comunidade|estou perdida aqui, me ajude a encontrar um anime com personagens gentis
+comunidade|estou procurando algo leve e divertido, recomendações por favor
+comunidade|me encontrei com um anime que não me fez querer chorar, o que é?
+comunidade|quero encontrar um anime que tenha um bom final, não queria chorar
+comunidade|estou procurando por anime com personagens animados
+comunidade|quero assistir a um anime que me faça feliz, recomendações
+comunidade|estou procurando por anime com história interessante
+comunidade|me ajude a encontrar um anime que não seja muito sério
+comunidade|quero encontrar um anime que tenha personagens divertidos
+comunidade|estou procurando por anime com arte bonita
+comunidade|quero assistir a um anime que me faça sentir inspirada
+comunidade|estou procurando por anime com personagens bem desenvolvidos
+comunidade|me encontrei com um anime que não me fez querer gritar, o que é?
+comunidade|quero encontrar um anime que tenha um bom ritmo de episódios
+comunidade|estou procurando por anime com música boa
+comunidade|quero assistir a um anime que me faça sentir bem
+comunidade|estou procurando por anime com personagens que eu gostaria de ter como amigo
+contexto_continuacao|estou procurando por um anime pra assistir com meu irmão hoje à noite, e preciso saber se ele gosta de meus gostos, é algum anime de anime que você recomenda?
+contexto_continuacao|meu irmão é muito fã de ação e aventura, mas eu gosto mais de histórias românticas, você tem alguma sugestão de anime que combine essas duas coisas?
+contexto_continuacao|estou procurando por algum anime de meia-idade que seja fácil de assistir, sabe algum?
+contexto_continuacao|prefiro animes com personagens bem desenvolvidos, mas não é necessário que seja muito complexo, eu estou procurando algo leve, né?
+contexto_continuacao|estou procurando por um anime com personagens principais que sejam pessoas comuns que vivem em um mundo com personagens poderosos, sabe algum?
+contexto_continuacao|estou procurando por algo que seja uma mistura de fantasia e realidade, mas que não seja muito sombrio, né?
+contexto_continuacao|quero assistir a algo que me faça querer mais quando eu terminar, sabia algum anime que seja de gosto geral?
+contexto_continuacao|quero assistir a algo que seja rápido, sabe algum anime que dura cerca de 20 minutos?
+contexto_continuacao|estou procurando por um anime com um tom mais leve, mas que não seja infantil, sabe algum?
+contexto_continuacao|quero assistir a algo que seja uma história de amor, mas que não seja muito romântica, sabe algum?
+contexto_continuacao|estou procurando por um anime com personagens que sejam bem desenvolvidos, mas que não seja muito longo, sabe algum?
+contexto_continuacao|quero assistir a algo que seja uma mistura de aventura e fantasia, mas que não seja muito complicado, sabe algum?
+contexto_continuacao|estou procurando por um anime com um tom mais sombrio, mas que não seja muito pesado, sabe algum?
+contexto_continuacao|estou procurando por um anime que seja fácil de assistir, mas que não seja muito leve, sabe algum?
+contexto_continuacao|quero assistir a algo que seja uma história de amizade, mas que não seja muito longa, sabe algum?
+contexto_continuacao|estou procurando por um anime com personagens principais que sejam pessoas poderosas, mas que não seja muito complexo, sabe algum?
+contexto_continuacao|quero assistir a algo que seja uma mistura de comédia e aventura, mas que não seja muito pesada, sabe algum?
+contexto_continuacao|estou procurando por um anime que seja rápido, mas que também seja fácil de entender, sabe algum?
+contexto_continuacao|quero assistir a algo que seja uma história de super-heróis, mas que não seja muito complexa, sabe algum?
+contexto_continuacao|estou procurando por um anime que seja fácil de assistir, mas que também seja cheio de ação, sabe algum?
+contexto_continuacao|quero assistir a algo que seja uma mistura de fantasia e aventura, mas que não seja muito pesada, sabe algum?
+contexto_continuacao|estou procurando por um anime que seja uma história de amizade, mas que também seja cheia de ação, sabe algum?
+contexto_continuacao|estou procurando por um anime que seja fácil de assistir, mas que também seja cheio de emocionais, sabe algum?
+contexto_continuacao|estou procurando por um anime que seja uma mistura de aventura e fantasia, mas que também seja fácil de entender, sabe algum?
+contexto_continuacao|Eu quero assistir ao primeiro filme da franquia Dragon Ball, qual é o melhor lugar pra ver?
+contexto_continuacao|Não tenho certeza, qual é o anime mais popular que eu devo assistir antes do próximo episodio da série Haikyuu?
+contexto_continuacao|Eu estou procurando por um anime leve e divertido, você pode me recomendar algo?
+contexto_continuacao|Não sei se vou assistir ao segundo filme da franquia Naruto, qual é a história?
+contexto_continuacao|Eu quero assistir ao anime que está sendo exibido na Netflix, qual é o nome do programa?
+contexto_continuacao|Não tenho tempo de assistir a todos os animes que eu quero, qual é a prioridade?
+contexto_continuacao|Eu estou procurando por um anime com personagens bem desenvolvidos, você tem alguma recomendação?
+contexto_continuacao|Não sei se vou assistir ao primeiro filme da franquia One Piece, qual é o melhor lugar pra ver?
+contexto_continuacao|Eu estou procurando por um anime com uma história interessante, você tem alguma sugestão?
+contexto_continuacao|Não tenho certeza se vou assistir ao próximo episodio da série My Hero Academia, qual é a ordem de assistir?
+contexto_continuacao|Eu quero assistir ao anime que está sendo exibido no YouTube, qual é o nome do programa?
+contexto_continuacao|Não sei se vou assistir ao segundo filme da franquia Attack on Titan, qual é a história?
+contexto_continuacao|Eu estou procurando por um anime leve e divertido, você pode me recomendar algo para assistir?
+contexto_continuacao|Não tenho tempo de assistir a todos os animes que eu quero, qual é a prioridade para mim?
+contexto_continuacao|Eu estou procurando por um anime com personagens bem desenvolvidos, você tem alguma recomendação para mim?
+contexto_continuacao|Não sei se vou assistir ao próximo episodio da série JoJo's Bizarre Adventure, qual é a ordem de assistir?
+contexto_continuacao|Eu quero assistir ao anime que é mais popular, qual é o nome do programa?
+contexto_continuacao|Não tenho certeza se vou assistir ao primeiro filme da franquia Bleach, qual é o melhor lugar pra ver?
+contexto_continuacao|estou procurando por um anime de ação, mas não quero algo muito complicado, pode me recomendar algo leve?
+contexto_continuacao|não estou procurando nada muito complexo, manda um anime leve, que não dure mais de 10 minutos
+contexto_continuacao|quero algo que seja divertido e leve, não quero perder o sono, ai
+contexto_continuacao|muda-se para anime, e não filmes, é só 1 episódio, né?
+contexto_continuacao|não me peça que assista, manda um anime leve, que eu possa assistir antes de dormir
+contexto_continuacao|estou procurando por algo com personagens divertidos e não muito trágico
+contexto_continuacao|quero algo que seja rápido, para não perder o sono, manda um anime curto
+contexto_continuacao|não me peça que assista, é só um conselho, manda um anime leve
+contexto_continuacao|estou procurando por um anime de humor, que não faça as lágrimas, ai
+contexto_continuacao|muda-se para animes, é só 1 episódio, né, eu não quero perder o sono
+contexto_continuacao|não estou procurando nada muito complicado, manda um anime leve, que eu possa assistir antes de dormir
+contexto_continuacao|quero algo que seja divertido e leve, não quero perder o sono, manda um anime curto
+contexto_continuacao|estou procurando por um anime de ação, mas não quero algo muito complicado
+contexto_continuacao|não estou procurando nada muito complicado, manda um anime leve
+contexto_continuacao|não me peça que assista, é só 1 episódio, né, eu não quero perder o sono
+contexto_continuacao|não me peça que assista, manda um anime leve
+contexto_continuacao|estou com dor de cabeça e preciso de algo relaxante, o que você recomenda?
+contexto_continuacao|meu neto gosta de anime, onde posso encontrar os episódios de "Digimon Adventure"?
+contexto_continuacao|quero assistir a "Attack on Titan" com legendas em português, pode me ajudar?
+contexto_continuacao|estou procurando por um anime de comédia, algo que faça eu rir, sugestões?
+contexto_continuacao|quero assistir a "Naruto" com legendas em português, mas não sei onde eu posso procurar?
+contexto_continuacao|estou procurando por um anime de fantasia, algo que me transporte para outro mundo, sugestões?
+contexto_continuacao|quero assistir a "One Piece" com legendas em português, mas não sei onde eu posso procurar?
+contexto_continuacao|estou procurando por um anime de ação, algo que me faça sentir energia, sugestões?
+contexto_continuacao|quero assistir a "Soul Eater" com legendas em português, mas não sei onde eu posso procurar?
+contexto_continuacao|estou procurando por um anime de romance, algo que me faça sentir emocionado, sugestões?
+contexto_continuacao|quero assistir a "Haikyuu!!" com legendas em português, mas não sei onde eu posso procurar?
+contexto_continuacao|estou procurando por um anime de aventura, algo que me faça sentir corajoso, sugestões?
+contexto_continuacao|quero assistir a "My Hero Academia" com legendas em português, mas não sei onde eu posso procurar?
+contexto_continuacao|estou procurando por um anime de mister, algo que me faça pensar, sugestões?
+contexto_continuacao|quero assistir a "Fullmetal Alchemist: Brotherhood" com legendas em português, mas não sei onde eu posso procurar?
+contexto_continuacao|estou procurando por um anime de humor, algo que me faça rir, sugestões?
+contexto_continuacao|quero assistir a "Death Note" com legendas em português, mas não sei onde eu posso procurar?
+contexto_continuacao|estou procurando por um anime de fantasia para adultos, algo que me faça sentir sofisticado, sugestões?
+contexto_continuacao|Estou completamente cansado depois de um dia de trabalho, preciso de algo leve para relaxar, recomenda um anime curto mas interessante, por favor.
+contexto_continuacao|Quero algo que não demore muito, só 20 minutos ou menos, para me deixar dormindo tranquilo.
+contexto_continuacao|Eu amo a animação japonesa, mas não sei bem onde começar, você tem alguma recomendação?
+contexto_continuacao|Qual é o melhor site para encontrar animes de alta qualidade, eu quero ver a melhor seleção.
+contexto_continuacao|Eu estou procurando por um anime com uma história emocionante, sem muito drama ou violência.
+contexto_continuacao|Quero algo que me faça rir, mas também me faça pensar, é possível?
+contexto_continuacao|Você pode me recomendar algum anime com personagens interessantes e desenvolvidos?
+contexto_continuacao|Eu não estou procurando por algo muito antigo, mas algo que não seja muito recente também é bom.
+contexto_continuacao|Eu estou cansado de assistir a animes muito longos, eu preciso de algo curto e rápido.
+contexto_continuacao|Qual é o melhor anime para um espectador que não é muito familiar com a cultura japonesa?
+contexto_continuacao|Eu quero algo que me faça sentir bem, algo que me inspire ou me faça refletir.
+contexto_continuacao|Você pode me recomendar um anime que tenha uma trama complexa e cheia de reviravoltas?
+contexto_continuacao|Eu não estou procurando por algo muito intenso ou assustador, apenas algo leve e divertido.
+contexto_continuacao|Quero algo que me faça se sentir bem, algo que me faça sentir como se estivesse dentro da história.
+contexto_continuacao|Você tem alguma recomendação para um anime com um final satisfatório?
+contexto_continuacao|Eu estou procurando por um anime que me faça sentir identificado, algo que me faça pensar em mim mesmo.
+contexto_continuacao|Qual é o melhor anime para um espectador que gosta de humor e ação?
+contexto_continuacao|Eu quero algo que me faça se sentir inspirado, algo que me faça querer fazer algo com minha vida.
+contexto_continuacao|Você pode me recomendar um anime que tenha uma atmosfera agradável e relaxante?
+contexto_continuacao|estou tendo uma semana ruim e preciso de um anime para me distrair
+contexto_continuacao|o que você acha de "O Grande Chef" para alguém que gosta de comédia?
+contexto_continuacao|estou procurando por um anime leve para assistir com a família
+contexto_continuacao|qual é a melhor opção entre "Kimi no Na wa" e "A Silent Voice"?
+contexto_continuacao|quero algo que seja inspirador e faça a pessoa se sentir bem
+contexto_continuacao|estou procurando por um anime com um bom final
+contexto_continuacao|o que você recomenda para um anime de aventura?
+contexto_continuacao|qual é o melhor anime para alguém que gosta de mistério?
+contexto_continuacao|qual é a melhor opção entre "Attack on Titan" e "Fullmetal Alchemist"
+contexto_continuacao|quero algo que seja emocionante e faça a pessoa se sentir nervosa
+contexto_continuacao|estou procurando por um anime com uma história interessante
+contexto_continuacao|o que você acha de "Your Lie in April" para alguém que gosta de música?
+contexto_continuacao|qual é o melhor anime para alguém que gosta de romance?
+contexto_continuacao|estou procurando por um anime com um bom humor
+contexto_continuacao|qual é a melhor opção entre "Haikyuu!!" e "Toradora!"
+contexto_continuacao|quero algo que seja alegre e faça a pessoa se sentir bem
+contexto_continuacao|Estou bem, Rei. Quero assistir a um anime leve hoje à noite.
+contexto_continuacao|Tudo certo? Você está bem, Rei?
+contexto_continuacao|Sim, estou bem. Qual é o seu recomendação para hoje?
+contexto_continuacao|Eu estou cansado, Rei. Me ajuda.
+contexto_continuacao|Agora, qual anime você recomenda para um episodio curto antes de dormir?
+contexto_continuacao|Pode ser algo mais leve, Rei.
+contexto_continuacao|Eu não quero assistir a algo muito complicado antes de dormir.
+contexto_continuacao|Entendi. Qual é um anime leve que eu possa assistir hoje?
+contexto_continuacao|Meu nome é Léo, Rei. Bem-vindo ao meu pedido de recomendações.
+contexto_continuacao|Olá, Léo. Estou aqui para ajudar.
+contexto_continuacao|Obrigado, Rei. Estou ansioso para saber a recomendação.
+contexto_continuacao|Eu gostaria de assistir a um anime que não dure mais de uma hora.
+contexto_continuacao|Um anime curto, sim. Isso seria ótimo.
+contexto_continuacao|Eu estou procurando por algo que seja fácil de assistir.
+contexto_continuacao|Entendo. Qual é um anime que seja fácil de assistir e leve?
+contexto_continuacao|Eu gosto de animes que tenham histórias simples.
+contexto_continuacao|Sim, eu também gosto de histórias simples em meus animes favoritos.
+contexto_continuacao|Qual é um anime leve e simples que eu possa assistir hoje?
+contexto_continuacao|Eu acho que um anime como "Toradora!" seria perfeito para você.
+contexto_continuacao|"Toradora!"? Eu não o conheço, Rei.
+contexto_continuacao|É um anime muito leve e fácil de entender.
+contexto_continuacao|Isso soa ótimo. Quero ver "Toradora!" agora mesmo.
+contexto_continuacao|Entendi. Vou assistir a "Toradora!" agora e agradeço por sua recomendação.
+contexto_continuacao|E aí, ReiAnix, tem alguma sugestão de anime leve para assistir enquanto estou cansado após uma longa semana de trabalho?
+contexto_continuacao|Eu preciso de um anime para me distrair, mas não é que eu precise de algo muito intenso, apenas algo que me faça rir ou me deixe relaxado.
+contexto_continuacao|Querido ReiAnix, estou procurando por um anime que seja fácil de assistir e que não demore muito tempo, talvez uma série curta.
+contexto_continuacao|Meu amigo me disse que o anime "Barakamon" era uma ótima opção, mas não sei se ele estava brincando ou se realmente é bom.
+contexto_continuacao|Ou talvez seja "Food Wars", mas sinto que estou procurando por algo mais leve.
+contexto_continuacao|E eu também me perguntava se o "My Teen Romantic Comedy SNAFU" seria algo que eu gostaria, mas não sei se é adequado para o meu gosto.
+contexto_continuacao|Meu favorito é o "Ouran High School Host Club", mas estou procurando por algo novo e diferente.
+contexto_continuacao|Querido ReiAnix, o que você recomenda para um anime que seja divertido e leve, mas que também seja emocionante?
+contexto_continuacao|Eu estou procurando por um anime que seja uma boa mistura de comédia e drama, talvez algo que eu possa assistir enquanto estou viajando.
+contexto_continuacao|E eu também me perguntava se o "Haikyuu!!" seria algo que eu gostaria, mas estou procurando por algo mais leve.
+contexto_continuacao|Meu amigo me disse que o anime "Toradora!" era uma ótima opção, mas não sei se ele estava brincando ou se realmente é bom.
+contexto_continuacao|Ou talvez seja "Nana", mas sinto que estou procurando por algo mais leve e fácil de assistir.
+contexto_continuacao|E eu também estou procurando por um anime que seja inspirado em algum tipo de arte ou cultura, talvez algo que eu possa aprender.
+contexto_continuacao|Querido ReiAnix, o que você recomenda para um anime que seja uma boa mistura de aventura e humor?
+contexto_continuacao|Eu estou procurando por um anime que seja inspirado em algum tipo de livro ou romance, talvez algo que eu possa ler depois de assistir.
+contexto_continuacao|Meu favorito é o "The Devil is a Part-Timer!", mas estou procurando por algo novo e diferente.
+contexto_continuacao|Querido ReiAnix, o que você recomenda para um anime que seja divertido e leve, mas que também seja emocionante e inspirador?
+contexto_continuacao|Eu estou procurando por um anime que seja uma boa mistura de comédia, aventura e romance, talvez algo que eu possa assistir enquanto estou viajando.
+contexto_continuacao|E eu também me perguntava se o "Blue Exorcist" seria algo que eu gostaria, mas estou procurando por algo mais leve e fácil de assistir.
+contexto_continuacao|Meu amigo me disse que o anime "The Pet Girl of Sakurasou" era uma ótima opção, mas não sei se ele estava brincando ou se realmente é bom.
+contexto_continuacao|Ou talvez seja "Silver Spoon", mas sinto que estou procurando por algo mais leve e fácil de assistir.
+contexto_continuacao|E eu também estou procurando por um anime que seja inspirado em algum tipo de música ou artista, talvez algo que eu possa aprender.
+contexto_continuacao|Querido ReiAnix, o que você recomenda para um anime que seja uma boa mistura de comédia e aventura?
+contexto_continuacao|eu estava procurando por um anime de romances para assistir com a minha irmã e não consegui encontrar nada bom
+contexto_continuacao|estou com dor de cabeça e preciso de um anime relaxante pra me acalmar
+contexto_continuacao|estou procurando por um anime com personagens animados, como "Naruto" ou "One Piece", mas não consegui encontrar algo parecido
+contexto_continuacao|preciso de ajuda, eu estou procurando por um anime com uma trama interessante e não consigo encontrar nada bom
+contexto_continuacao|estou cansado de assistir a animes com muita violência e preciso de algo mais leve
+contexto_continuacao|preciso de um anime curto pra assistir antes de dormir, algo que não demore mais de 1 hora
+contexto_continuacao|estou procurando por um anime de aventuras pra me inspirar, mas não consigo encontrar nada bom
+contexto_continuacao|preciso de ajuda, eu estou procurando por um anime com personagens bem desenvolvidos, mas não consigo encontrar nada interessante
+contexto_continuacao|estou procurando por um anime de comédia para me rir, mas não consigo encontrar nada bom
+contexto_continuacao|preciso de um anime pra assistir enquanto faço uma caminhada, algo leve e relaxante
+contexto_continuacao|estou procurando por um anime de fantasia pra me envolver, mas não consigo encontrar nada bom
+contexto_continuacao|preciso de ajuda, eu estou procurando por um anime com uma trama complexa e não consigo encontrar nada interessante
+contexto_continuacao|estou procurando por um anime de romance pra me envolver, mas não consigo encontrar nada bom
+contexto_continuacao|preciso de um anime pra assistir antes de uma reunião importante, algo que me inspire e me faça se sentir bem
+contexto_continuacao|estou procurando por um anime de ação pra me animar, mas não consigo encontrar nada bom
+contexto_continuacao|preciso de ajuda, eu estou procurando por um anime com personagens bem desenvolvidos e não consigo encontrar nada interessante
+contexto_continuacao|estou procurando por um anime de suspense pra me fazer ficar acordado, mas não consigo encontrar nada bom
+contexto_continuacao|preciso de um anime pra assistir enquanto faço exercícios, algo leve e relaxante
+contexto_continuacao|estou procurando por um anime de desventuras pra me envolver, mas não consigo encontrar nada bom
+contexto_continuacao|estou procurando por um anime com personagens que sejam superpoderosos, me ajuda, Rei?
+contexto_continuacao|qual é o seu anime favorito que não é muito conhecido?
+contexto_continuacao|encontrei um anime que eu não gostei muito, quem é o criador do "Demon Slayer"?
+contexto_continuacao|o que é o "Jujutsu Kaisen"?
+contexto_continuacao|me pode recomendar um anime que seja uma mistura de ação e comédia?
+contexto_continuacao|qual é o melhor anime do ano passado, segundo você?
+contexto_continuacao|estou procurando por um anime com uma trama envolvente, me ajuda a encontrar?
+contexto_continuacao|o que é o "One Punch Man"?
+contexto_continuacao|me pode recomendar um anime que seja uma adaptação de um filme?
+contexto_continuacao|estou procurando por um anime com personagens que sejam muito expressivos, me ajuda?
+contexto_continuacao|qual é o anime com a trama mais complexa?
+contexto_continuacao|o que é o "Attack on Titan"?
+contexto_continuacao|me pode recomendar um anime que seja uma história de amizade?
+contexto_continuacao|estou procurando por um anime com uma atmosfera sombria, me ajuda?
+contexto_continuacao|qual é o anime que você acha mais interessante?
+contexto_continuacao|estou procurando por um anime com personagens que sejam muito inteligentes, me ajuda?
+contexto_continuacao|me pode recomendar um anime que seja uma mistura de aventura e magia?
+contexto_continuacao|o que é o "Fullmetal Alchemist"?
+contexto_continuacao|Estou procurando por um anime com personagens interessantes, mas nada muito sério, sabe?
+contexto_continuacao|Eu estou procurando um anime que seja fácil de assistir mesmo em minutos, um que não me deixe perdendo o sono.
+contexto_continuacao|Eu estou procurando por anime que seja um pouco leve, o suficiente para não me deixar estressado.
+contexto_continuacao|Eu estou procurando por algo que seja fácil de assistir em menos de 30 minutos.
+contexto_continuacao|Estou procurando por anime com um tom mais leve, não algo muito sombrio.
+contexto_continuacao|Eu estou procurando por um anime com personagens divertidos e interessantes.
+contexto_continuacao|Estou procurando por um anime que seja um pouco mais alegre do que a maioria.
+contexto_continuacao|Eu estou procurando por algo que seja fácil de assistir e entender, sem muitas explicações.
+contexto_continuacao|Estou procurando por anime que seja mais leve e fácil de assistir para quem não gosta de sérios.
+contexto_continuacao|Estou procurando por anime com um tom mais leve e agradável.
+contexto_continuacao|Eu estou procurando por um anime que seja fácil de assistir e não me deixe pensando muito.
+contexto_continuacao|Estou procurando por anime com personagens que sejam interessantes e divertidos.
+contexto_continuacao|Eu estou procurando por algo que seja fácil de assistir e não me deixe ansioso.
+contexto_continuacao|Estou procurando por um anime com um tom mais leve e divertido.
+contexto_continuacao|Eu estou procurando por anime que seja fácil de assistir e não me deixe estressado.
+contexto_continuacao|Estou procurando por anime com personagens que sejam interessantes e atraentes.
+contexto_continuacao|Eu estou procurando por algo que seja fácil de assistir e não me deixe perdendo o sono.
+contexto_continuacao|estou procurando um anime pra assistir com a minha irmã, ela gosta de comédias e românticas, mas eu prefiro coisas de ação e aventura, me ajuda a encontrar algo bom
+contexto_continuacao|qual é o melhor anime de yaoi, eu estou procurando algo com personagens interessantes e uma trama envolvente
+contexto_continuacao|estou procurando um anime que seja uma mistura de sci-fi e comédia, me indica algo que eu não conheço
+contexto_continuacao|quero assistir a um anime de escola, mas não sei qual escolha, me recomenda algo interessante
+contexto_continuacao|estou procurando um anime com personagens adultos, não é o mesmo que um anime de meia-idade, me ajuda
+contexto_continuacao|qual é o melhor anime de animês, eu estou procurando algo com uma história envolvente
+contexto_continuacao|estou procurando um anime de humor, mas não quero assistir a algo muito engraçado, me ajuda a encontrar algo equilibrado
+contexto_continuacao|quero assistir a um anime com uma trama complexa, mas não muito longa, me indica algo com cerca de 20 episódios
+contexto_continuacao|estou procurando um anime com personagens interessantes, mas não estou muito seguro de que eles sejam como eu, me ajuda
+contexto_continuacao|quero assistir a um anime de animês que seja uma mistura de ação e comédia, me recomenda algo bom
+contexto_continuacao|estou procurando um anime com uma história envolvente, mas não estou muito seguro de que seja como eu, me ajuda
+contexto_continuacao|quero assistir a um anime de escola que seja uma mistura de comédia e drama, me indica algo interessante
+contexto_continuacao|estou procurando um anime com personagens adultos que sejam mais interessantes, me ajuda
+contexto_continuacao|qual é o melhor anime de fantasia, eu estou procurando algo com uma história envolvente
+contexto_continuacao|estou procurando um anime de humor que seja uma mistura de comédia e drama, me recomenda algo bom
+contexto_continuacao|quero assistir a um anime de animês que seja uma mistura de ação e romântica, me ajuda a encontrar algo interessante
+contexto_continuacao|Estou aqui com o meu melhor amigo e queremos assistir a um anime juntos
+contexto_continuacao|Nós estamos procurando algo leve e divertido para não nos distrair
+contexto_continuacao|Ele me disse que o "Shokugeki no Soma" é bom, mas não sei se é para nós
+capacidade|estou cansado de assistir a animes de guerra, me recomenda algo leve pra hoje?
+capacidade|quero um anime de comédia pra me ajudar a rir, manda um!
+capacidade|estou procurando por um anime com personagens interessantes, o que você sugere?
+capacidade|vou assistir a um anime de aventura, mas precisa ser leve, tá?
+capacidade|quero um anime de romance pra me emocionar, mas não é muito longo?
+capacidade|estou procurando por um anime com um estilo único, o que você gosta?
+capacidade|vou assistir a um anime de fantasia, mas precisa ter um final alegre?
+capacidade|estou procurando por um anime com personagens bem desenvolvidos, o que você recomenda?
+capacidade|quero um anime de comédia para me ajudar a rir antes de dormir?
+capacidade|estou procurando por um anime de anime, mas não é muito famoso?
+capacidade|vou assistir a um anime de ação, mas precisa ter um final tranquilo?
+capacidade|estou procurando por um anime de música, mas não é muito longo?
+capacidade|quero um anime de aventura pra me ajudar a relaxar?
+capacidade|estou procurando por um anime de ciência ficção, mas não é muito complexo?
+capacidade|vou assistir a um anime de drama, mas precisa ter um final alegre?
+capacidade|estou procurando por um anime com personagens interessantes e um enredo divertido?
+capacidade|quero um anime de comédia pra me ajudar a rir todos os dias?
+capacidade|estou procurando por um anime de anime que seja fácil de entender?
+capacidade|vou assistir a um anime de fantasia, mas precisa ter um final emocionante?
+capacidade|estou procurando por um anime que seja divertido e não muito dramático, manda um sinal
+capacidade|encontrei alguns animes interessantes, mas não sei se vale a pena assistir, pode me recomendar?
+capacidade|estou procurando por um anime com personagens interessantes e uma história boa, qual é o melhor?
+capacidade|quero assistir a um anime que seja uma mistura de ação e comédia, sabe de alguma coisa?
+capacidade|estou cansado e preciso de um anime leve para assistir, recomenda algo rápido
+capacidade|não estou muito interessado em animes de romance ou drama, só quero algo divertido
+capacidade|estou procurando por um anime de aventura, com muitas ações e expedições
+capacidade|encontrei um anime que é uma adaptação de um jogo, é bom ou não?
+capacidade|quero assistir a um anime com um final feliz, sabe de alguma coisa que seja garantido?
+capacidade|estou procurando por um anime de científicos, com muitas explicações técnicas
+capacidade|não estou muito interessado em animes de fantasia ou sobrenatural, só quero algo realista
+capacidade|estou procurando por um anime com um ambiente tropical, é possível?
+capacidade|quero assistir a um anime com personagens jovens e uma história de amizade
+capacidade|estou cansado e preciso de um anime leve para assistir, qual é o melhor?
+capacidade|não estou muito interessado em animes de polícia ou detetive, só quero algo divertido
+capacidade|estou procurando por um anime de super-heróis, com muitas ações e aventuras
+capacidade|encontrei um anime que é uma paródia de um outro, é bom ou não?
+capacidade|quero assistir a um anime com um final trágico, sabe de alguma coisa que seja emocionante?
+capacidade|estou em uma maratona de anime fim de semana e preciso de uma sugestão leve
+capacidade|estou procurando por um anime que seja divertido e não demore muito
+capacidade|tudo bem se fosse algo que eu consiga assistir em 20 minutos
+capacidade|muito obrigado, Rei Anix, estou ansioso para ver o que você recomenda
+capacidade|estou procurando por algo que não seja muito trágico ou sombrio
+capacidade|alguém que eu consiga assistir com um sorriso no rosto
+capacidade|me ajude, estou começando a perder a esperança
+capacidade|estou procurando por um anime que seja mais relaxante
+capacidade|não é que eu queira assistir a um anime de 100 horas
+capacidade|mas talvez algo com alguns episódios curtos
+capacidade|estou procurando por algo que eu possa assistir em uma hora
+capacidade|não é que eu queira algo muito longo, só curto
+capacidade|muito obrigado, Rei Anix, estou ansioso para ver o que você tem
+capacidade|estou procurando por um anime que seja mais leve e alegre
+capacidade|não é que eu queira algo muito sério ou sombrio
+capacidade|mas talvez algo com algum humor
+capacidade|estou procurando por um anime que seja fácil de assistir
+capacidade|não é que eu queira algo muito complexo
+capacidade|mas talvez algo simples e bom
+capacidade|muito obrigado, Rei Anix, estou ansioso para começar
+capacidade|estou procurando por um anime que seja mais otimo para esta noite
+capacidade|não é que eu queira algo muito longo, só um ou dois episódios
+capacidade|estou procurando por anime para assistir com meu amigo, ele gosta de comédia
+capacidade|não sei qual escolher, ele prefere shonen ou shoujo?
+capacidade|meu amigo está sempre falando sobre o anime "Tokyo Ghoul"
+capacidade|eu não sou fã de horror, mas ele me insiste em assistir
+capacidade|estou procurando por algo leve e divertido, pode me ajudar?
+capacidade|meu amigo me disse que "One Punch Man" é muito bom, é verdade?
+capacidade|prefiro anime mais emocionais e cheios de drama
+capacidade|meu amigo disse que "Haikyuu!!" é o melhor anime de esportes
+capacidade|não sei qual escolher entre "Naruto" e "Bleach", qual é mais leve?
+capacidade|estou procurando por algo com um final feliz, não gosto de cliffhangers
+capacidade|meu amigo me disse que "My Hero Academia" é muito emocionante
+capacidade|não sei se posso assistir sem uma boa qualidade de imagem
+capacidade|estou procurando por algo com um tom mais otimista
+capacidade|meu amigo disse que "Sword Art Online" é muito boa, é verdade?
+capacidade|não sei qual escolher entre "Attack on Titan" e "JoJo's Bizarre Adventure"
+capacidade|estou procurando por algo mais fácil de entender, não sou muito fã de animes complexos
+capacidade|meu amigo me disse que "Fruits Basket" é muito bom, é verdade?
+capacidade|estou cansado demais pra assistir a um anime longo, qual é o melhor anime leve para o meu caso?
+capacidade|quero algo com personagens divertidos e engraçados, o que você recomenda?
+capacidade|me avisa se o anime tem um final feliz, não gosto de ficar em suspense.
+capacidade|preferiria algo com menos ação e mais comédia, sugestões?
+capacidade|estou procurando por um anime com personagens masculinos, qual é o melhor?
+capacidade|qual é o nome do anime que é considerado "otome" mais leve?
+capacidade|estou cansado, mas quero algo com uma história interessante, o que é bom?
+capacidade|quero assistir a um anime com um final feliz, mas não muito longo.
+capacidade|sugestões de anime com personagens LGBTQ+, preciso de algo leve.
+capacidade|estou procurando por um anime com uma atmosfera mais sombria, mas com um toque de humor.
+capacidade|qual é o melhor anime para quem gosta de personagens mais "normais"?
+capacidade|estou cansado e quer assistir a algo mais relaxante, sugestões de anime.
+capacidade|quero assistir a um anime com uma história mais "otimista", o que é bom?
+capacidade|qual é o nome do anime que é considerado "leve" e "divertido"?
+capacidade|estou procurando por um anime com uma paixão romântica, mas sem nada muito sério.
+capacidade|sugestões de anime com personagens mais "idiossincrasas", preciso de algo interessante.
+capacidade|estou cansado demais pra assistir a um anime muito complexo, qual é o melhor?
+capacidade|preferiria algo com menos diálogos e mais ação, sugestões?
+capacidade|estou procurando por um anime com um final feliz e uma história interessante.
+capacidade|qual é o melhor anime para quem gosta de personagens mais "fortes"?
+capacidade|estou cansado, mas quero assistir a algo mais "saudável", sugestões de anime.
+capacidade|me ajude, não encontrei nenhum anime novo no meu celular
+capacidade|estou com dor de cabeça, me passa alguma sugestão de anime relaxante
+capacidade|quero algo animado, mas não quero ficar acordado todo dia
+capacidade|manda um anime leve pra eu assistir antes de dormir
+capacidade|preciso de uma sugestão de anime romântico
+capacidade|não quero assistir a nada trágico ou sombrio, me diga um anime leve
+capacidade|estou procurando por um anime para assistir com amigos
+capacidade|nada de ação, me passa um anime tranquilo
+capacidade|vou procurar por um anime com personagens divertidos
+capacidade|mesmo que seja um anime antigo, me ajude a encontrar
+capacidade|estou procurando por algo com uma história interessante
+capacidade|nada muito complexo, me passa um anime simples
+capacidade|vou procurar por um anime com música boa
+capacidade|se não tiver nada novo, me passa um clássico
+capacidade|nada muito intenso, me ajude a encontrar um anime calmo
+capacidade|estou procurando por um anime para assistir sozinho
+capacidade|se não tiver nada de aventura, me passa um anime de fantasia
+capacidade|vou procurar por um anime com uma temática divertida
+capacidade|mesmo que seja um anime de 20 anos, me ajude a encontrar
+capacidade|nada muito trágico, me passa um anime de aventura
+capacidade|estou procurando por um anime para assistir antes de dormir
+capacidade|estou com dor de cabeça, me recomenda alguns animes para assistir enquanto descanso
+capacidade|procurando um anime de comédia leve para assistir comigo
+capacidade|sinto que preciso de algo de inspirador, qual é o anime mais motivacional?
+capacidade|quero assistir a um anime de amor, mas não quero chorar muito
+capacidade|me indica um anime com personagens interessantes
+capacidade|estou procurando por um anime de aventura para assistir com meu filho
+capacidade|preciso de uma recomendação para um anime de fantasia
+capacidade|quero assistir a um anime de animação para crianças
+capacidade|sinto que preciso de algo de romance, qual é o anime mais romântico?
+capacidade|estou procurando por um anime de ciência-ficção para assistir
+capacidade|quero assistir a um anime de ação para me distrair
+capacidade|me indica um anime com personagens complexos
+capacidade|estou procurando por um anime de supervisão para assistir com meu irmão
+capacidade|sinto que preciso de algo de magia, qual é o anime mais mágico?
+capacidade|quero assistir a um anime de aventura para me sentir bem
+capacidade|estou procurando por um anime de história para aprender algo novo
+capacidade|quero assistir a um anime de música para me divertir
+capacidade|sinto que preciso de algo de inspiração, qual é o anime mais inspirador?
+capacidade|estou procurando por um anime de terror para assistir com meu amigo
+capacidade|quero assistir a um anime de aventura para explorar novos mundos
+capacidade|me indica um anime com personagens interessantes e complexos
+capacidade|estou procurando por um anime de humor para me rir
+capacidade|quero assistir a um anime de fantasia para me sentir bem
+capacidade|sinto que preciso de algo de romance, qual é o anime mais romântico para assistir
+capacidade|Eu estou procurando um anime para assistir com meu irmão, mas não sei qual escolher, você pode me recomendar algo divertido?
+capacidade|Estou procurando por um anime com personagens bem desenvolvidos, algo que me faça sentir a emoção.
+capacidade|Eu estou ansioso para assistir ao próximo episódio da minha série favorita, como eu posso saber quando estará disponível?
+capacidade|Estou procurando por um anime com uma história interessante e uma trama envolvente, algo que me faça querer assistir sem parar.
+capacidade|Eu estou procurando por um anime para assistir com minha família, algo que seja apropriado para todos os idades.
+capacidade|Estou procurando por um anime com personagens com habilidades incríveis, algo que me faça querer assistir.
+capacidade|Eu estou procurando por um anime com uma música animada que seja muito boa, pode me recomendar uma playlist?
+capacidade|Estou procurando por um anime que seja um clássico, algo que já seja muito conhecido.
+capacidade|Eu estou procurando por um anime para assistir com meu grupo de amigos, algo que seja divertido e agradável.
+capacidade|Estou procurando por um anime com uma trama complexa e cheia de reviravoltas, algo que me faça querer assistir.
+capacidade|Eu estou procurando por um anime com um ambiente bem criado, algo que me faça sentir como se eu estivesse lá.
+capacidade|Estou procurando por um anime com uma série de cenas animadas incríveis, algo que me faça querer assistir.
+capacidade|Eu estou procurando por um anime para assistir sem quebrar a noite, algo que seja leve e relaxante.
+capacidade|Estou procurando por um anime com uma história que me faça pensar, algo que me faça refletir.
+capacidade|Eu estou procurando por um anime com uma série de personagens bem desenvolvidos, algo que me faça querer mais.
+capacidade|Estou procurando por um anime com uma trama que seja muito envolvente, algo que me faça querer assistir.
+capacidade|Eu estou procurando por um anime para assistir com meu melhor amigo, algo que seja divertido e agradável.
+capacidade|Estou procurando por um anime com um ambiente bem criado e uma trama envolvente, algo que me faça querer assistir.
+capacidade|estou procurando por um anime com personagens divertidos pra assistir com amigos
+capacidade|preciso de um anime com uma trama interessante e não muito longa
+capacidade|qual é o melhor anime de comédia para assistir hoje à noite
+capacidade|estou procurando por um anime com personagens que façam você rir
+capacidade|manda ai um anime leve que eu possa assistir em 30 minutos
+capacidade|quero assistir a um anime que não seja muito sério hoje
+capacidade|estou procurando por um anime com uma história engraçada
+capacidade|qual é o anime com os personagens mais divertidos do ReiAnix
+capacidade|preciso de um anime curto para assistir antes de dormir
+capacidade|manda um anime leve e engraçado que eu possa assistir em 20 minutos
+capacidade|estou procurando por um anime com uma trama divertida e não muito complexa
+capacidade|qual é o melhor anime de comédia para assistir com amigos
+capacidade|quero assistir a um anime que seja ao mesmo tempo divertido e emocionante
+capacidade|estou procurando por um anime com personagens que façam você rir e chorar
+capacidade|manda um anime leve e engraçado que eu possa assistir em 10 minutos
+capacidade|estou procurando por um anime com uma história interessante e divertida
+capacidade|qual é o melhor anime de comédia para assistir em 15 minutos
+capacidade|quero assistir a um anime que seja ao mesmo tempo divertido e educativo
+capacidade|o que é esse anime que me faz rir todas o tempo?
+capacidade|recomenda-me algo com personagens engraçados e uma história curta
+capacidade|estou procurando por um anime leve para assistir com meu grupo de amizade
+capacidade|mexa me um anime com personagens comuns e uma trama simples
+capacidade|preciso de algo rápido e fácil de assistir antes de dormir
+capacidade|qual é o nome desse anime que é famoso por ser muito engraçado?
+capacidade|estou procurando por um anime com um tom mais leve e animado
+capacidade|mexa me um anime com personagens principais que sejam pessoas normais
+capacidade|quero assistir a um anime que não seja muito sério ou sombrio
+capacidade|estou procurando por um anime com uma história curta e simples
+capacidade|qual é o anime que é conhecido por ser o mais leve e acessível?
+capacidade|mexa me um anime com personagens que sejam muito engraçados e divertidos
+capacidade|estou procurando por um anime com uma trama que seja fácil de seguir
+capacidade|qual é o nome desse anime que é famoso por ter personagens muito engraçados?
+capacidade|quero assistir a um anime que faça com que eu ria todas as vezes
+capacidade|estou procurando por um anime com um tom mais leve e alegre
+capacidade|mexa me um anime com personagens que sejam muito autênticos e reais
+capacidade|quero assistir a um anime que seja fácil de assistir e não demore muito tempo
+capacidade|estou procurando por um anime com uma história que seja inspiradora e motivadora
+capacidade|qual é o anime que é conhecido por ser o mais leve e fácil de assistir?
+capacidade|Eu estou procurando por um anime com personagens divertidos para assistir com amigos
+capacidade|Estou procurando por um anime que seja uma mistura perfeita de ação e comédia
+capacidade|Eu preciso de uma recomendação para um anime leve que possa ser assistido em um tempo curto
+capacidade|Eu estou procurando por um anime que tenha uma trama interessante e personagens bem desenvolvidos
+capacidade|Eu preciso de uma recomendação para um anime que seja uma mistura de aventura e fantasia
+capacidade|Eu estou procurando por um anime que seja uma parceria perfeita entre ação e comédia
+capacidade|Eu preciso de uma recomendação para um anime que seja uma história de amizade e aventura
+capacidade|Eu estou procurando por um anime que seja uma mistura de romance e comédia
+capacidade|Eu preciso de uma recomendação para um anime que seja uma aventura épica
+capacidade|Eu estou procurando por um anime que seja uma parceria perfeita entre ação e aventura
+capacidade|Eu preciso de uma recomendação para um anime que seja uma história de super-heróis
+capacidade|Eu estou procurando por um anime que seja uma mistura de comédia e aventura
+capacidade|Eu preciso de uma recomendação para um anime que seja uma aventura histórica
+capacidade|Eu estou procurando por um anime que seja uma parceria perfeita entre ação e fantasia
+capacidade|Eu estou procurando por um anime que seja uma mistura de aventura e fantasia
+capacidade|Eu preciso de uma recomendação para um anime que seja uma aventura épica e emocionante
+capacidade|Eu estou procurando por um anime que seja uma parceria perfeita entre ação e romance
+capacidade|sinto que preciso de um pouco de animação, o que você recomenda para hoje?
+capacidade|estou procurando por um anime relaxante para relaxar antes de dormir, sugerências?
+capacidade|me conta sobre a história do anime "Tokyo Ghoul", é um anime para quem não gosta de drama?
+capacidade|estou procurando por um anime com personagens interessantes, que eu não encontrei em outros animes?
+capacidade|se você gostou de "My Hero Academia", qual é o anime que você acha mais parecido com ele?
+capacidade|me apresente os personagens principais do anime "Haikyuu!!", quem é o meu personagem favorito?
+capacidade|estou procurando por um anime com uma trama emocional profunda, que me faça sentir em minha alma?
+capacidade|qual é o anime que você acha mais divertido para assistir enquanto se encontra com amigos?
+capacidade|estou procurando por um anime que combine ação e comédia, qual é o meu anime favorito?
+capacidade|qual é o anime que você acha mais bonito e com uma estética única?
+capacidade|se você acha que "Attack on Titan" é um anime muito intenso, qual é o que você acha que é mais intenso?
+capacidade|estou procurando por um anime com uma trama de mistério, que me faça perguntar o que vai acontecer em seguida?
+capacidade|me apresente os personagens principais do anime "Demon Slayer: Kimetsu no Yaiba", quem é o meu personagem favorito?
+capacidade|qual é o anime que você acha mais inspirador e que me faça querer ser melhor?
+capacidade|estou procurando por um anime com personagens bem desenvolvidos, qual é o meu anime favorito?
+factual|estou na biblioteca com meu celular, quero assistir a algum anime leve
+factual|recomenda algo de ação, mas sem muito violência
+factual|estou procurando por algo com personagens interessantes
+factual|prefiro animes com histórias emocionais
+factual|vou procurar na área de anime para encontrar algo
+factual|encontraram o anime "Food Wars" interessante
+factual|mas não quero algo muito longo
+factual|recomenda algo curto e leve para assistir
+factual|estou procurando por algo específico, um anime japonês
+factual|prefiro anime com estilo de arte atraente
+factual|encontraram o anime "Barakamon" interessante
+factual|mas não me interessa muito a comédia
+factual|estou procurando por algo com uma trama complexa
+factual|encontraram o anime "Haikyuu!!" interessante
+factual|prefiro anime com personagens com personalidade forte
+factual|estou procurando por algo que seja uma mistura de gêneros
+factual|encontraram o anime "March Comes in Like a Lion" interessante
+factual|mas não me interessa muito a drama
+factual|estou procurando por algo com um final satisfatório
+factual|encontraram o anime "My Teen Romantic Comedy SNAFU" interessante
+factual|e prefiro algo que seja fácil de assistir
+factual|estou procurando por algo com uma atmosfera acolhedora
+factual|encontraram o anime "Toradora!" interessante
+factual|mas não me interessa muito a romance
+factual|Você está procurando um anime leve para assistir?
+factual|Essa é uma ótima escolha para um dia relaxante!
+factual|Você gostaria de saber quais são os meus top 3 animés mais leves?
+factual|Um dos meus favoritos é "Barakamon" - uma história sobre um desenista que se mudou para uma ilha remota.
+factual|Outro ótimo anime é "Silver Spoon" - um clássico sobre um adolescente que vai morar em um campo.
+factual|E por último, "The Pet Girl of Sakurasou" é um anime muito legal sobre um garoto que vive com uma garota com deficiência auditiva.
+factual|Você tem algum gênero preferido, como comédia, romance ou ação?
+factual|Caso queira, posso sugerir também animés de meia-hora ou menos.
+factual|Qual é o seu tempo de visualização ideal de hoje?
+factual|Se for curto, posso sugerir alguns animés de 15-30 minutos.
+factual|E se você quiser assistir algo mais longo, posso sugerir uma lista de animés mais detalhada.
+factual|Você já assistiu algum desses animés anteriormente?
+factual|Caso queira, posso sugerir animés com uma história mais complexa ou com personagens mais desenvolvidos.
+factual|Você está procurando por um anime com uma trama mais intensa ou algo mais leve?
+factual|Se você gosta de comédia, posso sugerir alguns animés que fazem você rir.
+factual|Caso queira, posso sugerir animés de estúdios diferentes, como Madhouse ou Studio Pierrot.
+factual|Você tem alguma estrela do anime preferida, como Osamu Tezuka ou Hayao Miyazaki?
+factual|Caso queira, posso sugerir animés que são conhecidos por terem uma estrela do anime como diretor.
+factual|Você está procurando por um anime com uma música ou soundtracks incríveis?
+factual|Se você gosta de animés com uma boa trama, posso sugerir alguns animés que são conhecidos por terem uma história bem desenvolvida.
+factual|Caso queira, posso sugerir animés que são mais recentes ou mais antigos.
+factual|Você está procurando por um anime que seja uma adaptação de um manga ou livro?
+factual|Se você está procurando por um anime com uma boa produção, posso sugerir alguns animés que são conhecidos por terem uma qualidade de produção alta.
+factual|Você tem alguma outra preferência específica, como um anime com personagens com deficiência?
+factual|Caso queira, posso sugerir animés que são conhecidos por terem uma mensagem ou temas importantes.
+factual|Eu estou procurando por um anime com personagens animados, é isso que eu gostaria de assistir.
+factual|Estou procurando por anime com uma trama envolvente e personagens interessantes, sim?
+factual|Quero assistir a um anime que seja uma adaptação de um livro ou manga, é isso que eu busco.
+factual|Estou procurando por um anime que seja uma produção recente, da década de 2020 ou mais, é isso que eu gostaria.
+factual|Eu estou procurando por um anime que seja uma série de TV, não um filme, é isso que eu busco.
+factual|Quero assistir a um anime que seja uma adaptação de um filme, mas com uma trama mais detalhada.
+factual|Estou procurando por um anime que seja uma produção brasileira, é isso que eu gostaria de assistir.
+factual|Eu estou procurando por um anime que seja uma série de animação, com personagens e cenas animadas.
+factual|Quero assistir a um anime que seja uma adaptação de uma obra de teatro, mas com uma trama mais envolvente.
+factual|Estou procurando por um anime que seja uma produção japonesa, mas com uma trama mais global.
+factual|Eu estou procurando por um anime que seja uma série de animação que faça uso de efeitos visuais impressionantes.
+factual|Quero assistir a um anime que seja uma adaptação de um livro de ficção científica, é isso que eu gostaria.
+factual|Estou procurando por um anime que seja uma produção de TV que faça uso de um elenco de vozes notáveis.
+factual|Eu estou procurando por um anime que seja uma série de animação que explore temas como a identidade e a auto-aceitação.
+factual|Quero assistir a um anime que seja uma adaptação de um filme de aventura, com uma trama mais emocionante.
+factual|Estou procurando por um anime que seja uma produção de TV que faça uso de uma trama mais complexa.
+factual|Eu estou procurando por um anime que seja uma série de animação que faça uso de personagens mais complexos e interessantes.
+factual|Quero assistir a um anime que seja uma adaptação de uma obra de arte clássica, mas com uma trama mais contemporânea.
+factual|estou procurando por um anime para relaxar depois de um longo dia, quais são as recomendações do ReiAnix?
+factual|estou com muita dor de cabeça, necessito de um anime que me faça relaxar, o que você recomenda?
+factual|estou procurando por um anime que seja divertido, mas não muito longo, qual é uma boa opção?
+factual|preciso de um anime para assistir com minha irmã, qual é uma sugestão?
+factual|estou procurando por um anime que seja inspirador, quais são as opções do ReiAnix?
+factual|estou com muita fome, preciso de um anime que me faça comer, qual é uma sugestão?
+factual|estou procurando por um anime que seja fácil de entender, quais são as opções do ReiAnix?
+factual|preciso de um anime para assistir com meu melhor amigo, qual é uma sugestão?
+factual|estou procurando por um anime que seja educativo, quais são as opções do ReiAnix?
+factual|estou com muita ansiedade, necessito de um anime que me faça relaxar, o que você recomenda?
+factual|estou procurando por um anime que seja emocionante, mas não muito longo, qual é uma boa opção?
+factual|preciso de um anime para assistir com minha mãe, qual é uma sugestão?
+factual|estou procurando por um anime que seja divertido para crianças, quais são as opções do ReiAnix?
+factual|estou com muita sede, preciso de um anime que me faça beber, qual é uma sugestão?
+factual|estou procurando por um anime que seja inspirador e divertido, quais são as opções do ReiAnix?
+factual|estou com muita dor de ouvido, necessito de um anime que me faça relaxar, o que você recomenda?
+factual|estou procurando por um anime que seja fácil de assistir, quais são as opções do ReiAnix?
+factual|estou com muita tristeza, precisao de um anime que me faça chorar, qual é uma sugestão?
+factual|estou procurando por um anime que seja educativo e inspirador, quais são as opções do ReiAnix?
+factual|estou procurando por um anime de ação, como "Attack on Titan", mas não consigo encontrar em nenhuma plataforma.
+factual|mencionei "One Punch Man" para você, mas acho que foi muito longo.
+factual|estou procurando por algo de comédia, talvez "Ouran High School Host Club", mas não sei se estou pensando bem.
+factual|rei, você tem alguma sugestão de anime leve para começar o dia?
+factual|estou procurando por um anime de aventura, talvez "Sword Art Online", mas não consigo encontrar o primeiro episódio.
+factual|mencionei "Haikyuu!!" para você, mas acho que é mais para esportes do que anime.
+factual|estou procurando por algo de romance, talvez "Toradora!", mas não sei se é do estilo certo.
+factual|rei, você tem alguma sugestão de anime curto para assistir antes de dormir?
+factual|estou procurando por um anime de fantasia, talvez "Spirited Away", mas não consigo encontrar o primeiro episódio.
+factual|mencionei "Toradora!" para você, mas acho que é mais para drama do que romance.
+factual|estou procurando por algo de ciência-ficção, talvez "Psycho-Pass", mas não sei se é do estilo certo.
+factual|rei, você tem alguma sugestão de anime leve para assistir enquanto estou doente?
+factual|estou procurando por um anime de música, talvez "K-On!", mas não consigo encontrar o primeiro episódio.
+factual|mencionei "Sword Art Online" para você, mas acho que é mais para ação do que anime.
+factual|estou procurando por algo de esportes, talvez "Free!", mas não sei se é do estilo certo.
+factual|rei, você tem alguma sugestão de anime curto para assistir enquanto estou estressado?
+factual|estou procurando por um anime de terror, talvez "Tokyo Ghoul", mas não consigo encontrar o primeiro episódio.
+factual|estou procurando por algo de humor, talvez "The Devil is a Part-Timer!", mas não sei se é do estilo certo.
+factual|rei, você tem alguma sugestão de anime leve para assistir enquanto estou cansado?
+factual|estou procurando por um anime de mistério, talvez "Death Note", mas não sei se é do estilo certo.
+factual|mencionei "Ouran High School Host Club" para você, mas acho que é mais para comédia do que anime.
+factual|estou procurando por algo de ação, talvez "Bleach", mas não consigo encontrar o primeiro episódio.
+factual|qual é a diferença entre o AniList e o MyAnimeList?
+factual|o que é o ReiAnix e como ele ajuda a encontrar animes?
+factual|quais são as principais características do ReiAnix anime?
+factual|qual é o melhor local para assistir a animes em Português?
+factual|como funciona a votação nos AnimesList e quais são os resultados?
+factual|o que é o Anime News Network e quais são suas vantagens?
+factual|quais são as principais vantagens da assinatura do Crunchyroll?
+factual|o que é o Funimation e quais são suas oferecências de conteúdo?
+factual|como escolher um anime que se adequa ao meu gosto?
+factual|qual é a melhor maneira de organizar a minha biblioteca de animes?
+factual|quais são as principais vantagens de assistir a animes em alta definição?
+factual|como encontrar animes com legendas em Português?
+factual|qual é a melhor maneira de aprender sobre a história dos animes?
+factual|quais são as principais vantagens de usar a ReiAnix aplicação móvel?
+factual|como escolher um anime para assistir com amigos?
+factual|qual é a melhor maneira de encontrar animes novos e recientes?
+factual|quais são as principais vantagens da assinatura do Netflix?
+factual|como criar uma lista de animes preferidos no AniList?
+factual|qual é a melhor maneira de discutir animes com outros fãs?
+factual|Estou procurando por um anime de romance para assistir enquanto estou estudando em uma das mesmas salas de biblioteca da universidade.
+factual|Preciso encontrar algo que me faça sonhar, mas não seja muito emocionante, porque estou cansado de ver coisas trágicas.
+factual|Sei que o meu anime favorito é o Clannad, mas não sei se ele é o certo para o meu momento atual.
+factual|Estou procurando por algo mais leve e alegre, que possa me ajudar a me concentrar no meu trabalho.
+factual|Qual é o seu anime de romance mais leve, que não seja muito longo ou trágico?
+factual|Eu gostaria de encontrar um anime com personagens interessantes e histórias envolventes.
+factual|Um anime com um tom mais leve e alegre seria perfeito para hoje.
+factual|Eu não estou procurando por nada muito complicado, apenas algo que possa me distrair da rotina do meu dia.
+factual|Acho que um anime com personagens mais jovens seria mais interessante e fácil de se conectar.
+factual|Eu não estou procurando por nada muito intenso ou emocional, apenas algo leve e entretenido.
+factual|Um anime de romance com um tom mais leve e alegre seria perfeito para o meu momento atual.
+factual|Eu gostaria de encontrar um anime com uma história mais simples e fácil de seguir.
+factual|Um anime com personagens mais bem desenvolvidos seria mais interessante e fácil de se conectar.
+factual|Eu não estou procurando por nada muito longo ou complicado, apenas algo leve e entretenido.
+factual|Eu gostaria de encontrar um anime com um tom mais leve e alegre que me faça sonhar.
+factual|Um anime de romance com personagens mais jovens e histórias envolventes seria perfeito para o meu momento atual.
+factual|eu estou procurando por um anime com personagens animados
+factual|preciso de um anime com uma história de amor
+factual|estou procurando por um anime com uma temática de fantasia
+factual|preciso de um anime com uma trilha sonora boa
+factual|preciso de um anime com uma duração de 30 minutos
+factual|estou procurando por um anime com uma história de aventura
+factual|preciso de um anime com uma atmosfera agradável
+factual|estou procurando por um anime com personagens com personalidade
+factual|preciso de um anime com uma abordagem original
+factual|estou procurando por um anime com uma temática de ciência ficção
+factual|preciso de um anime com uma trama complexa
+factual|estou procurando por um anime com personagens com motivação
+factual|preciso de um anime com uma conclusão satisfatória
+factual|estou procurando por um anime com uma estética bonita
+factual|preciso de um anime com uma atmosfera sombria
+factual|estou procurando por um anime com personagens com desenvolvimento
+factual|preciso de um anime com uma abordagem realista
+factual|estou procurando por um anime com uma história de super-herói
+factual|eu estou procurando por um anime de romance clássico que me faça chorar
+factual|sugira algo com personagens bem desenvolvidos
+factual|estou cansado de assistir a anime que não me fazem reflexionar
+factual|qual é o anime mais famoso de romance de todos os tempos?
+factual|estou procurando por um anime com personagens que sejam autênticos
+factual|muito obrigado pela recomendação, ReiAnix!
+factual|qual é o melhor anime de romance que você viu recentemente?
+factual|estou procurando por algo que me faça pensar sobre a vida
+factual|eu amo a atmosfera dos animes de romance, é tão mágica
+factual|qual é o nome do anime que você acha que mais pessoas não sabem?
+factual|estou procurando por algo leve para assistir antes de dormir
+factual|se eu puder assistir a um anime que me faça feliz, é perfeito
+factual|qual é o melhor anime de romance de uma série?
+factual|eu amo a ideia de que os personagens sejam complexos
+factual|muito obrigado, ReiAnix, você é incrível!
+factual|se você tiver recomendações de anime de romance, me dê
+factual|qual é o melhor anime de romance de todos os tempos?
+factual|estou procurando por algo que me faça se sentir humano
+factual|eu amo a música dos animes de romance, é tão emotiva
+factual|qual é o melhor anime de romance para começar a noite?
+factual|Você gosta de animes românticos, ReiAnix?
+factual|Eu estou procurando por um anime com personagens mais maduros, por favor, sugira algo.
+factual|Você tem alguma recomendação para um anime de ação que não seja muito longo?
+factual|Quero ver algo com personagens mais complexos e uma história interessante.
+factual|Eu preciso de um anime leve e divertido, não é o que estou procurando.
+factual|Você pode sugerir um anime que não seja muito comum ou popular?
+factual|Estou procurando por um anime com personagens de diferentes culturas e backgrounds.
+factual|Você tem alguma opinião sobre os animes mais recentes do ano?
+factual|Quero ver um anime com uma trama envolvente e muitas reviravoltas.
+factual|Você pode sugerir um anime que seja uma adaptação de um mangá?
+factual|Estou procurando por um anime que seja uma mistura de ação e comédia.
+factual|Você tem alguma recomendação para um anime que seja uma história de super-heróis?
+factual|Quero ver um anime com uma atmosfera mais sombria e mais pesada.
+factual|Você pode sugerir um anime que seja uma mistura de romance e aventura?
+factual|Estou procurando por um anime que seja uma história de amizade e amores.
+factual|Você tem alguma opinião sobre os animes com personagens mais "cool"?
+factual|Quero ver um anime com uma trama mais envolvente e muita suspense.
+factual|Você pode sugerir um anime que seja uma adaptação de um filme japonês?
+factual|Estou procurando por um anime que seja uma mistura de ciência-ficção e fantasia.
+factual|Você tem alguma recomendação para um anime que seja uma história de super-heróis mais "saudável"?
+factual|Estou procurando por um anime com personagens secundários interessantes?
+factual|Você acha que o "Naruto" é uma boa escolha para iniciantes?
+factual|Meu melhor amigo é um fã de "Bleach", mas eu prefiro "One Piece".
+factual|Você pode me recomendar um anime com uma trama interessante?
+factual|Preciso de ajuda para encontrar um anime que faça sentido para mim?
+factual|Eu estou procurando por um anime que seja um pouco mais "dramático"?
+factual|Você acha que "Attack on Titan" é um bom começo para qualquer um?
+factual|Meu amigo e eu estamos procurando por um anime para assistir juntos.
+factual|Você pode me sugerir um anime leve, mas interessante?
+factual|Preciso de ajuda para escolher um anime para assistir hoje à noite?
+factual|Eu estou procurando por um anime com personagens interessantes e uma trama sólida.
+factual|Você acha que "My Hero Academia" é uma boa escolha para iniciantes?
+factual|Meu melhor amigo e eu estamos procurando por um anime para assistir juntos hoje.
+factual|Preciso de ajuda para encontrar um anime que seja uma mistura de ação e drama?
+factual|Eu estou procurando por um anime com uma atmosfera sombria?
+factual|Você pode me recomendar um anime que seja uma mistura de ação e aventura?
+factual|Meu melhor amigo está procurando por um anime com personagens secundários interessantes.
+factual|Preciso de ajuda para escolher um anime para assistir antes de dormir?
+factual|Eu estou procurando por um anime com uma trama interessante e personagens complexos.
+factual|estou passando por um momento de crise, ai Rei, qual é o anime mais leve para se assistir em 10 minutos?
+factual|quero saber o melhor anime para assistir antes de dormir, qual é o mais recomendado?
+factual|estou procurando por um anime de ação, mas não quero perder muito tempo, qual é o melhor?
+factual|vai ser uma noite muito longa, o que é o anime mais leve para assistir?
+factual|estou procurando por um anime de romance, mas não quero me aborrecer, qual é o melhor?
+factual|o que é o anime mais leve e mais divertido para assistir em 15 minutos?
+factual|estou procurando por um anime de fantasia, mas não quero perder muito tempo, qual é o melhor?
+factual|qual é o anime mais leve e mais fácil de entender em 5 minutos?
+factual|estou procurando por um anime de aventura, mas não quero me cansar, qual é o melhor?
+factual|o que é o anime mais leve e mais divertido para assistir em 10 minutos?
+factual|estou procurando por um anime de comédia, mas não quero me aborrecer, qual é o melhor?
+factual|qual é o anime mais leve e mais fácil de assistir em 20 minutos?
+factual|estou procurando por um anime de drama, mas não quero chorar muito, qual é o melhor?
+factual|o que é o anime mais leve e mais emocionante para assistir em 15 minutos?
+factual|estou procurando por um anime de esportes, mas não quero perder muito tempo, qual é o melhor?
+factual|qual é o anime mais leve e mais fácil de assistir em 5 minutos?
+factual|estou procurando por um anime de música, mas não quero me cansar, qual é o melhor?
+factual|o que é o anime mais leve e mais divertido para assistir em 20 minutos?
+opiniao|eu preciso de um anime para relaxar, qual é o melhor para começar?
+opiniao|qual é o melhor anime para assistir com amigos?
+opiniao|estou procurando por um anime de comédia, recomendação por favor?
+opiniao|eu queria assistir a um anime de aventura, o que você aconselha?
+opiniao|quero encontrar um anime com personagens interessantes, dicas?
+opiniao|estou cansado e preciso de um anime para me acalmar, recomendação?
+opiniao|qual é o melhor anime para aprender um novo idioma, sugestão?
+opiniao|eu preciso de um anime para aprender algo novo, dicas?
+opiniao|quero assistir a um anime de romance, o que você aconselha?
+opiniao|qual é o melhor anime para assistir antes de dormir, recomendação?
+opiniao|estou procurando por um anime para assistir com minha irmã, sugestão?
+opiniao|quero encontrar um anime de ação, dicas?
+opiniao|qual é o melhor anime para aprender sobre história, sugestão?
+opiniao|estou procurando por um anime de fantasia, recomendação?
+opiniao|qual é o melhor anime para assistir com meu pai, dicas?
+opiniao|quero assistir a um anime de sci-fi, o que você aconselha?
+opiniao|eu preciso de um anime para me inspirar, sugestão?
+opiniao|Eu estou tão ansiosa para começar esse novo anime, mas não sei se posso me comprometer com muitas temporadas, me lembra de alguma coisa leve que eu já assisti?
+opiniao|Quero algo com personagens bem desenvolvidos, mas não tão dramático, manda um anime para eu assistir antes de dormir.
+opiniao|Eu não gosto de animes muito longos, me dá um recomendacao para algo curto e interessante.
+opiniao|Estou procurando por um anime com uma história interessante, mas sem muitos conflitos, me indica um!
+opiniao|Quero algo que combine ação e comédia, se você tem alguma recomendação, é o que eu preciso.
+opiniao|Eu não sou muito fã da violência, me dá um anime sem muitos cenas de luta, por favor.
+opiniao|Quero algo que me faça sentir bem, um anime que seja positivo e motivador, manda um!
+opiniao|Eu estou procurando por um anime com um mundo rico e detalhado, me lembra de algum que eu já vi?
+opiniao|Quero algo com uma atmosfera leve e alegre, me dá um anime que faça mim sentir bem.
+opiniao|Eu não gosto de animes muito sérios, me dá um recomendacao para algo mais leve e divertido.
+opiniao|Estou procurando por um anime com uma mensagem positiva, manda um que eu possa aprender algo novo.
+opiniao|Quero algo com personagens interessantes, mas não tão carismáticos, me dá um anime com personagens bem desenvolvidos.
+opiniao|Eu não sou muito fã de animes muito longos, me dá um recomendacao para algo curto e interessante.
+opiniao|eu estou procurando um anime de aventura, tem alguma sugestão de um com um personagem forte?
+opiniao|estou assistindo ao anime "Demon Slayer" com meu melhor amigo e não sei se ele gosta
+opiniao|qual é o melhor anime para assistir com alguém que não gosta de ficção científica?
+opiniao|preciso de uma sugestão leve de anime para hoje à noite
+opiniao|estou procurando por um anime de comédia que seja também emocionante
+opiniao|qual é o melhor anime de ação que eu devo assistir?
+opiniao|estou assistindo ao anime "Naruto" e não sei se o meu melhor amigo vai gostar
+opiniao|qual é o melhor anime de aventura que eu devo assistir hoje?
+opiniao|estou assistindo ao anime "Attack on Titan" e não sei se ele vai me engrossar
+opiniao|estou procurando por um anime curto para assistir antes de dormir
+opiniao|qual é o melhor anime de comédia que é também emocionante?
+opiniao|estou assistindo ao anime "One Piece" e não sei se o meu melhor amigo vai gostar
+opiniao|estou procurando por um anime de super-heróis com personagens fortes
+opiniao|qual é o melhor anime de aventura que eu devo assistir com alguém?
+opiniao|estou assistindo ao anime "Fullmetal Alchemist: Brotherhood" e não sei se ele vai ser bom
+opiniao|estou procurando por um anime de ficção científica que seja leve e fácil de entender
+opiniao|qual é o melhor anime de comédia que é também emocionante e com personagens fortes?
+opiniao|só queria perguntar o que você acha de 'Naruto'?
+opiniao|se eu quiseria um anime de ação, qual seria?
+opiniao|eu estou procurando por algo divertido, ai, qual é?
+opiniao|eu estou com vontade de assistir a um anime de amor, qual é o melhor?
+opiniao|se eu quiseria um anime com personagens interessantes, qual é o melhor?
+opiniao|qual é o anime que você mais gosta de assistir?
+opiniao|me recomenda algo que seja um pouco mais leve, mas ainda assim emocionante.
+opiniao|só quero saber se você acha que 'One Piece' é muito longo.
+opiniao|qual é o anime que você acha que tem o melhor final?
+opiniao|eu quero algo que seja uma mistura de comédia e ação, qual é?
+opiniao|só quero saber se você acha que 'Dragon Ball' é muito difícil de assistir?
+opiniao|qual é o anime que você mais gosta de assistir no seu tempo livre?
+opiniao|se eu quiseria um anime que seja uma mistura de fantasia e aventura, qual é o melhor?
+opiniao|qual é o anime que você acha que é o mais emocionante?
+opiniao|eu estou procurando por algo que seja um pouco mais sério, mas ainda assim interessante.
+opiniao|só quero saber se você acha que 'Attack on Titan' é muito longo?
+opiniao|qual é o anime que você mais gosta de assistir para relaxar?
+opiniao|se eu quiseria um anime que seja uma mistura de romance e comédia, qual é o melhor?
+opiniao|oi Rei, estou procurando por um anime que me faça rir, mas não seja muito longo
+opiniao|não tenho muito tempo hoje, manda um anime curto pra que eu possa assistir
+opiniao|estou cansado de animes trágicos, preciso de algo leve e alegre
+opiniao|recomenda algo de Shounen, mas sem demônios ou violência excessiva
+opiniao|não gosto de animes com muita ciência ou tecnologia, algo mais simples
+opiniao|não quero assistir a uma história muito complexa, algo fácil de seguir
+opiniao|recomenda algo de Slice-of-Life, mas sem muito romance
+opiniao|estou procurando por um anime com um mundo bem criado
+opiniao|não quero assistir a uma série com muitos episódios, algo curto
+opiniao|recomenda algo de Comedy, mas sem muita ironia ou sarcasmo
+opiniao|estou cansado de animes com personagens ruins, preciso de um bom herói
+opiniao|não quero assistir a uma história muito sombria, algo mais leve
+opiniao|recomenda algo de Shoujo, mas sem muita magia ou fantasia
+opiniao|estou procurando por um anime com uma trama bem interessante
+opiniao|não quero assistir a uma série com muitos antagonistas, algo mais simples
+opiniao|recomenda algo de Seinen, mas sem muito violência ou drama
+opiniao|estou procurando por um anime com uma atmosfera agradável
+opiniao|não quero assistir a uma história muito longa, algo curto e divertido
+opiniao|estou procurando por um anime de comédia para assistir com meu melhor amigo, alguma sugestão?
+opiniao|preciso de um anime leve para assistir antes de dormir, quais são as recomendações?
+opiniao|meu neto quer assistir a um anime sobre super-heróis, qual seria a melhor escolha?
+opiniao|estou procurando por um anime de romance que não seja muito trágico, qual é a melhor opção?
+opiniao|quero assistir a um anime de ação, mas não quero que seja muito longo, o que eu devo escolher?
+opiniao|estou procurando por um anime de ficção científica, mas não sei se posso me engajar com um tema tão complexo.
+opiniao|quero assistir a um anime de humor, mas não quero que seja muito obsceno, qual é a melhor escolha?
+opiniao|estou procurando por um anime de aventura que seja uma boa alternativa ao "Naruto", qual é?
+opiniao|preciso de um anime curto e leve para assistir antes de dormir, o que eu devo escolher?
+opiniao|estou procurando por um anime de música, mas não sei qual é o melhor, sugestões?
+opiniao|quero assistir a um anime de drama, mas não quero que seja muito trágico, qual é a melhor opção?
+opiniao|estou procurando por um anime de fantasia, mas não sei se posso me engajar com um tema tão complexo.
+opiniao|quero assistir a um anime de esportes, mas não sei qual é o melhor, sugestões?
+opiniao|estou procurando por um anime de comédia que seja uma boa alternativa a "Saitama", qual é?
+opiniao|preciso de um anime curto e leve para assistir durante o almoço, o que eu devo escolher?
+opiniao|estou procurando por um anime de história que seja interessante e fácil de seguir.
+opiniao|quero assistir a um anime de terror, mas não quero que seja muito assustador, qual é a melhor opção?
+opiniao|estou procurando por um anime de animes clássicos para assistir com meu melhor amigo, qual é o melhor?
+opiniao|estou procurando por um anime com uma história de amizade, manda um curto e divertido
+opiniao|como posso assistir a anime online sem gastar dinheiro
+opiniao|estou procurando por um anime com personagens interessantes, manda algo com personagens masculinos
+opiniao|preciso de uma recomendação de anime para um amigo que gosta de aventuras
+opiniao|como posso assistir a anime com legendas em português?
+opiniao|estou procurando por um anime com música boa, manda algo com uma trilha sonora excelente
+opiniao|quero assistir a um anime com personagens com deficiência, manda algo inspirador
+opiniao|como posso encontrar anime com personagens de diferentes culturas
+opiniao|estou procurando por um anime com uma história de super-herói, manda algo emocionante
+opiniao|preciso de uma recomendação de anime para um amigo que gosta de comédias
+opiniao|como posso assistir a anime com personagens LGBTQ+?
+opiniao|estou procurando por um anime com uma atmosfera sombria, manda algo pesado
+opiniao|quero assistir a um anime com personagens com habilidades especiais, manda algo interessante
+opiniao|como posso encontrar anime com personagens de diferentes idades
+opiniao|estou procurando por um anime com uma história de romance, manda algo melancólico
+opiniao|preciso de uma recomendação de anime para um amigo que gosta de ação
+opiniao|como posso assistir a anime com legendas em diferentes idiomas?
+opiniao|estou procurando por um anime com uma história de sobrevivência, manda algo emocionante
+opiniao|quero assistir a um anime com personagens com habilidades de combate, manda algo dinâmico
+opiniao|como posso encontrar anime com personagens de diferentes nacionalidades
+opiniao|estou procurando por um anime com uma atmosfera leve, manda algo relaxante
+opiniao|eu preciso de uma sugestão de anime para assistir enquanto estou trabalhando
+opiniao|o que você recomenda para um anime leve e fácil de assistir na manhã de fim de semana?
+opiniao|estou procurando por um anime de aventura para assistir com o meu amigo
+opiniao|preciso de uma dica de anime para que eu possa entender melhor a trama
+opiniao|qual é o anime mais leve que você recomendou anteriormente?
+opiniao|estou procurando por um anime que seja mais aventureiro e menos romântico
+opiniao|o que você acha que é o anime melhor do gênero de comédia
+opiniao|eu preciso de um anime para assistir enquanto estou viajando
+opiniao|qual é o anime que você considera o mais representativo do gênero de anime
+opiniao|o que você recomenda para um anime que seja mais emocional e menos aventureiro
+opiniao|preciso de uma sugestão de anime para assistir enquanto estou estudando
+opiniao|qual é o anime que você acha que é o mais completo do gênero de anime
+opiniao|estou procurando por um anime que seja mais complexo e menos simples
+opiniao|o que você recomenda para um anime que seja mais ligado à infância
+opiniao|eu preciso de um anime para assistir com a minha família
+opiniao|qual é o anime que você considera o mais acessível para iniciantes
+opiniao|estou procurando por um anime que seja mais inspirador e menos negativo
+opiniao|estou procurando por um anime com personagens interessantes, mas não muito intensos, para assistir enquanto trabalho
+opiniao|preciso de uma sugestão para um anime romântico leve, algo que não faça mim
+opiniao|estou cansado de assistir a anime com muitos fight, quero algo mais relaxante hoje
+opiniao|meu amigo está procurando por um anime para assistir comigo, que sugestão você tem?
+opiniao|não tenho tempo para assistir a um anime longo, preciso de algo curto e interessante
+opiniao|estou procurando por um anime com uma trama interessante e personagens complexos
+opiniao|quero assistir a um anime com música boa e uma trama envolvente
+opiniao|não gosto muito de anime com personagens com muita violência, que sugestão você tem?
+opiniao|estou procurando por um anime para assistir com minha filha, que sugestão você tem?
+opiniao|não tenho interesse em assistir a um anime com muitos fight, quero algo mais leve
+opiniao|meu pai está procurando por um anime para assistir comigo, que sugestão você tem?
+opiniao|estou procurando por um anime com uma trama interessante e personagens interessantes
+opiniao|quero assistir a um anime com um final bem fechado, sem muitas perguntas
+opiniao|não gosto muito de anime com personagens com muita confusão, que sugestão você tem?
+opiniao|estou procurando por um anime para assistir antes de dormir, que sugestão você tem?
+opiniao|meu filho está procurando por um anime para assistir comigo, que sugestão você tem?
+opiniao|não tenho interesse em assistir a um anime com muitas histórias paralelas, quero algo mais simples
+opiniao|estou procurando por um anime com uma trama envolvente e personagens interessantes
+opiniao|quero assistir a um anime com uma conclusão bem fechada, sem muitas perguntas
+opiniao|não gosto muito de anime com personagens com muita emoção, que sugestão você tem?
+opiniao|estou procurando por uma série de romance com personagens mulheres fortes, o que sugira
+opiniao|preciso de uma recomendação para um anime com personagens jovens e otimistas, é possível?
+opiniao|estou cansado e preciso de um anime relaxante, sugira algo leve e divertido
+opiniao|procurando por um anime com personagens interessantes e uma trama envolvente, é bom
+opiniao|estou procurando por um anime com personagens de personagens LGBTQ+, não encontrei nada
+opiniao|quero ver algo com personagens que sejam um pouco estranhos e interessantes, o que sugira
+opiniao|estou procurando por um anime com uma boa atmosfera e uma trama interessante, sugira
+opiniao|preciso de uma recomendação para um anime com personagens que sejam um pouco irregulares
+opiniao|estou procurando por um anime com uma boa história e personagens interessantes, é bom
+opiniao|quero ver algo com personagens que sejam um pouco mais maduros e experienciados, sugira
+opiniao|estou procurando por um anime com uma trama envolvente e personagens interessantes, é possível?
+opiniao|preciso de uma recomendação para um anime com personagens que sejam um pouco mais leves e otimistas
+opiniao|estou procurando por um anime com uma boa atmosfera e personagens interessantes, sugira
+opiniao|quero ver algo com personagens que sejam um pouco mais estranhos e interessantes, é bom
+opiniao|estou procurando por um anime de romance, algo que faça sentido pra mim agora.
+opiniao|estou em busca de um anime com personagens interessantes, alguém me dá uma sugestão?
+opiniao|acabou de começar o meu anime favorito, e agora eu estou procurando por mais séries como aquela.
+opiniao|se alguém puder me recomendar um anime de ação, com muita adrenalina, eu ficaria muito feliz.
+opiniao|estou procurando por um anime para assistir com meus amigos, alguém me sugere algo bom?
+opiniao|quero ver um anime que faça sentido pra mim, algo que faça eu refletir sobre a vida.
+opiniao|estou procurando por um anime de aventura, com muitos mistérios para resolver.
+opiniao|se você sabe de algum anime de comédia, com personagens engraçados, eu ficaria muito feliz.
+opiniao|estou procurando por um anime de fantasia, com mundos mágicos para explorar.
+opiniao|acabou de terminar o meu anime e estou procurando por mais séries para assistir.
+opiniao|quero ver um anime que faça sentido pra mim, algo que me faça pensar sobre a minha vida.
+opiniao|se você sabe de algum anime de aventura, com muitas histórias para contar.
+opiniao|estou procurando por um anime com personagens interessantes, alguém me dá uma sugestão?
+opiniao|quero ver um anime que faça sentido pra mim, algo que me faça refletir sobre a vida.
+opiniao|estou procurando por um anime de ação, com muita adrenalina, eu ficaria muito feliz.
+opiniao|estou com dor de cabeça e preciso de um anime para relaxar, pode me recomendar alguma coisa?
+opiniao|estou procurando por um anime de ação, mas sem muito violência, qual é o melhor?
+opiniao|estou cansado, me indica um anime curto que eu possa assistir antes de dormir?
+opiniao|preciso de algo leve para hoje, quais são as melhores recomendações?
+opiniao|estou procurando por um anime com personagens interessantes, qual é o melhor?
+opiniao|estou cansado de ver anime pesado, me recomenda algo mais leve?
+opiniao|me pode sugerir um anime para aprender algo novo?
+opiniao|estou procurando por um anime de romance, mas sem muito melodrama, qual é o melhor?
+opiniao|estou procurando por um anime com humor, mas não muito gagárico, qual é o melhor?
+opiniao|preciso de um anime para assistir com amigos, qual é o melhor?
+opiniao|estou procurando por um anime com uma história interessante, qual é o melhor?
+opiniao|estou procurando por um anime para assistir antes de uma prova, qual é o melhor?
+opiniao|me pode sugerir um anime para ajudar a manter a motivação?
+opiniao|estou procurando por um anime com personagens bem desenvolvidos, qual é o melhor?
+opiniao|estou procurando por um anime para assistir sozinho, qual é o melhor?
+opiniao|estou procurando por um anime com uma atmosfera interessante, qual é o melhor?
+opiniao|estou procurando por um anime para aprender algo novo e interessante?
+opiniao|estou procurando por um anime com uma mensagem positiva, qual é o melhor?
+opiniao|estou procurando um anime romântico pra assistir com meu amigo e preciso saber se o "Pão de Gelo" é bom?
+opiniao|qual é o melhor anime para assistir em uma noite relaxante?
+opiniao|estou procurando por um anime de aventura que seja leve e não muito longo, recomenda?
+opiniao|preciso saber se o "Naruto" é melhor assistir com um amigo ou sozinho?
+opiniao|estou procurando um anime que seja inspirado em história e tenha personagens interessantes, recomenda?
+opiniao|qual é o melhor anime de ação que eu possa assistir?
+opiniao|estou procurando por um anime que seja leve e não tenha muitas cenas violentas, recomenda?
+opiniao|preciso saber se o "Attack on Titan" é bom pra assistir com alguém?
+opiniao|estou procurando por um anime de comédia que seja leve e não muito longo, recomenda?
+opiniao|qual é o melhor anime de fantasia que eu possa assistir?
+opiniao|estou procurando por um anime que seja inspirado em mitologia e tenha personagens interessantes, recomenda?
+opiniao|preciso saber se o "One Punch Man" é melhor assistir com um amigo ou sozinho?
+opiniao|estou procurando um anime de romance que seja leve e não muito longo, recomenda?
+opiniao|qual é o melhor anime de ciência-ficção que eu possa assistir?
+opiniao|estou procurando por um anime de aventura que seja inspirado em história e tenha personagens interessantes, recomenda?
+opiniao|preciso saber se o "Haikyuu!!" é bom pra assistir com alguém?
+opiniao|estou procurando por um anime de comédia que seja inspirado em mitologia e tenha personagens interessantes, recomenda?
+opiniao|oi ReiAnix, preciso saber quem foi o melhor vilão da série "Attack on Titan"?
+opiniao|estou procurando por um anime com personagens adoráveis, manda um que seja leve e divertido?
+opiniao|me disser se o anime "Haikyuu" é digno de ser assistido?
+opiniao|estou cansado, eu preciso de uma recomendação de um anime curto para relaxar.
+opiniao|quem é o melhor personagem da série "Death Note"? Eu não sei!
+opiniao|estou procurando por um anime de aventura, me dá um que seja bem feito!
+opiniao|recomenda-me um anime que seja um pouco mais sombrio, mas ainda assim legal.
+social|eu amo o anime, Rei, qual é a melhor série de anime para um iniciante?
+social|estou procurando algo com personagens interessantes, mas não muito complicados, né?
+social|quero assistir a algo divertido para o fim de semana, mas não muito pesado, tente-me sugerir algo, okay?
+social|eu não tenho muito tempo para assistir a animes, mas quero algo que me faça rir, qual é o melhor?
+social|estou procurando por animes de ação, mas não muito violentos, sabe?
+social|rei, eu não sei se estou procurando por algo específico, mas quero algo que me faça querer continuar assistindo.
+social|qual é a melhor maneira de encontrar um anime que me agrada, Rei?
+social|eu gosto de animes com personagens interessantes, mas não muito complexos, sabe?
+social|rei, eu estou procurando por algo que me faça pensar, mas não muito muito pesado, tente-me sugerir algo.
+social|qual é o melhor anime para quem gosta de humor e ação?
+social|estou procurando por animes com um tom mais leve, você sabe?
+social|qual é o melhor anime para iniciantes, Rei?
+social|estou procurando por animes com personagens bem desenvolvidos, mas não muito complicados, né?
+social|rei, eu estou procurando por algo que me faça sentir bem, algo que me faça relaxar.
+social|qual é o melhor anime para quem gosta de aventura e ação?
+social|estou procurando por animes com um tom mais leve e divertido, você sabe?
+social|Oi Rei, estou procurando por um anime para assistir com o meu filho, ele gosta de aventuras, mas prefere não muito violento.
+social|Eu amo o mundo de Naruto, mas não encontrei nada que eu acharia apropriado para ele, o que você me recomenda?
+social|Eu estou procurando por algo mais leve, talvez um anime de humor, algo com personagens engraçados, o que você sugere?
+social|Eu adoro a série One Piece, mas preciso de algo mais rápido, como uma série de 1 ou 2 temporada, o que você tem?
+social|Eu sou uma fã de anime clássico, gostaria de assistir a um que tenha personagens interessantes e uma trama envolvente, o que você recomenda?
+social|Eu não sou muito fã de ações, mas adoro as aventuras, preciso de algo mais tranquilo, talvez um anime de fantasia, o que você sugere?
+social|Eu estou procurando por algo mais recente, talvez um anime de 2020 ou 2021, o que você tem para recomendar?
+social|Eu não sou muito bom em encontrar animes, por favor, me dê algumas sugestões de onde eu possa encontrar.
+social|Eu sou fã da série "Attack on Titan", mas não encontrei nada que eu acharia apropriado para o meu filho, o que você me recomenda?
+social|Eu amo anime de humor, mas não sei onde procurar, por favor, me dê algumas sugestões.
+social|Eu estou procurando por um anime que tenha uma boa mistura de ação e aventura, mas sem muito violento, o que você sugere?
+social|Eu adoro anime de fantasia, mas preciso de algo mais leve, talvez um anime com personagens interessantes, o que você recomenda?
+social|Eu não sou muito bom em encontrar animes, mas preciso de algo mais rápido, talvez um anime de 1 ou 2 temporada, o que você sugere?
+social|Eu sou uma fã de anime clássico, gostaria de assistir a um que tenha uma boa mistura de aventura e humor, o que você recomenda?
+social|Eu estou procurando por um anime que tenha personagens interessantes e uma trama envolvente, mas sem muito violento, o que você sugere?
+social|Eu amo anime de aventura, mas preciso de algo mais leve, talvez um anime com personagens engraçados, o que você recomenda?
+social|estou procurando por um anime para assistir com o meu irmão, ele gosta de ação e aventura, mas eu prefiro algo mais leve, o que você recomenda?
+social|sou um fã do anime "One Punch Man", mas não encontrei tempo de assistir, sabe de alguma outra série que seja parecida?
+social|estou procurando por um anime com um tom mais sombrio, algo que explore a realidade do mundo, sabe de alguma série que seja adequada?
+social|meu irmão está assistindo ao anime "Attack on Titan", mas eu não consigo me concentrar, sabe de alguma outra série que seja mais fácil de assistir?
+social|estou procurando por um anime com personagens bem desenvolvidos, alguém que seja como eu, um nerd que gosta de anime e manga, sabe de alguma série?
+social|sou um fã do anime "Death Note", mas encontrei que não é fácil de assistir, sabe de alguma outra série que seja mais acessível?
+social|estou procurando por um anime com um mundo rico e detalhado, alguém que seja como um livro, sabe de alguma série?
+social|meu irmão está assistindo ao anime "Naruto", mas eu não consigo me apaixonar, sabe de alguma outra série que seja mais emocional?
+social|estou procurando por um anime com uma história envolvente, alguém que seja como um suspense, sabe de alguma série?
+social|sou um fã do anime "Fullmetal Alchemist", mas não encontrei tempo de assistir, sabe de alguma outra série que seja parecida?
+social|estou procurando por um anime com um tom mais otimista, alguém que seja como um filme de ação, sabe de alguma série?
+social|meu irmão está assistindo ao anime "Bleach", mas eu não consigo me concentrar, sabe de alguma outra série que seja mais fácil de assistir?
+social|estou procurando por um anime com personagens bem complexos, alguém que seja como um mistério, sabe de alguma série?
+social|sou um fã do anime "Pokémon", mas estou crescendo, sabe de alguma outra série que seja para adultos?
+social|estou procurando por um anime com uma atmosfera mais mágica, alguém que seja como um filme de fantasia, sabe de alguma série?
+social|meu irmão está assistindo ao anime "Dragon Ball", mas eu não consigo me apaixonar, sabe de alguma outra série que seja mais emocional?
+social|estou procurando por um anime com uma história mais profunda, alguém que seja como um livro de ficção científica, sabe de alguma série?
+social|sou um fã do anime "Sword Art Online", mas não encontrei tempo de assistir, sabe de alguma outra série que seja parecida?
