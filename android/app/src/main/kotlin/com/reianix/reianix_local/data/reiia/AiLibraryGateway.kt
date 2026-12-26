@@ -24,6 +24,39 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToInt
 
+
+// Curtinho = obra curta, nao temporada curta de franquia longa
+// (print 10732: Bleach TYBW 13ep e MHA chamados de curto).
+internal fun reiFranchiseKey(title: String): String {
+    var t = Normalizer.normalize(title.lowercase(), Normalizer.Form.NFD)
+        .replace("\\p{M}+".toRegex(), "")
+        .replace("[^a-z0-9 ]".toRegex(), " ")
+    t = t.replace(
+        Regex("\\b(season|part|cour|final|thousand year blood war|tybw)\\b.*"),
+        " ",
+    ).replace(Regex("\\b(2nd|3rd|4th|5th|6th|7th|ii|iii|iv)\\b.*"), " ")
+    return t.trim().replace(Regex("\\s+"), " ")
+        .split(" ").take(4).joinToString(" ")
+}
+internal fun reiIsLongFranchiseSeason(title: String): Boolean {
+    val t = reiFranchiseKey(title)
+    val full = Normalizer.normalize(title.lowercase(), Normalizer.Form.NFD)
+        .replace("\\p{M}+".toRegex(), "")
+    val longFranchises = listOf(
+        "bleach", "naruto", "boruto", "one piece", "dragon ball",
+        "boku no hero", "my hero academia", "black clover",
+        "fairy tail", "gintama", "hunter x hunter", "jojo",
+        "pokemon", "detective conan", "doraemon", "yu gi oh",
+        "digimon", "inuyasha", "saint seiya", "sailor moon",
+        "shingeki no kyojin", "attack on titan", "kimetsu no yaiba",
+        "jujutsu kaisen", "spy x family", "mob psycho",
+    )
+    if (longFranchises.any { t.startsWith(it) || full.contains(it) }) return true
+    // Temporada/parte posterior: total da franquia passa do curtinho.
+    return Regex("\\b(2nd|3rd|4th|5th|6th|7th|season [2-9]|part [2-9]|cour [2-9]|final season)\\b")
+        .containsMatchIn(full)
+}
+
 data class AiCounts(
     val animes: Int, val availableEpisodes: Int, val favorites: Int,
     val watching: Int, val scanInProgress: Boolean,
@@ -1021,6 +1054,7 @@ class AiLibraryGateway(
         ).distinct()
         val fresh = mutableListOf<Pair<Int?, AiAnimeCard>>()
         val seenIds = mutableSetOf<Int>()
+        val seenFranchises = mutableSetOf<String>()
         for ((index, poolSort) in sorts.withIndex()) {
             if (index > 0 && (!hasFilters || fresh.size >= collectCap)) break
             when (val r = deps.aniListIntegrationService.discover(
@@ -1039,6 +1073,16 @@ class AiLibraryGateway(
                     for (anime in r.value) {
                         if (anime.id == excludeAniListId || anime.id in excludeAniListIds) continue
                         if (!seenIds.add(anime.id)) continue
+                        val franchise = reiFranchiseKey(
+                            anime.preferredTitle,
+                        )
+                        if (franchise.isNotBlank() &&
+                            !seenFranchises.add(franchise)
+                        ) continue
+                        if (shortOnly && reiIsLongFranchiseSeason(
+                                anime.preferredTitle,
+                            )
+                        ) continue
                         // p13: filtro real AniList — ano/nota/duracao/formato
                         // sem dado nao passa; duracao numerica manda sobre
                         // curto/longo binario. p17: maxScore teto da faixa.
@@ -1164,8 +1208,19 @@ class AiLibraryGateway(
             is AniListResult.Success -> {
                 val fresh = mutableListOf<AiAnimeCard>()
                 val seen = mutableSetOf<Int>()
+                val seenFranchises = mutableSetOf<String>()
                 for (anime in r.value) {
                     if (anime.id == seedAniListId || anime.id in excludeAniListIds || !seen.add(anime.id)) continue
+                    val franchise = reiFranchiseKey(
+                        anime.preferredTitle,
+                    )
+                    if (franchise.isNotBlank() &&
+                        !seenFranchises.add(franchise)
+                    ) continue
+                    if (shortOnly && reiIsLongFranchiseSeason(
+                            anime.preferredTitle,
+                        )
+                    ) continue
                     if (anime.format == "MUSIC" || anime.format == "SPECIAL") continue
                     // p13: parecidos respeitam restricoes (ano/nota/
                     // duracao/formato), duracao numerica manda no binario.
