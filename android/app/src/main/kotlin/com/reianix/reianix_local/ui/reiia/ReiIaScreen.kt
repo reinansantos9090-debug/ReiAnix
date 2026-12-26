@@ -139,6 +139,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -290,6 +291,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         }
     }
     var job by remember { mutableStateOf<Job?>(null) }
+    var turnId by remember { mutableStateOf(0) }
     var showMenu by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var confirmClearMemories by remember { mutableStateOf(false) }
@@ -657,6 +659,8 @@ draft = ""
         searching = reiQuestionLooksLikeSearch(question)
         celebrating = false
         busy = true
+        turnId += 1
+        val myTurn = turnId
         job = scope.launch {
             try {
                 // "Rei está pensando…" visível por um tempo natural,
@@ -669,6 +673,7 @@ draft = ""
                     withUser.memories,
                     true,
                 )
+                if (myTurn != turnId) return@launch
                 val newFocusId = if (reply.clearFocus) null
                     else reply.focusAnimeId ?: session.focusAnimeId
                 val newFocusTitle = if (reply.clearFocus) null
@@ -721,10 +726,12 @@ draft = ""
                     // verdade do Brain e do Store (8).
                     // Card pelado de ordinal/pilha ganha capa aqui, num
                     // ponto so; card com capa nao paga consulta.
-                    cards = gatewayForCards.enrichCards(
-                        reply.cards.take(REI_MAX_CARDS),
-                        session.context.language ?: "pt",
-                    ),
+                    cards = withTimeoutOrNull(6_000L) {
+                        gatewayForCards.enrichCards(
+                            reply.cards.take(REI_MAX_CARDS),
+                            session.context.language ?: "pt",
+                        )
+                    } ?: reply.cards.take(REI_MAX_CARDS),
                     chips = reply.chips
                         .take(ReiIaHistoryWindow.MAX_CHIPS)
                         .map {
@@ -738,6 +745,7 @@ draft = ""
                 )
                 // Confirmação/recusa por texto ("pode guardar"/"não guarda"):
                 // salva ou descarta o fato e limpa a proposta pendente.
+                if (myTurn != turnId) return@launch
                 val resolvedFact = reply.memorySave ?: reply.memoryDismiss
                 persist(
                     withUser.copy(
@@ -764,6 +772,7 @@ draft = ""
                 // (erro/cancelamento não comemora).
                 celebrating = true
             } catch (cancelled: CancellationException) {
+                if (myTurn != turnId) throw cancelled
                 val interrupted = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
@@ -891,10 +900,13 @@ draft = ""
             } finally {
                 // Resposta, erro ou interrupcao: nunca deixar
                 // pensando/stop presos apos o turno terminar.
-                busy = false
-                thinkingLong = false
-                searching = false
-                job = null
+                // Turno cancelado/antigo nao apaga o estado do novo.
+                if (myTurn == turnId) {
+                    busy = false
+                    thinkingLong = false
+                    searching = false
+                    job = null
+                }
             }
         }
     }
@@ -990,7 +1002,25 @@ draft = ""
             draft = draft,
             busy = busy,
             onDraftChange = { draft = it },
-            onCancel = { job?.cancel() },
+            onCancel = {
+                // Interromper funciona na hora mesmo se o cerebro/
+                // rede estiver preso em chamada nao cancelavel:
+                // invalida o turno, limpa pensando e cancela o job.
+                // A resposta tardia desse turno e descartada.
+                turnId += 1
+                job?.cancel()
+                job = null
+                busy = false
+                thinkingLong = false
+                searching = false
+                state?.let { cur ->
+                    persist(cur.copy(messages = (cur.messages + ReiIaMessage(
+                        id = UUID.randomUUID().toString(),
+                        fromUser = false,
+                        text = "Resposta interrompida.",
+                    )).takeLast(ReiIaStore.MAX_MESSAGES)))
+                }
+            },
             onSend = { send(draft) },
         )
     }
