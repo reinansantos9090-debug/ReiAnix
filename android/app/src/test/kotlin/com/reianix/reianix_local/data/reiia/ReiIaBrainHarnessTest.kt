@@ -980,6 +980,52 @@ class ReiIaBrainHarnessTest {
         println("HARNESS estava-assistindo PASS")
     }
 
+    // Print 2026-12-26: AniList sem internet,
+    // "tenta de novo" nao reexecutava o original.
+    @Test
+    fun `retry verdadeiro reexecuta pedido original`() {
+        val gw = FakeGateway().apply { failAni = true }
+        val (r1, s1) = turn(
+            gw, "Manda 2 de comédia de fora",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "falha anilist: ${r1.text} calls=${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarAniList")
+            },
+        )
+        assertTrue(
+            "pendencia original: " +
+                "${r1.context?.pendingRequest}",
+            r1.context?.pendingRequest
+                ?.contains("comédia", true) == true ||
+                r1.context?.pendingSlotRequest != null,
+        )
+        // Internet voltou: retry reexecuta de verdade.
+        gw.failAni = false
+        gw.calls.clear()
+        val (r2, _) = turn(gw, "Tenta de novo", s1)
+        assertTrue(
+            "reexecutou anilist: calls=${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarAniList")
+            },
+        )
+        assertTrue(
+            "genero comedia: calls=${gw.calls}",
+            gw.calls.any {
+                it.startsWith("generoAni:") &&
+                    it.contains("Comedy", true)
+            },
+        )
+        assertEquals(
+            "2 cards do anilist: ${r2.text}",
+            2, r2.cards.count { it.aniListId != null },
+        )
+        println("HARNESS retry-verdadeiro PASS")
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +

@@ -215,6 +215,57 @@ class ReiIaBrain(
                 },
             )
         }
+        // Retry verdadeiro (print 2026-12-26):
+        // "manda 2 de comedia de fora" sem internet
+        // e "tenta de novo" respondia o mesmo sem
+        // reexecutar. Retry puro apos falha
+        // reexecuta o pedido ORIGINAL inteiro aqui,
+        // antes de qualquer rota que leia a frase
+        // como pedido novo/menu. Sem falha anterior
+        // nao entra: resto misto segue pro retryReply.
+        if (pR6Outer && normalizeInformal(rawQuestion) in
+            setOf(
+                "tenta de novo", "tenta de novo ai",
+                "tentar de novo", "tenta outra vez",
+                "tenta novamente", "vai de novo",
+                "de novo", "outra vez", "novamente",
+            )
+        ) {
+            val prevFalha = sessionPt.history
+                .asReversed()
+                .firstOrNull { !it.fromUser }
+            val originalRetry = if (
+                prevFalha != null &&
+                asksRetry(prevFalha.text)
+            ) {
+                sessionPt.context.pendingSlotRequest
+                    ?.takeUnless { "__titulo__" in it }
+                    ?: sessionPt.context.pendingRequest
+                    ?: sessionPt.context.suspendedRequest
+                        ?.takeUnless {
+                            "__titulo__" in it
+                        }
+                    ?: historyPendingRequest(sessionPt)
+            } else {
+                null
+            }
+            if (originalRetry != null &&
+                normalizeInformal(originalRetry) !=
+                normalizeInformal(rawQuestion)
+            ) {
+                return reply(
+                    originalRetry, personality,
+                    sessionPt.copy(
+                        context = sessionPt.context.copy(
+                            pendingRequest = null,
+                            pendingSlotRequest = null,
+                            suspendedRequest = null,
+                        ),
+                    ),
+                    memories, memoryEnabled,
+                )
+            }
+        }
         // Exportacoes 2026-12-25 frente B: contexto
         // o outro/aquele, negacao, matematica, comparacao
         // e retry. Antes do Kai7: "o outro" com candidato
@@ -326,21 +377,53 @@ class ReiIaBrain(
                 val kindFechado = correcaoKindBorda(
                     rawQuestion, sessionPt, pR6Result,
                 )
-                bordaFinal(
-                    expBPos(
-                        rawQuestion, sessionPt,
-                        correcaoGeneroBorda(
+                run {
+                    val finalReply = bordaFinal(
+                        expBPos(
                             rawQuestion, sessionPt,
-                            ram11Pos(
-                                rawQuestion,
-                                pR6Breve(
-                                    rawQuestion, kindFechado,
+                            correcaoGeneroBorda(
+                                rawQuestion, sessionPt,
+                                ram11Pos(
+                                    rawQuestion,
+                                    pR6Breve(
+                                        rawQuestion,
+                                        kindFechado,
+                                    ),
+                                    memories,
                                 ),
-                                memories,
                             ),
                         ),
-                    ),
-                )
+                    )
+                    // Falha que manda tentar de novo
+                    // arma a pendencia com o pedido
+                    // original: "tenta de novo"
+                    // reexecuta ele, nao a frase curta.
+                    if (asksRetry(
+                            finalReply.text,
+                            finalReply.cards.isNotEmpty(),
+                        ) &&
+                        finalReply.context
+                            ?.pendingRequest == null &&
+                        finalReply.context
+                            ?.pendingSlotRequest == null &&
+                        retryRemainder(
+                            normalizeInformal(rawQuestion),
+                        ) == null
+                    ) {
+                        finalReply.copy(
+                            context = (
+                                finalReply.context
+                                    ?: sessionPt.context
+                                ).copy(
+                                pendingRequest =
+                                    rawQuestion.trim()
+                                        .take(300),
+                            ),
+                        )
+                    } else {
+                        finalReply
+                    }
+                }
             } else pR6Result
         } finally {
             pAYDepth--
@@ -26799,6 +26882,11 @@ class ReiIaBrain(
             "pediu uma pausa", "pesquiso outra vez", "busco outra vez",
             "assim que liberar", "do seu jeito de novo",
             "não consegui consultar sua biblioteca",
+            "não consegui consultar o anilist",
+            "nao consegui consultar o anilist",
+            "sem internet", "anilist fora",
+            "não consegui pesquisar",
+            "nao consegui pesquisar",
             "não vou afirmar nada de outro anime",
             "está desligado", "está desativado", "esta desligado",
             "esta desativado",
