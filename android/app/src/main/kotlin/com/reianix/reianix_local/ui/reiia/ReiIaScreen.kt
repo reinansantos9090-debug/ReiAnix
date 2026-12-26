@@ -111,6 +111,7 @@ import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiNeural
+import com.reianix.reianix_local.data.reiia.ReiParaphraseHybrid
 import com.reianix.reianix_local.data.reiia.ReiExportConversa
 import com.reianix.reianix_local.data.reiia.ReiIaMessage
 import com.reianix.reianix_local.data.reiia.ReiLinkBox
@@ -240,6 +241,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         // pronto (ou se falhar) o Rei usa o modelo embutido.
         ReiNeural.init(context.applicationContext)
         ReiIntentClassifier.init(context.applicationContext)
+        ReiParaphraseHybrid.init(context.applicationContext)
         val deps = ReiAnixAppDependencies.from(context)
         ReiIaBrain(
             AiLibraryGateway(

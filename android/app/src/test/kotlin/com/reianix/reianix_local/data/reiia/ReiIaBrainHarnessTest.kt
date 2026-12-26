@@ -1023,6 +1023,56 @@ class ReiIaBrainHarnessTest {
         println("HARNESS retry-verdadeiro PASS")
     }
 
+    // Hibrido parafrase Kai Fase 1: mede delta
+    // canonica x parafrase em frases held-out
+    // (nao sao as licoes de treino).
+    @Test
+    fun `hibrido parafrase mede e clarifica margem`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ReiParaphraseHybrid.init(ctx)
+        assertTrue(ReiParaphraseHybrid.isLoaded())
+        val casos = listOf(
+            "to sem nada pra maratonar hoje, separa " +
+                "uns de acao ai" to ReiIntent.RECOMENDACAO,
+            "joga uns romances bons pra mim ver" to
+                ReiIntent.RECOMENDACAO,
+            "o povo ta gostando desse anime novo?" to
+                ReiIntent.COMUNIDADE,
+            "que nota a galera deu pra esse ai" to
+                ReiIntent.COMUNIDADE,
+            "me mostra tudo que tu desenrola aqui" to
+                ReiIntent.CAPACIDADE,
+            "quais sao teus poderes aqui dentro" to
+                ReiIntent.CAPACIDADE,
+            "onde foi que eu parei mesmo" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "quero voltar pro episodio que eu tava" to
+                ReiIntent.CONTEXTO_CONTINUACAO,
+            "guarda que eu curto romance" to
+                ReiIntent.MEMORIA,
+            "como adiciono um anime na minha lista" to
+                ReiIntent.AJUDA_APP,
+        )
+        var acertos = 0
+        for ((q, esperado) in casos) {
+            val r = ReiParaphraseHybrid.classify(q)
+            println(
+                "HIBRIDO [$q] -> ${r?.intent} " +
+                    "score=${r?.score} " +
+                    "margem=${r?.margin} " +
+                    "esperado=$esperado",
+            )
+            if (r?.intent == esperado) acertos++
+        }
+        println(
+            "HIBRIDO PLACAR $acertos/${casos.size}",
+        )
+        assertTrue(
+            "hibrido parafrase $acertos/${casos.size}",
+            acertos >= 6,
+        )
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +

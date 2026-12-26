@@ -12704,6 +12704,54 @@ class ReiIaBrain(
         } else {
             nb
         }
+        // Hibrido parafrase (Kai Fase 1): BM25+TF-IDF
+        // RRF sobre licoes desempata quando neural/NB
+        // nao fecham; margem pequena vira clarificacao
+        // top2 em vez de chute/recusa.
+        val hybrid = if (!foraDoMapa) {
+            ReiParaphraseHybrid.classify(q)
+        } else {
+            null
+        }
+        if (!foraDoMapa && hybrid != null &&
+            hybrid.isAmbiguous && uncertainFirst &&
+            hybrid.intent != ReiIntent.OUTRO &&
+            hybrid.secondIntent != null &&
+            hybrid.secondIntent != ReiIntent.OUTRO
+        ) {
+            fun label(intent: ReiIntent) = when (intent) {
+                ReiIntent.RECOMENDACAO ->
+                    "uma recomendação de anime"
+                ReiIntent.COMUNIDADE ->
+                    "nota/reviews da comunidade do AniList"
+                ReiIntent.CONTEXTO_CONTINUACAO ->
+                    "continuar de onde você parou"
+                ReiIntent.CAPACIDADE ->
+                    "o que eu consigo fazer"
+                ReiIntent.FACTUAL ->
+                    "um dado de um anime"
+                ReiIntent.OPINIAO ->
+                    "minha opinião sobre um anime"
+                ReiIntent.SOCIAL -> "conversar um pouco"
+                ReiIntent.AJUDA_APP ->
+                    "ajuda com o ReiAnix"
+                ReiIntent.MEMORIA ->
+                    "o que eu lembro de você"
+                ReiIntent.OUTRO -> "outra coisa"
+            }
+            return ReiIaReply(
+                "Pra não chutar errado: você quis " +
+                    "dizer " + label(hybrid.intent) +
+                    " ou " +
+                    label(hybrid.secondIntent) + "?",
+                chips = listOf(
+                    "Recomenda um anime no AniList",
+                    "O que eu estava assistindo?",
+                    "Me fala tudo que voce consegue fazer",
+                ),
+                context = ctx,
+            )
+        }
         if (!foraDoMapa && clf.isConfident) {
             val clfAttempt = when (clf.intent) {
                 ReiIntent.RECOMENDACAO ->
@@ -12799,6 +12847,46 @@ class ReiIaBrain(
             }
         }
 
+        if (!foraDoMapa && hybrid != null &&
+            hybrid.isConfident
+        ) {
+            val hybridAttempt = when (hybrid.intent) {
+                ReiIntent.RECOMENDACAO ->
+                    genrePhraseRethink(q)
+                        .takeIf {
+                            it.isNotBlank() &&
+                                (requestVerb ||
+                                    qTokens.size <= 2)
+                        }?.let {
+                            "recomenda$qtyMod $it$sourceMod"
+                        }
+                ReiIntent.COMUNIDADE ->
+                    if (kindWord == null) {
+                        (extractTitleResidual(q)
+                            ?: extractCommunityTitle(
+                                q, "geral",
+                            ))?.let {
+                            "discussoes de $it$mods"
+                        }
+                    } else {
+                        null
+                    }
+                ReiIntent.CAPACIDADE ->
+                    "me fala tudo que voce consegue fazer"
+                ReiIntent.CONTEXTO_CONTINUACAO ->
+                    "o que eu estava assistindo"
+                else -> null
+            }
+            if (hybridAttempt != null &&
+                normalizeInformal(hybridAttempt) != q &&
+                hybridAttempt !in attempts
+            ) {
+                val reordered = linkedSetOf(hybridAttempt)
+                reordered += attempts
+                attempts.clear()
+                attempts += reordered
+            }
+        }
         val attemptSession = session.copy(
             context = ctx.copy(pendingSlot = null),
             pendingCandidates = emptyList(),
