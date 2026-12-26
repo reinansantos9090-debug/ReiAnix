@@ -10540,7 +10540,7 @@ class ReiIaBrain(
             .removeSuffix(suffix).trim()
         return when {
             Regex(
-                """^(?:me (?:fala|diz) )?(?:o que|que) """ +
+                """^(?:me (?:fala|diz|conta) )?(?:tudo )?(?:o que|que) """ +
                     """(?:voce )?(?:consegue|sabe|pode) """ +
                     """fazer(?: ai| aqui| por mim)?$|""" +
                     """^(?:voce )?consegue fazer o que$|""" +
@@ -42389,6 +42389,11 @@ class ReiIaBrain(
                     "o que voce pode fazer", "o que voce sabe fazer", "o que voce faz",
                     "o que o rei faz", "o que voce consegue fazer", "voce consegue fazer o que",
                     "o que sabe fazer", "como voce pode me ajudar", "me ajuda com o que",
+                    "tudo que voce consegue fazer", "tudo que voce sabe fazer", "me fala tudo", "me conta tudo",
+                    "tudo que voce consegue fazer", "tudo o que voce consegue fazer",
+                    "tudo que voce sabe fazer", "tudo que voce pode fazer",
+                    "quais coisas voce consegue fazer", "o que mais voce consegue fazer",
+                    "me fala tudo", "me conta tudo",
                     "suas capacidades", "voce sabe tudo", "voce aprende sozinho",
                     "e voce consegue fazer o que", "consegue fazer o que",
                 )
