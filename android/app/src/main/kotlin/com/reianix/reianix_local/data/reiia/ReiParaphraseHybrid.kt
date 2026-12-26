@@ -72,6 +72,7 @@ object ReiParaphraseHybrid {
     )
 
     fun init(context: Context) {
+        ReiDenseEmbedding.init(context)
         if (examples.isNotEmpty()) return
         val lines = mutableListOf<String>()
         for (asset in listOf(
@@ -167,10 +168,20 @@ object ReiParaphraseHybrid {
             } += fused
         }
         if (perIntent.isEmpty()) return null
-        val aggregated = perIntent.mapValues { (_, v) ->
+        val sparse = perIntent.mapValues { (_, v) ->
             val top = v.sortedDescending().take(3)
             top.first() * 0.6 + top.average() * 0.4
-        }.entries.sortedByDescending { it.value }
+        }
+        // Fase 2: fusao com denso estatico (prototipos).
+        val dense = ReiDenseEmbedding.scores(raw)
+        val aggregated = if (dense.isEmpty()) {
+            sparse.entries.sortedByDescending { it.value }
+        } else {
+            (sparse.keys + dense.keys).associateWith {
+                0.5 * (sparse[it] ?: 0.0) +
+                    0.5 * (dense[it] ?: 0.0)
+            }.entries.sortedByDescending { it.value }
+        }
         val top = aggregated.first()
         val second = aggregated.getOrNull(1)
         return Result(

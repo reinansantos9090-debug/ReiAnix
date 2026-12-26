@@ -1069,7 +1069,7 @@ class ReiIaBrainHarnessTest {
         )
         assertTrue(
             "hibrido parafrase $acertos/${casos.size}",
-            acertos >= 6,
+            acertos >= 8,
         )
     }
 
