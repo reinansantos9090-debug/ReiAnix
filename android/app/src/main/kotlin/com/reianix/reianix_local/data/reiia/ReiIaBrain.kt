@@ -12715,6 +12715,9 @@ class ReiIaBrain(
         }
         if (!foraDoMapa && hybrid != null &&
             hybrid.isAmbiguous && uncertainFirst &&
+            attempts.isEmpty() &&
+            ctx.communityTitle == null &&
+            session.focusTitle == null &&
             hybrid.intent != ReiIntent.OUTRO &&
             hybrid.secondIntent != null &&
             hybrid.secondIntent != ReiIntent.OUTRO
@@ -12881,10 +12884,9 @@ class ReiIaBrain(
                 normalizeInformal(hybridAttempt) != q &&
                 hybridAttempt !in attempts
             ) {
-                val reordered = linkedSetOf(hybridAttempt)
-                reordered += attempts
-                attempts.clear()
-                attempts += reordered
+                // Hibrido entra atras das tentativas
+                // das regras: nunca sequestra contexto.
+                attempts += hybridAttempt
             }
         }
         val attemptSession = session.copy(

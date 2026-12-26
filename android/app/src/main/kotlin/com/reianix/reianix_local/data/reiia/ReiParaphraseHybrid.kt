@@ -30,9 +30,9 @@ object ReiParaphraseHybrid {
     ) {
         val margin: Double get() = score - secondScore
         val isConfident: Boolean
-            get() = score >= 0.030 && margin >= 0.006
+            get() = score >= 0.42 && margin >= 0.03
         val isAmbiguous: Boolean
-            get() = score >= 0.018 && margin < 0.006 &&
+            get() = score >= 0.38 && margin < 0.03 &&
                 secondIntent != null
     }
 
@@ -67,6 +67,8 @@ object ReiParaphraseHybrid {
         "lembrar" to "memoria", "guardar" to "memoria",
         "salvar" to "memoria", "continuar" to "continuacao",
         "retomar" to "continuacao", "voltar" to "continuacao",
+        "guarda" to "memoria", "desenrola" to "capacidades",
+        "poderes" to "capacidades", "gostando" to "nota",
     )
 
     fun init(context: Context) {
@@ -151,33 +153,23 @@ object ReiParaphraseHybrid {
                 cos[i] = dot / (qNorm * ex.norm)
             }
         }
-        fun ranks(scores: DoubleArray): IntArray {
-            val order = scores.indices
-                .sortedByDescending { scores[it] }
-            val r = IntArray(scores.size)
-            for ((rank, idx) in order.withIndex()) {
-                r[idx] = rank + 1
-            }
-            return r
-        }
-        val rBm = ranks(bm25)
-        val rCos = ranks(cos)
-        // RRF k=20 + agregacao por intencao
-        // (melhor + media dos 3 melhores).
+        // Fusao BM25 + cosseno TF-IDF, agregacao por
+        // intencao (melhor + media top3). RRF puro
+        // achatava margem: rank alto sempre ~igual.
         val perIntent = mutableMapOf<
             ReiIntent, MutableList<Double>>()
         for (i in exs.indices) {
             if (bm25[i] <= 0.0 && cos[i] <= 0.0) continue
-            val rrf = 1.0 / (20 + rBm[i]) +
-                1.0 / (20 + rCos[i])
+            val fused = cos[i] +
+                0.15 * (bm25[i] / (bm25[i] + 5.0))
             perIntent.getOrPut(exs[i].intent) {
                 mutableListOf()
-            } += rrf
+            } += fused
         }
         if (perIntent.isEmpty()) return null
         val aggregated = perIntent.mapValues { (_, v) ->
             val top = v.sortedDescending().take(3)
-            top.first() + top.average() * 0.5
+            top.first() * 0.6 + top.average() * 0.4
         }.entries.sortedByDescending { it.value }
         val top = aggregated.first()
         val second = aggregated.getOrNull(1)
