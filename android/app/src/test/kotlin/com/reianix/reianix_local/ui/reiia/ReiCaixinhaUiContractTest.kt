@@ -227,4 +227,15 @@ class ReiCaixinhaUiContractTest {
             ingles.containsMatchIn(fonte))
         println("QA6-UI pt-BR-tela PASS")
     }
+
+    @Test
+    fun `fim do turno limpa pensando e stop`() {
+        val fonte = tela()
+        val bloco = janela(fonte, "} finally {", 200, 500)
+        assertTrue(bloco.contains("busy = false"))
+        assertTrue(bloco.contains("thinkingLong = false"))
+        assertTrue(bloco.contains("searching = false"))
+        assertTrue(bloco.contains("job = null"))
+        assertTrue(fonte.contains("onCancel = { job?.cancel() }"))
+    }
 }

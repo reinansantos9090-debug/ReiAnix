@@ -888,7 +888,12 @@ draft = ""
                         context = session.context,
                     ),
                 )
+            } finally {
+                // Resposta, erro ou interrupcao: nunca deixar
+                // pensando/stop presos apos o turno terminar.
                 busy = false
+                thinkingLong = false
+                searching = false
                 job = null
             }
         }
