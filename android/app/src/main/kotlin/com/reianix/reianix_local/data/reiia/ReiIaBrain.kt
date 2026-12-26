@@ -271,6 +271,20 @@ class ReiIaBrain(
                                         it != originalRetry
                                     },
                             pendingSlotRequest = null,
+                            // marcador pAW: resto misto
+                            // sobrevive ao sucesso interno
+                            pendingSlot =
+                                if (sessionPt.context
+                                        .pendingRequest != null &&
+                                    sessionPt.context
+                                        .pendingRequest !=
+                                        originalRetry
+                                ) {
+                                    "communityTitle"
+                                } else {
+                                    sessionPt.context
+                                        .pendingSlot
+                                },
                             suspendedRequest =
                                 sessionPt.context
                                     .suspendedRequest
