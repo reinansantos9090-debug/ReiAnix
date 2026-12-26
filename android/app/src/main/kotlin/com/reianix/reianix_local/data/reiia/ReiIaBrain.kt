@@ -12812,25 +12812,21 @@ class ReiIaBrain(
                 context = ctx,
             )
         }
-        val clfFirst = if (
-            hybrid != null && hybrid.isConfident
-        ) {
-            // Embedding primeiro: intencao dele manda
-            // na tentativa; regras validam a tentativa
-            // canonica no dispatch (pergunta sem verbo
-            // de pedido nao vira recomendacao).
-            object {
-                val intent = hybrid.intent
-                val isConfident = true
-            }
+        // Embedding primeiro: intencao dele manda
+        // na tentativa; regras validam a tentativa
+        // canonica no dispatch (pergunta sem verbo
+        // de pedido nao vira recomendacao).
+        val clfFirstIntent: ReiIntent
+        val clfFirstConfident: Boolean
+        if (hybrid != null && hybrid.isConfident) {
+            clfFirstIntent = hybrid.intent
+            clfFirstConfident = true
         } else {
-            object {
-                val intent = clf.intent
-                val isConfident = clf.isConfident
-            }
+            clfFirstIntent = clf.intent
+            clfFirstConfident = clf.isConfident
         }
-        if (!foraDoMapa && clfFirst.isConfident) {
-            val clfAttempt = when (clfFirst.intent) {
+        if (!foraDoMapa && clfFirstConfident) {
+            val clfAttempt = when (clfFirstIntent) {
                 ReiIntent.RECOMENDACAO ->
                     // p04: idem tentativa 4 — classificador nao
                     // converte genero de passagem sem verbo.
