@@ -415,12 +415,60 @@ class ReiIaBrain(
                 containsAny(
                     qEmb, "nao era isso", "quis dizer",
                     "queria dizer", "corrige",
-                    "corrigindo",
+                    "corrigindo", "nao era ",
+                    "de novo", "tenta ",
                 )
-            if (emb != null && emb.isConfident &&
-                emb.intent != ReiIntent.OUTRO &&
-                !contextoCurto
-            ) {
+            // Validacao de fonte/seguranca: embedding
+            // confiante so controla com marca lexical
+            // da intencao; identidade/opiniao/social/
+            // ajuda/memoria/factual seguem nas regras
+            // que respondem por elas (confiante errado
+            // nao atropela "quem criou voce").
+            val embControla = emb != null &&
+                emb.isConfident && !contextoCurto &&
+                when (emb.intent) {
+                    ReiIntent.RECOMENDACAO ->
+                        containsAny(
+                            qEmb, "anime", "estilo de",
+                            "parecido", "curtinho",
+                            "maratonar", "separa",
+                            "joga", "recomenda",
+                            "indica", "manda",
+                            "romance", "comedia",
+                            "acao", "terror",
+                        ) && !containsAny(
+                            qEmb, "vale a pena",
+                            "nota", "quem", "como",
+                            "qual a", "pessoal acha",
+                            "galera acha", " ou so ",
+                        )
+                    ReiIntent.CAPACIDADE ->
+                        containsAny(
+                            qEmb, "desenrola",
+                            "poderes", "consegue fazer",
+                            "o que voce faz",
+                            "funcoes", "habilidades",
+                            "capacidades",
+                        ) && !containsAny(
+                            qEmb, "quem", "criou",
+                            "nome",
+                        )
+                    ReiIntent.CONTEXTO_CONTINUACAO ->
+                        containsAny(
+                            qEmb, "parei", "continuar",
+                            "voltar", "assistindo",
+                            "episodio que eu tava",
+                        )
+                    ReiIntent.COMUNIDADE ->
+                        containsAny(
+                            qEmb, "nota", "review",
+                            "forum", "feed",
+                            "comunidade", "galera",
+                            "pessoal acha", "opiniao",
+                        )
+                    else -> false
+                }
+            if (emb != null && embControla) {
                 if (emb.intent == ReiIntent.CAPACIDADE) {
                     return bordaFinal(
                         ReiIaReply(
