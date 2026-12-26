@@ -925,6 +925,27 @@ class ReiIaBrainHarnessTest {
                 "não respondo por aqui", true,
             ),
         )
+        // Cerebro em nuvem: nao, local, sem nuvem.
+        for (q in listOf(
+            "voce usar alguma cérebro em nuvem " +
+                "como gemini ou Gook ou outro?",
+            "você usa o Grok?",
+            "seu cérebro é em nuvem?",
+        )) {
+            val r = ask(FakeGateway(), q)
+            assertTrue(
+                "nuvem nao/local: $q -> ${r.text}",
+                r.text.startsWith("Não") &&
+                    r.text.contains("local", true) &&
+                    r.text.contains("sem nuvem", true),
+            )
+            assertFalse(
+                "nuvem recusa: $q -> ${r.text}",
+                r.text.contains(
+                    "não respondo por aqui", true,
+                ),
+            )
+        }
         println("HARNESS capacidades-natural PASS")
     }
 

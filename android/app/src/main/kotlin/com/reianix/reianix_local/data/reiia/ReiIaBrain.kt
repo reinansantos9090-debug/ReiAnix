@@ -129,6 +129,23 @@ class ReiIaBrain(
             socialReply(normalizeInformal(rawQuestion), sessionPt)
                 ?.let { return bordaFinal(it) }
         }
+        // Cerebro em nuvem: nao, local, sem
+        // nuvem — antes de qualquer rota ler
+        // "voce usa" como capacidade generica.
+        if (pR6Outer && isCloudBrainQuestion(
+                normalizeInformal(rawQuestion),
+            )
+        ) {
+            return bordaFinal(
+                ReiIaReply(
+                    CEREBRO_LOCAL,
+                    chips = defaultChips(),
+                    context = sessionPt.context.copy(
+                        fallbackStreak = 0,
+                    ),
+                ),
+            )
+        }
         // Capacidades (print 2026-12-26 build 10722):
         // pergunta natural "entendi, mais tipo quais
         // sao todas as coisa que voce consegue fazer?"
@@ -2857,6 +2874,31 @@ class ReiIaBrain(
 
         // ---- Conhecimento ReiAnix (fato verificado) ----
         val conhecimento: String? = when {
+            // Cerebro em nuvem (print 2026-12-26):
+            // "voce usar alguma cerebro em nuvem
+            // como gemini ou gook ou outro?" Nao:
+            // entendimento local, sem nuvem.
+            // AniList/Kitsu sao fonte de dados do
+            // anime, nao cerebro do Rei.
+            (containsAny(
+                q, "gemini", "grok", "gook",
+                "chatgpt", "claude",
+            ) && containsAny(
+                q, "voce", "usa", "usar", "cerebro",
+                "nuvem",
+            )) || ("nuvem" in q && containsAny(
+                q, "cerebro", "voce", "usa", "usar",
+            )) ->
+                "Não. Eu não uso Gemini, Grok nem " +
+                    "nenhum outro cérebro em nuvem. " +
+                    "Meu entendimento roda local, " +
+                    "aqui no seu aparelho, sem nuvem. " +
+                    "Quando tem internet, o AniList " +
+                    "e a Kitsu só me passam dados " +
+                    "do anime — nota, capa e " +
+                    "comunidade — quem entende a " +
+                    "pergunta e responde sou eu, " +
+                    "local."
             "kitsu" in q && containsAny(
                 q, "anilist", "diferenca", "compara",
             ) ->
@@ -11309,6 +11351,18 @@ class ReiIaBrain(
             "aqui no reianix, eu te ajudo com " +
                 "isto" in prevRei
     }
+
+    private fun isCloudBrainQuestion(
+        q: String,
+    ): Boolean = (containsAny(
+        q, "gemini", "grok", "gook",
+        "chatgpt", "claude",
+    ) && containsAny(
+        q, "voce", "usa", "usar", "cerebro",
+        "nuvem",
+    )) || ("nuvem" in q && containsAny(
+        q, "cerebro", "voce", "usa", "usar",
+    ))
 
     private fun pAPMetaKind(q: String): String? {
         var pAPSimples = q.trim()
@@ -50550,6 +50604,16 @@ class ReiIaBrain(
                 "mas eu acho o anime pra você chegar " +
                 "lá rapidinho. Quer testar com um " +
                 "gênero ou um nome?"
+        const val CEREBRO_LOCAL =
+            "Não. Eu não uso Gemini, Grok nem " +
+                "nenhum outro cérebro em nuvem. " +
+                "Meu entendimento roda local, " +
+                "aqui no seu aparelho, sem nuvem. " +
+                "Quando tem internet, o AniList " +
+                "e a Kitsu só me passam dados " +
+                "do anime — nota, capa e " +
+                "comunidade — quem entende a " +
+                "pergunta e responde sou eu, local."
         const val CRIADOR_REI =
             "Fui criado pela equipe do Reinan. " +
                 "Posso te ajudar a achar um anime, " +
