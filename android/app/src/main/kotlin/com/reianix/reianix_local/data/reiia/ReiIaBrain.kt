@@ -395,6 +395,87 @@ class ReiIaBrain(
                 ),
             )
         }
+        // 7MB no controle (ordem Reinan 2026-12-26):
+        // embedding confiante manda na intencao e o
+        // Rei responde por ela; interceptos de regra
+        // (Ram66/expB/frenteC/ram11) nao atropelam.
+        // Regras validam dentro do replyTurn: fonte,
+        // negacao, slots e seguranca (ja na borda).
+        // Correcao, slot pendente e continuacao curta
+        // seguem nas regras de contexto. Se a rota da
+        // intencao voltar incerta, cai pras regras.
+        if (pR6Outer) {
+            val emb = embeddingFirst
+            val qEmb = normalizeInformal(rawQuestion)
+            val contextoCurto = qEmb in setOf(
+                "mais", "outro", "outra", "outros",
+                "outras", "sim", "nao", "continua",
+                "continuar", "de novo",
+            ) || sessionPt.context.pendingSlot != null ||
+                containsAny(
+                    qEmb, "nao era isso", "quis dizer",
+                    "queria dizer", "corrige",
+                    "corrigindo",
+                )
+            if (emb != null && emb.isConfident &&
+                emb.intent != ReiIntent.OUTRO &&
+                !contextoCurto
+            ) {
+                if (emb.intent == ReiIntent.CAPACIDADE) {
+                    return bordaFinal(
+                        ReiIaReply(
+                            if (wantsDetailedCapabilities(qEmb)) {
+                                CAPACIDADES_REI
+                            } else {
+                                CAPACIDADE_CURTA
+                            },
+                            chips = defaultChips(),
+                            context = sessionPt.context.copy(
+                                fallbackStreak = 0,
+                            ),
+                        ),
+                    )
+                }
+                val canonicoEmb = when (emb.intent) {
+                    ReiIntent.RECOMENDACAO ->
+                        if (containsAny(
+                                qEmb, "recomenda",
+                                "indica", "manda",
+                                "quero", "me mostra",
+                                "separa", "solta",
+                            )
+                        ) rawQuestion
+                        else "me recomenda $rawQuestion"
+                    else -> rawQuestion
+                }
+                pAYDepth++
+                val rEmb = try {
+                    replyTurn(
+                        canonicoEmb, personality,
+                        sessionPt, memories,
+                        memoryEnabled,
+                    )
+                } finally {
+                    pAYDepth--
+                }
+                val incertoEmb = containsAny(
+                    normalizeInformal(rEmb.text),
+                    "nao fechei", "nao entendi",
+                    "nao peguei", "me manda de novo",
+                    "isso eu nao consigo",
+                    "isso eu nao respondo",
+                ) || (rEmb.context?.fallbackStreak
+                    ?: 0) > 0
+                if (!incertoEmb) {
+                    return bordaFinal(
+                        expBPos(
+                            rawQuestion, sessionPt,
+                            rEmb,
+                        ),
+                    )
+                }
+            }
+        }
         // Exportacoes 2026-12-25 frente B: contexto
         // o outro/aquele, negacao, matematica, comparacao
         // e retry. Antes do Kai7: "o outro" com candidato

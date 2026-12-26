@@ -1071,6 +1071,17 @@ class ReiIaBrainHarnessTest {
             "hibrido parafrase $acertos/${casos.size}",
             acertos >= 8,
         )
+        // 7MB no controle: intencao confiante
+        // responde, regra nao atropela.
+        val gwEmb = FakeGateway()
+        val rEmb = ask(gwEmb,
+            "to sem nada pra maratonar hoje, separa uns de acao ai")
+        assertTrue("7mb recomenda: ${rEmb.text} ${gwEmb.calls}",
+            rEmb.cards.isNotEmpty())
+        val rCap = ask(FakeGateway(),
+            "me mostra tudo que tu desenrola aqui")
+        assertFalse("7mb capacidade sem recusa: ${rCap.text}",
+            rCap.text.contains("não consigo fazer"))
     }
 
     @Test
