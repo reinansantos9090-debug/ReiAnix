@@ -459,6 +459,8 @@ class ReiIaBrain(
                     containsAny(
                         qEmb, "vale a pena", "compensa",
                         "vale assistir", "hoje em dia",
+                        "curto pra hoje",
+                        "curtinho pra hoje",
                         "nota", "pessoal acha",
                         "galera acha",
                         " sem ", " nao ", " nada de ",
