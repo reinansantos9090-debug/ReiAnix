@@ -11222,7 +11222,8 @@ class ReiIaBrain(
                 "tipo ", "mas ", "mais ", "entao ",
                 "e ai ", "agora ", "so ", "rei ",
                 "por favor ", "me fala ", "me diz ",
-                "me conta ", "me explica ",
+                "me conta ", "me explica ", "me mostra ",
+                "me lista ", "me apresenta ",
                 "explica ", "mostra ", "lista ",
             )) {
                 if (q.startsWith(prefix)) {
