@@ -8,8 +8,7 @@ import kotlin.math.sqrt
 /**
  * Hibrido local leve de intencao/parafrase: BM25 de
  * palavras + vetor esparso TF-IDF palavra/char-ngram
- * sobre as licoes Llama ja embarcadas e prototipos
- * curados pequenos por intencao, agregados por
+ * sobre as licoes Llama ja embarcadas, agregados por
  * intencao, com margem top1-top2 para clarificacao.
  *
  * Sem API, sem chave e sem asset grande: reusa
@@ -70,70 +69,6 @@ object ReiParaphraseHybrid {
         "poderes" to "capacidades", "gostando" to "nota",
     )
 
-    // Prototipos curados que antes alimentavam o
-    // embedding denso removido. Agora entram uma vez
-    // no hibrido esparso: custo de poucos KB no codigo,
-    // sem asset de 7 MB, e seguram a rota offline.
-    private val PROTOTYPES: Map<ReiIntent, List<String>> =
-        mapOf(
-            ReiIntent.RECOMENDACAO to listOf(
-                "me recomenda um anime",
-                "quero assistir algo bom hoje",
-                "indica um romance",
-                "separa uns animes de acao pra mim",
-                "to sem nada pra ver",
-            ),
-            ReiIntent.COMUNIDADE to listOf(
-                "qual a nota da comunidade",
-                "o que o pessoal achou desse anime",
-                "reviews e opiniao da galera",
-                "forum e feed do anilist",
-            ),
-            ReiIntent.CAPACIDADE to listOf(
-                "o que voce consegue fazer",
-                "quais sao suas funcoes e poderes",
-                "me mostra tudo que voce faz aqui",
-                "suas habilidades",
-            ),
-            ReiIntent.CONTEXTO_CONTINUACAO to listOf(
-                "onde eu parei de assistir",
-                "quero continuar o episodio que " +
-                    "estava vendo",
-                "voltar de onde parei",
-                "o que eu estava assistindo",
-            ),
-            ReiIntent.MEMORIA to listOf(
-                "guarda que eu gosto de romance",
-                "lembra da minha preferencia",
-                "salva isso na memoria",
-            ),
-            ReiIntent.AJUDA_APP to listOf(
-                "como adiciono anime na biblioteca",
-                "como uso o aplicativo",
-                "como baixar episodio no reianix",
-                "ajuda com configuracao do app",
-            ),
-            ReiIntent.FACTUAL to listOf(
-                "quantos episodios tem esse anime",
-                "quando lanca a proxima temporada",
-                "sinopse e generos desse anime",
-            ),
-            ReiIntent.OPINIAO to listOf(
-                "esse anime e bom vale a pena",
-                "voce gostou desse anime",
-                "sua opiniao sobre esse anime",
-            ),
-            ReiIntent.SOCIAL to listOf(
-                "oi tudo bem", "obrigado tchau",
-                "quem e voce",
-            ),
-            ReiIntent.OUTRO to listOf(
-                "qual a previsao do tempo",
-                "me conta uma piada de futebol",
-                "receita de bolo",
-            ),
-        )
-
     fun init(context: Context) {
         if (examples.isNotEmpty()) return
         val lines = mutableListOf<String>()
@@ -159,10 +94,7 @@ object ReiParaphraseHybrid {
                 .firstOrNull { it.id == parts[0].trim() }
                 ?: return@mapNotNull null
             intent to tokens(parts[1])
-        }.filter { it.second.isNotEmpty() } +
-            PROTOTYPES.flatMap { (intent, phrases) ->
-                phrases.map { intent to tokens(it) }
-            }.filter { it.second.isNotEmpty() }
+        }.filter { it.second.isNotEmpty() }
         if (parsed.isEmpty()) return
         val df = mutableMapOf<String, Int>()
         for ((_, toks) in parsed) {

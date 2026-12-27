@@ -129,7 +129,6 @@ class ReiIaBrain(
                 )
             }.getOrNull()
             kiloTentado = false
-            ultimaRotaHibrido = null
             guardaSeguranca(rawQuestion, session)
                 ?.let { return bordaFinal(it) }
         }
@@ -456,198 +455,11 @@ class ReiIaBrain(
                 rawQuestion, sessionPt,
             )?.let { return bordaFinal(it) }
         }
-        // Hibrido esparso no controle local (offline
-        // ou rota protegida): intencao confiante manda
-        // na tentativa e o Rei responde por ela;
-        // interceptos de regra nao atropelam. Regras
-        // validam dentro do replyTurn: fonte, negacao,
-        // slots e seguranca (ja na borda). Correcao,
-        // slot pendente e continuacao curta seguem nas
-        // regras de contexto. Se a rota voltar incerta,
-        // cai pras regras.
-        if (pR6Outer) {
-            val emb = hybridFirst
-            val qEmb = normalizeInformal(rawQuestion)
-            val contextoCurto = qEmb in setOf(
-                "mais", "outro", "outra", "outros",
-                "outras", "sim", "nao", "continua",
-                "continuar", "de novo", "oi", "ola",
-                "bom dia", "boa tarde", "boa noite",
-                "valeu", "obrigado", "obrigada", "dnv",
-            ) || sessionPt.context.pendingSlot != null ||
-                containsAny(
-                    qEmb, "nao era isso", "quis dizer",
-                    "queria dizer", "corrige",
-                    "corrigindo", "nao era ",
-                    "de novo", "tenta ",
-                )
-            // Hibrido esparso local: intencao
-            // confiante vira tentativa canonica e as
-            // regras executam/validam (fonte, negacao,
-            // slots, seguranca, identidade). Sem
-            // confianca, nao chuta: cai pras regras/
-            // clarificacao. Identidade e negacao sao
-            // validacao, nao intencao sequestravel.
-            val identidadeExata = containsAny(
-                qEmb, "quem e voce", "voce e quem",
-                "quem criou voce", "quem te criou",
-                "criou voce", "criou vc", "criador",
-                "qual seu nome", "qual e seu nome",
-                "seu nome", "voce e a nyx", "e a nyx",
-                "voce e uma ia", "e uma ia",
-            )
-            val embControla = emb != null &&
-                emb.isConfident && !contextoCurto &&
-                !identidadeExata &&
-                !(qEmb.length > 90 && containsAny(
-                    qEmb, "como ", "se ", "quais ",
-                    "quantos", "quando ",
-                )) &&
-                !containsAny(
-                    qEmb, "protagonista chamado",
-                    "ordem recomendada",
-                    "franquia inteira",
-                    "personagem chamado", "se um anime",
-                    "se um usuario", "no total",
-                    "quantos episodios existem",
-                ) &&
-                !(emb.intent ==
-                    ReiIntent.RECOMENDACAO &&
-                    containsAny(
-                        qEmb, "vale a pena", "compensa",
-                        "vale assistir", "hoje em dia",
-                        "curto pra hoje", "curto para hoje",
-                        "curtinho para hoje",
-                        "curtinho pra hoje",
-                        "nota", "pessoal acha",
-                        "galera acha",
-                        " sem ", " nao ", " nada de ",
-                    )) &&
-                !(emb.intent ==
-                    ReiIntent.CAPACIDADE &&
-                    (containsAny(
-                        qEmb, "comparar", "personagens",
-                        "diferenca",
-                    ) || !containsAny(
-                        // objeto concreto ("consegue
-                        // assistir por mim/sem
-                        // internet/me ajudar") nao e
-                        // lista de capacidades.
-                        qEmb, "fazer", "voce faz",
-                        "desenrola", "poderes",
-                        "funcoes", "habilidades",
-                        "capacidades",
-                    )))
-            if (emb != null && embControla) {
-                ultimaRotaHibrido = emb.intent.id +
-                    ":" + emb.score + ":" + emb.margin
-                if (emb.intent == ReiIntent.CAPACIDADE) {
-                    return bordaFinal(
-                        ReiIaReply(
-                            if (wantsDetailedCapabilities(qEmb)) {
-                                CAPACIDADES_REI
-                            } else {
-                                CAPACIDADE_CURTA
-                            },
-                            chips = defaultChips(),
-                            context = sessionPt.context.copy(
-                                fallbackStreak = 0,
-                            ),
-                        ),
-                    )
-                }
-                // Tentativa canonica da intencao
-                // que o Rei local executa/valida.
-                val canonicoEmb = when (emb.intent) {
-                    ReiIntent.RECOMENDACAO ->
-                        if (containsAny(
-                                qEmb, "recomenda",
-                                "indica", "manda",
-                                "quero", "me mostra",
-                                "separa", "solta",
-                            )
-                        ) rawQuestion
-                        else "me recomenda $rawQuestion"
-                    ReiIntent.COMUNIDADE ->
-                        if (containsAny(
-                                qEmb, "nota", "review",
-                                "forum", "feed",
-                                "comunidade", "anilist",
-                                "galera", "pessoal",
-                                "povo",
-                            )
-                        ) rawQuestion
-                        else "o que a comunidade do " +
-                            "anilist acha: $rawQuestion"
-                    ReiIntent.CONTEXTO_CONTINUACAO ->
-                        if (containsAny(
-                                qEmb, "parei",
-                                "assistindo", "continuar",
-                                "historico",
-                            )
-                        ) rawQuestion
-                        else "o que eu estava assistindo?"
-                    ReiIntent.AJUDA_APP ->
-                        if (containsAny(
-                                qEmb, "adiciono",
-                                "adicionar", "coloco",
-                                "colocar",
-                            )
-                        ) "como adiciono meus animes?"
-                        else rawQuestion
-                    else -> rawQuestion
-                }
-                pAYDepth++
-                val rEmb = try {
-                    replyTurn(
-                        canonicoEmb, personality,
-                        sessionPt, memories,
-                        memoryEnabled,
-                    )
-                } finally {
-                    pAYDepth--
-                }
-                if (containsAny(
-                        normalizeInformal(rEmb.text),
-                        "pediu uma pausa",
-                        "limite do anilist",
-                    )
-                ) {
-                    return bordaFinal(
-                        rEmb.copy(
-                            context = (
-                                rEmb.context
-                                    ?: ReiConversationContext()
-                                ).copy(
-                                    pendingRequest =
-                                        rawQuestion,
-                                ),
-                        ),
-                    )
-                }
-                val incertoEmb = containsAny(
-                    normalizeInformal(rEmb.text),
-                    "nao fechei", "nao entendi",
-                    "nao peguei", "me manda de novo",
-                    "isso eu nao consigo",
-                    "isso eu nao respondo", "travei",
-                    "esse eu conheco",
-                    "lembro disso aqui",
-                ) || (rEmb.context?.fallbackStreak
-                    ?: 0) > 0
-                if (incertoEmb) {
-                    ultimaRotaHibrido = null
-                }
-                if (!incertoEmb) {
-                    return bordaFinal(
-                        expBPos(
-                            rawQuestion, sessionPt,
-                            rEmb,
-                        ),
-                    )
-                }
-            }
-        }
+        // Offline/rota protegida: Rei local normal
+        // controla. O hibrido esparso nao sequestra a
+        // rota inicial (isso era o embedding 7MB,
+        // removido); ele so desempata no rethink,
+        // depois das regras de contexto/dados.
         // Exportacoes 2026-12-25 frente B: contexto
         // o outro/aquele, negacao, matematica, comparacao
         // e retry. Antes do Kai7: "o outro" com candidato
@@ -50793,12 +50605,6 @@ class ReiIaBrain(
         // Frente8: identidade canonica, fonte unica
         // dos ramos principais (so quando perguntada;
         // sem "com orgulho", so "Rei", 1a pessoa).
-        // Prova de rota (teste JVM): intencao que
-        // o hibrido esparso local controlou
-        // neste turno; null = regra executou.
-        @Volatile
-        var ultimaRotaHibrido: String? = null
-
         const val IDENTIDADE_REI =
             "Eu sou o Rei, o mascote e assistente " +
                 "virtual do ReiAnix, criado pela " +
