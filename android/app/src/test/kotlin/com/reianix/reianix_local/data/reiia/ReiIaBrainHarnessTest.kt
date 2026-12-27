@@ -11650,7 +11650,7 @@ class ReiIaBrainHarnessTest {
             "Qual é a diferença entre o cérebro local do Rei e um modelo de linguagem local?" to
                 "cérebro de regras",
             "Qual é a função da Kitsu no conjunto de integrações do ReiAnix?" to
-                "complemento",
+                "pesquiso no Kitsu",
             "Qual é a diferença entre utilizar AniList e Kitsu para obter informações de animes?" to
                 "fonte principal",
             "Qual é a função da AniList no ReiAnix?" to
