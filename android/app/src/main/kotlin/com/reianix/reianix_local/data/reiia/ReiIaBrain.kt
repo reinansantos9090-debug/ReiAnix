@@ -4669,7 +4669,9 @@ class ReiIaBrain(
         } catch (e: Exception) {
             null
         }?.trim()?.takeIf { it.isNotBlank() }
-            ?: return ReiIaReply(
+            ?: return if (!kiloEstaOnline()) {
+                null
+            } else ReiIaReply(
                 text = "Pesquisei " +
                     if (fonte == "wikidata") {
                         "no Wikidata"
@@ -4731,6 +4733,10 @@ class ReiIaBrain(
                 "nao recomenda do kitsu",
                 "nao busca no kitsu",
                 "sem kitsu", "nada de kitsu",
+                "nao quero kitsu",
+                "sem pesquisar no kitsu",
+                "so do anilist", "so anilist",
+                "apenas anilist",
             )
         ) return false
         return containsAny(
@@ -4807,6 +4813,11 @@ class ReiIaBrain(
             minEpisodes = c.minEpisodes,
             noMovies = c.noMovies,
             movieOnly = c.movieOnly,
+            yearFrom = c.yearFrom, yearTo = c.yearTo,
+            minScore = c.minScore,
+            maxScore = c.maxScore,
+            finishedOnly = c.finishedOnly,
+            releasingOnly = c.releasingOnly,
         )
         return when (result) {
             is AiResult.Ok -> ReiIaReply(
@@ -5110,10 +5121,10 @@ class ReiIaBrain(
         ) return false
         val status = card.statusLabel?.uppercase()
         if (c.finishedOnly && status != null &&
-            status !in setOf("FINISHED", "FINALIZADO")
+            status !in setOf("FINISHED", "FINALIZADO", "FINISHED")
         ) return false
         if (c.releasingOnly && status != null &&
-            status !in setOf("RELEASING", "EM LANCAMENTO")
+            status !in setOf("RELEASING", "EM LANCAMENTO", "CURRENT")
         ) return false
         return true
     }
@@ -5282,11 +5293,23 @@ class ReiIaBrain(
                             } + ".",
                     )
                 } else {
+                    val bons2 = tool.cards.filter {
+                        cardCompativelPedido(
+                            it, rawQuestion,
+                        )
+                    }
                     tool.copy(
-                        cards = tool.cards.filter {
-                            cardCompativelPedido(
-                                it, rawQuestion,
-                            )
+                        cards = bons2,
+                        text = if (bons2.isEmpty()) {
+                            "Nao achei anime que " +
+                                "caiba exatamente " +
+                                "nesses filtros. " +
+                                "Responda curto e direto."
+                        } else {
+                            "Achei esses: " +
+                                bons2.joinToString(", ") {
+                                    it.title
+                                } + "."
                         },
                     )
                 }
@@ -5328,12 +5351,14 @@ class ReiIaBrain(
         )
         // Fonte nomeada: resposta curta de verdade,
         // teto pos-Kilo em frases completas.
-        if (resposta != null && tool?.originLabel in
+        if (resposta != null &&
+            (tool?.cards?.isNotEmpty() == true ||
+                tool?.originLabel in
             setOf(
                 "Consulta ao Kitsu",
                 "Consulta à Wikipedia",
                 "Consulta ao Wikidata",
-            )
+            ))
         ) {
             if (resposta.length > 420) {
                 val corte = resposta.take(420)
@@ -5347,6 +5372,27 @@ class ReiIaBrain(
         }
         val titulo = tool?.focusTitle
             ?: tituloVivoConversa(session)
+        if (resposta == null &&
+            tool != null &&
+            (tool.cards.isNotEmpty() ||
+                tool.originLabel?.contains("Kitsu") ==
+                    true ||
+                tool.originLabel?.contains("Wiki") ==
+                    true)
+        ) {
+            return tool.copy(
+                text = tool.text
+                    .replace(
+                        " Responda curto e direto, " +
+                            "sem explicar o Kitsu.",
+                        "",
+                    ).replace(
+                        " Responda curto e direto.",
+                        "",
+                    ),
+                focusTitle = titulo,
+            )
+        }
         if (resposta == null) {
             val base = tool ?: ReiIaReply(
                 text = "",

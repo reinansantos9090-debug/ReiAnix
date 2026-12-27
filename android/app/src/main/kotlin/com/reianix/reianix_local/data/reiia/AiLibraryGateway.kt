@@ -239,6 +239,10 @@ interface ReiIaGateway {
         limit: Int, avoidGenres: Set<String>,
         maxEpisodes: Int?, minEpisodes: Int?,
         noMovies: Boolean, movieOnly: Boolean,
+        yearFrom: Int? = null, yearTo: Int? = null,
+        minScore: Int? = null, maxScore: Int? = null,
+        finishedOnly: Boolean = false,
+        releasingOnly: Boolean = false,
     ): AiResult<List<AiAnimeCard>> =
         AiResult.Empty("Kitsu indisponivel.")
 
@@ -1227,6 +1231,10 @@ class AiLibraryGateway(
         limit: Int, avoidGenres: Set<String>,
         maxEpisodes: Int?, minEpisodes: Int?,
         noMovies: Boolean, movieOnly: Boolean,
+        yearFrom: Int?, yearTo: Int?,
+        minScore: Int?, maxScore: Int?,
+        finishedOnly: Boolean,
+        releasingOnly: Boolean,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cards = recomendarKitsuFallback(
             genre = genre, extraGenre = null,
@@ -1234,12 +1242,13 @@ class AiLibraryGateway(
             cap = limit.coerceIn(1, REI_MAX_CARDS),
             shortOnly = false, longOnly = false,
             avoidGenres = avoidGenres,
-            yearFrom = null, yearTo = null,
-            minScore = null, maxScore = null,
+            yearFrom = yearFrom, yearTo = yearTo,
+            minScore = minScore, maxScore = maxScore,
             minEpisodes = minEpisodes,
             maxEpisodes = maxEpisodes,
             movieOnly = movieOnly, noMovies = noMovies,
-            finishedOnly = false, releasingOnly = false,
+            finishedOnly = finishedOnly,
+            releasingOnly = releasingOnly,
         )
         if (cards.isEmpty() && kitsuFalhou) {
             AiResult.Failure(

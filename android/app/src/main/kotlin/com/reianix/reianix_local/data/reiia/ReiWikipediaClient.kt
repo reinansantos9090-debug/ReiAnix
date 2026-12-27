@@ -31,6 +31,13 @@ object ReiWikipediaClient {
     ): String? {
         val clean = term.trim().take(120)
         if (clean.isEmpty()) return null
+        if (fonte == "ambas") {
+            val wiki = summary(clean, "wikipedia")
+            val data = summary(clean, "wikidata")
+            return listOfNotNull(wiki, data)
+                .joinToString(" ")
+                .takeIf { it.isNotBlank() }
+        }
         return withTimeoutOrNull(TIMEOUT_MS) {
             withContext(Dispatchers.IO) {
                 // Fonte pedida e ordem: wikidata
