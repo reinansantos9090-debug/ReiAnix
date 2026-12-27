@@ -6,20 +6,19 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 /**
- * Hibrido local leve de intencao/parafrase (relatorio Kai
- * 2026-12-26, Fase 1): BM25 de palavras + vetor esparso
- * TF-IDF palavra/char-ngram (embedding esparso local)
- * sobre os exemplos das licoes Llama ja embarcadas,
- * fundidos por Reciprocal Rank Fusion e agregados por
+ * Hibrido local leve de intencao/parafrase: BM25 de
+ * palavras + vetor esparso TF-IDF palavra/char-ngram
+ * sobre as licoes Llama ja embarcadas e prototipos
+ * curados pequenos por intencao, agregados por
  * intencao, com margem top1-top2 para clarificacao.
  *
- * Sem API, sem chave, sem modelo grande novo no APK:
- * reusa assets/rei/licoes-*.txt (~0,5 MB). O embedding
- * estatico denso ~15 MB do relatorio fica como fase
- * seguinte medida, nao embutido sem poda/licenca/medicao
- * no A15. Regras deterministicas continuam mandando;
- * este hibrido so desempata/clarifica onde elas e o
- * neural/NB nao fecham.
+ * Sem API, sem chave e sem asset grande: reusa
+ * assets/rei/licoes-*.txt (~0,5 MB). O embedding denso
+ * de 7 MB foi removido em 2026-12-27 por ordem do
+ * Reinan; online quem controla a pergunta geral e o
+ * Kilo, offline este hibrido esparso ajuda o Rei
+ * local. Regras deterministicas continuam validando
+ * fonte, negacao, contexto e dados do app.
  */
 object ReiParaphraseHybrid {
     data class Result(
@@ -71,8 +70,71 @@ object ReiParaphraseHybrid {
         "poderes" to "capacidades", "gostando" to "nota",
     )
 
+    // Prototipos curados que antes alimentavam o
+    // embedding denso removido. Agora entram uma vez
+    // no hibrido esparso: custo de poucos KB no codigo,
+    // sem asset de 7 MB, e seguram a rota offline.
+    private val PROTOTYPES: Map<ReiIntent, List<String>> =
+        mapOf(
+            ReiIntent.RECOMENDACAO to listOf(
+                "me recomenda um anime",
+                "quero assistir algo bom hoje",
+                "indica um romance",
+                "separa uns animes de acao pra mim",
+                "to sem nada pra ver",
+            ),
+            ReiIntent.COMUNIDADE to listOf(
+                "qual a nota da comunidade",
+                "o que o pessoal achou desse anime",
+                "reviews e opiniao da galera",
+                "forum e feed do anilist",
+            ),
+            ReiIntent.CAPACIDADE to listOf(
+                "o que voce consegue fazer",
+                "quais sao suas funcoes e poderes",
+                "me mostra tudo que voce faz aqui",
+                "suas habilidades",
+            ),
+            ReiIntent.CONTEXTO_CONTINUACAO to listOf(
+                "onde eu parei de assistir",
+                "quero continuar o episodio que " +
+                    "estava vendo",
+                "voltar de onde parei",
+                "o que eu estava assistindo",
+            ),
+            ReiIntent.MEMORIA to listOf(
+                "guarda que eu gosto de romance",
+                "lembra da minha preferencia",
+                "salva isso na memoria",
+            ),
+            ReiIntent.AJUDA_APP to listOf(
+                "como adiciono anime na biblioteca",
+                "como uso o aplicativo",
+                "como baixar episodio no reianix",
+                "ajuda com configuracao do app",
+            ),
+            ReiIntent.FACTUAL to listOf(
+                "quantos episodios tem esse anime",
+                "quando lanca a proxima temporada",
+                "sinopse e generos desse anime",
+            ),
+            ReiIntent.OPINIAO to listOf(
+                "esse anime e bom vale a pena",
+                "voce gostou desse anime",
+                "sua opiniao sobre esse anime",
+            ),
+            ReiIntent.SOCIAL to listOf(
+                "oi tudo bem", "obrigado tchau",
+                "quem e voce",
+            ),
+            ReiIntent.OUTRO to listOf(
+                "qual a previsao do tempo",
+                "me conta uma piada de futebol",
+                "receita de bolo",
+            ),
+        )
+
     fun init(context: Context) {
-        ReiDenseEmbedding.init(context)
         if (examples.isNotEmpty()) return
         val lines = mutableListOf<String>()
         for (asset in listOf(
@@ -97,7 +159,10 @@ object ReiParaphraseHybrid {
                 .firstOrNull { it.id == parts[0].trim() }
                 ?: return@mapNotNull null
             intent to tokens(parts[1])
-        }.filter { it.second.isNotEmpty() }
+        }.filter { it.second.isNotEmpty() } +
+            PROTOTYPES.flatMap { (intent, phrases) ->
+                phrases.map { intent to tokens(it) }
+            }.filter { it.second.isNotEmpty() }
         if (parsed.isEmpty()) return
         val df = mutableMapOf<String, Int>()
         for ((_, toks) in parsed) {
@@ -168,20 +233,10 @@ object ReiParaphraseHybrid {
             } += fused
         }
         if (perIntent.isEmpty()) return null
-        val sparse = perIntent.mapValues { (_, v) ->
+        val aggregated = perIntent.mapValues { (_, v) ->
             val top = v.sortedDescending().take(3)
             top.first() * 0.6 + top.average() * 0.4
-        }
-        // Fase 2: fusao com denso estatico (prototipos).
-        val dense = ReiDenseEmbedding.scores(raw)
-        val aggregated = if (dense.isEmpty()) {
-            sparse.entries.sortedByDescending { it.value }
-        } else {
-            (sparse.keys + dense.keys).associateWith {
-                0.5 * (sparse[it] ?: 0.0) +
-                    0.5 * (dense[it] ?: 0.0)
-            }.entries.sortedByDescending { it.value }
-        }
+        }.entries.sortedByDescending { it.value }
         val top = aggregated.first()
         val second = aggregated.getOrNull(1)
         return Result(

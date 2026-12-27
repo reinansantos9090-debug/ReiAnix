@@ -12,8 +12,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * B4 juiz25: o asset REAL de 20 MB
- * (`reiia/clf-corpus.txt`) carregando via [loadCorpus] —
+ * B4 juiz25: o asset REAL podado para no maximo
+ * 5 MB (`reiia/clf-corpus.txt`, ordem Reinan
+ * 2026-12-27) carregando via [loadCorpus] —
  * antes só linhas sintéticas provavam o caminho, e formato
  * quebrado no aparelho degradaria pro embutido em silêncio.
  * Abre o asset do mesmo jeito que o `init` (assets.open a
@@ -53,7 +54,14 @@ class ReiIntentClassifierCorpusAssetTest {
             )
 
             // Formato do asset real: seções/pesos/intenções.
-            // Conta em streaming, sem reter 256 mil docs.
+            // Conta em streaming, sem reter todos os docs.
+            val assetBytes = context.assets
+                .open(ReiIntentClassifier.CORPUS_ASSET)
+                .use { it.readBytes().size }
+            assertTrue(
+                "assetBytes=$assetBytes",
+                assetBytes <= 5_000_000,
+            )
             var docsAsset = 0
             val pesos = mutableSetOf<Double>()
             val porIntencao = mutableMapOf<ReiIntent, Int>()
@@ -71,14 +79,14 @@ class ReiIntentClassifierCorpusAssetTest {
             } finally {
                 reader.close()
             }
-            assertTrue("docs asset=$docsAsset", docsAsset > 250_000)
+            assertTrue("docs asset=$docsAsset", docsAsset > 60_000)
             assertEquals(setOf(1.0, 0.1, 0.05), pesos)
             assertEquals(
                 ReiIntent.entries.toSet(),
                 porIntencao.keys,
             )
             for ((intent, n) in porIntencao) {
-                assertTrue("$intent=$n", n > 20_000)
+                assertTrue("$intent=$n", n > 6_000)
             }
 
             // Carga real, provider reabrindo o asset a cada
@@ -129,7 +137,7 @@ class ReiIntentClassifierCorpusAssetTest {
                 "vocab $vocabAntes -> " +
                     ReiIntentClassifier.vocabularySize,
                 ReiIntentClassifier.vocabularySize >
-                    vocabAntes * 5,
+                    vocabAntes * 3,
             )
 
             // Classificação sã com o modelo do corpus:

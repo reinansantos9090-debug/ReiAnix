@@ -1,6 +1,9 @@
 package com.reianix.reianix_local.ui.reiia
 
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 
 import androidx.compose.foundation.Image
@@ -223,6 +226,19 @@ private fun reiHistoryGroup(updatedAtMs: Long): Int {
     }
 }
 
+/** Rede ativa com internet agora? Offline = Rei local. */
+private fun reiEstaOnline(context: Context): Boolean {
+    val manager = context.getSystemService(
+        ConnectivityManager::class.java,
+    ) ?: return false
+    val network = manager.activeNetwork ?: return false
+    val caps = manager.getNetworkCapabilities(network)
+        ?: return false
+    return caps.hasCapability(
+        NetworkCapabilities.NET_CAPABILITY_INTERNET,
+    )
+}
+
 /**
  * Tela de conversa do Rei. Cards são clicáveis só para leitura (pedido do
  * Reinan): AniList abre a tela Detalhes do AniList existente; biblioteca
@@ -251,11 +267,16 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 continueWatching = { viewModel.continueWatching.value },
             ),
             ReiIaKnowledge(context.applicationContext),
-            // Kilo (Reinan 2026-12-26): pergunta dificil
-            // direto do celular, sem chave; so a pergunta
-            // atual sai do aparelho.
+            // Kilo (Reinan 2026-12-27): online no
+            // controle da pergunta geral/dificil, direto
+            // do celular, sem chave; so a pergunta atual
+            // sai do aparelho. Offline o Rei local
+            // normal controla, sem chamar o Kilo.
             kiloAsk = { pergunta ->
                 ReiKiloClient.ask(pergunta)
+            },
+            kiloOnline = {
+                reiEstaOnline(context.applicationContext)
             },
         )
     }

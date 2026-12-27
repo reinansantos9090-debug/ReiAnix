@@ -1142,23 +1142,23 @@ class ReiIaBrainHarnessTest {
             "hibrido parafrase $acertos/${casos.size}",
             acertos >= 8,
         )
-        // 7MB no controle: intencao confiante
+        // Hibrido esparso local: intencao confiante
         // responde, regra nao atropela.
         val gwEmb = FakeGateway()
         val rEmb = ask(gwEmb,
             "to sem nada pra maratonar hoje, separa uns de acao ai")
-        assertTrue("7mb recomenda: ${rEmb.text} ${gwEmb.calls}",
+        assertTrue("hibrido recomenda: ${rEmb.text} ${gwEmb.calls}",
             rEmb.cards.isNotEmpty())
         val rCap = ask(FakeGateway(),
             "me mostra tudo que tu desenrola aqui")
-        assertFalse("7mb capacidade sem recusa: ${rCap.text}",
+        assertFalse("hibrido capacidade sem recusa: ${rCap.text}",
             rCap.text.contains("não consigo fazer"))
         // "tudo" pede lista completa (print 10751).
-        assertTrue("7mb capacidade tudo lista: ${rCap.text}",
+        assertTrue("hibrido capacidade tudo lista: ${rCap.text}",
             rCap.text.contains("•") &&
                 !rCap.text.startsWith("Consigo sim"))
-        // 7MB controla TODAS as intencoes
-        // confiantes; regra so executa/valida.
+        // Hibrido esparso controla as intencoes
+        // confiantes offline; regra executa/valida.
         // Prova: rota registrada por intencao.
         for ((q, rota) in listOf(
             "como adiciono um anime na minha lista" to
@@ -1170,15 +1170,15 @@ class ReiIaBrainHarnessTest {
         )) {
             val r = ask(FakeGateway(), q)
             println(
-                "ROTA7MB [$q] -> " +
-                    ReiIaBrain.ultimaRotaEmbedding +
+                "ROTAHIBRIDO [$q] -> " +
+                    ReiIaBrain.ultimaRotaHibrido +
                     " texto=${r.text.take(90)}",
             )
             assertTrue(
-                "7mb controla $rota: $q rota=" +
-                    ReiIaBrain.ultimaRotaEmbedding +
+                "hibrido controla $rota: $q rota=" +
+                    ReiIaBrain.ultimaRotaHibrido +
                     " texto=${r.text}",
-                ReiIaBrain.ultimaRotaEmbedding
+                ReiIaBrain.ultimaRotaHibrido
                     ?.startsWith(rota) == true,
             )
         }
@@ -1187,6 +1187,96 @@ class ReiIaBrainHarnessTest {
         assertTrue("identidade intacta: ${rId.text}",
             rId.text.contains(
                 "criado pela equipe do Reinan", true))
+    }
+
+    // Kilo no controle online (Reinan 2026-12-27):
+    // pergunta geral online responde pelo Kilo;
+    // offline nem chama e o Rei local responde;
+    // recomendacao/cards e biblioteca ficam locais
+    // mesmo online, sem sequestro do Kilo.
+    @Test
+    fun `kilo controla online e local controla offline`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        var chamadasKilo = 0
+        fun brainKilo(
+            gw: FakeGateway,
+            online: Boolean,
+        ) = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = { pergunta ->
+                chamadasKilo++
+                "Resposta Kilo para: $pergunta"
+            },
+            kiloOnline = { online },
+        )
+        fun askKilo(
+            gw: FakeGateway,
+            q: String,
+            online: Boolean,
+        ) = runBlocking {
+            brainKilo(gw, online).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+
+        val gwOnline = FakeGateway()
+        val geral = askKilo(
+            gwOnline, "qual a capital da italia?", true,
+        )
+        assertTrue(
+            "kilo online geral: ${geral.text}",
+            geral.text.startsWith("Resposta Kilo"),
+        )
+        assertEquals(
+            "Consulta ao Kilo", geral.originLabel,
+        )
+        assertEquals(1, chamadasKilo)
+
+        val gwOffline = FakeGateway()
+        val offline = askKilo(
+            gwOffline, "qual a capital da italia?", false,
+        )
+        assertFalse(
+            "offline nao chama kilo: ${offline.text}",
+            offline.text.startsWith("Resposta Kilo"),
+        )
+        assertEquals(1, chamadasKilo)
+
+        val gwCards = FakeGateway()
+        val cards = askKilo(
+            gwCards,
+            "recomenda 2 romances de fora da biblioteca",
+            true,
+        )
+        assertTrue(
+            "cards locais online: ${cards.text} " +
+                "${gwCards.calls}",
+            cards.cards.isNotEmpty(),
+        )
+        assertFalse(cards.text.startsWith("Resposta Kilo"))
+        assertEquals(1, chamadasKilo)
+
+        val gwBiblioteca = FakeGateway()
+        val biblioteca = askKilo(
+            gwBiblioteca, "quantos animes eu tenho?", true,
+        )
+        assertFalse(
+            biblioteca.text.startsWith("Resposta Kilo"),
+        )
+        assertTrue(
+            "biblioteca local online: ${gwBiblioteca.calls}",
+            gwBiblioteca.calls.any {
+                it.startsWith("contagens")
+            },
+        )
+        assertEquals(1, chamadasKilo)
+        println("HARNESS kilo-controle-online PASS")
     }
 
     @Test

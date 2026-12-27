@@ -14,13 +14,14 @@ import kotlin.math.ln
  * Dois modelos, mesma matemática:
  * - Embutido: exemplos abaixo (774 frases), treinado preguiçoso na
  *   primeira classificação. É o modelo de partida e o de reserva.
- * - Corpus: asset `reiia/clf-corpus.txt` (20.049.997 bytes crus,
- *   ~3,97 MB deflate no APK; 256.225 frases em seções com peso:
- *   treino-clf-a..j peso 1.0 + corpus combinatório peso 0.1 +
- *   treino [T] Ram peso 1.0 + expansão 20 MB peso 0.05), somado
- *   ao embutido com peso 5.0. [init] treina em background fora da
- *   main thread (256 mil docs levam dezenas de segundos; até lá
- *   vale o embutido) e só troca o modelo ativo quando termina;
+ * - Corpus: asset `reiia/clf-corpus.txt` podado em
+ *   2026-12-27 para no maximo 5 MB crus (ordem do
+ *   Reinan: reduzir o classificador de 20 MB sem
+ *   remover tudo). Mantem todas as secoes peso 1.0 e
+ *   amostra equilibrada das secoes peso 0.1/0.05.
+ *   Somado ao embutido com peso 5.0. [init] treina em
+ *   background fora da main thread e so troca o modelo
+ *   ativo quando termina;
  *   até lá, e se o asset falhar, vale o embutido. Pesos medidos em
  *   medicao-clf-5mb.md (peso fracionário exige df/contagens/prior
  *   escalados pelo peso do doc — ver [trainWeighted]).
@@ -1111,7 +1112,7 @@ object ReiIntentClassifier {
     /**
      * Dispara o treino do corpus em background, uma vez só, sem
      * travar a UI: [classify] segue no modelo embutido até o
-     * treino de ~256 mil docs terminar e trocar o modelo ativo.
+     * treino do corpus podado terminar e trocar o modelo ativo.
      * Falha (asset ausente/corrompido) degrada pro embutido e
      * libera uma nova tentativa na próxima chamada. Chamar onde
      * o Brain/Knowledge é criado.
@@ -1125,7 +1126,7 @@ object ReiIntentClassifier {
         val appContext = context.applicationContext
         Thread({
             // Crash flutuante Galaxy A15 (2026-12-24):
-            // treino de 256 mil docs nao compete com a
+            // treino do corpus nao compete com a
             // abertura da tela/home pesada; modelo
             // embutido responde enquanto isso.
             // 60s: nunca treina na abertura da conversa
@@ -1152,7 +1153,7 @@ object ReiIntentClassifier {
                 return@Thread
             }
             val ok = runCatching {
-                loadCorpus(minCorpusDocs = 200_000) {
+                loadCorpus(minCorpusDocs = 50_000) {
                     sequence {
                         val reader = appContext.assets
                             .open(CORPUS_ASSET)
@@ -1198,8 +1199,7 @@ object ReiIntentClassifier {
     /**
      * Treina embutido (peso [EMBEDDED_WEIGHT]) + corpus parseado
      * de [linesProvider] e, se veio doc válido do asset, troca o
-     * modelo ativo. O provider é consumido duas vezes (df, depois
-     * contagens) pra não segurar 256 mil docs na memória.
+     * modelo ativo, sem segurar todos os docs na memória.
      * Devolve false sem trocar nada se o asset não trouxe doc.
      */
     internal fun loadCorpus(
@@ -1361,9 +1361,8 @@ doc
      * pelo peso de cada doc (peso inteiro k == repetir o doc k
      * vezes; peso 0.1 = corpus sintético contando um décimo).
      * Duas passadas sobre [docsProvider] — df/idf, depois
-     * contagens — sem materializar os docs: com o corpus são
-     * ~256 mil frases e segurar todas as features na RAM é o
-     * custo que não vale pagar num Galaxy A15.
+     * contagens — sem materializar os docs: segurar todas as
+     * features na RAM é custo que não vale pagar num Galaxy A15.
      */
     internal fun trainWeighted(
         docsProvider: () -> Sequence<WeightedExample>,
@@ -1616,7 +1615,7 @@ doc
      * ("muitooo" -> "muito", "kkkk" fica) e gíria fechada. Correção
      * de typo de intenção continua sendo do ReiIaFuzzy/Brain.
      * Caminho rápido manual (sem Normalizer/regex) equivalente ao
-     * lento em todo o corpus de 256 mil frases — o treino em
+     * lento em todo o corpus podado — o treino em
      * background normaliza cada doc duas vezes e o Normalizer era
      * o custo dominante. Caractere fora do Latin-1 (ex.: título
      * japonês) cai no caminho lento original. */

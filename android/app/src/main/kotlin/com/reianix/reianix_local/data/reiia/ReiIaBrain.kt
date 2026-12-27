@@ -14,9 +14,11 @@ import kotlinx.coroutines.withContext
 // Fase 1: conversa e consultas locais + consulta externa SOMENTE LEITURA ao
 // AniList (integração que o ReiAnix já tem), a pedido do Reinan em 2026-12-21.
 // Só o termo ou o gênero pedido sai do aparelho; biblioteca, histórico e
-// dados pessoais nunca saem. Pergunta difícil que o Rei local não fecha vai
-// ao Kilo Gateway gratuito (escolha do Reinan em 2026-12-26), direto do
-// celular, sem conta e sem chave embutida: só a pergunta atual sai.
+// dados pessoais nunca saem. Online, pergunta geral/dificil fica no
+// controle do Kilo Gateway gratuito (ordem do Reinan em 2026-12-27),
+// direto do celular, sem conta e sem chave embutida: só a pergunta
+// atual sai. Biblioteca, cards, AniList/Kitsu, memoria e contexto
+// continuam locais; offline o Rei local normal controla tudo.
 
 data class ReiIaSession(
     val focusAnimeId: Long? = null,
@@ -43,12 +45,17 @@ class ReiIaBrain(
     private val pacoteCEnabled: () -> Boolean = {
         ReiExperimentosToggle.ativo()
     },
-    /** Kilo Gateway (Reinan 2026-12-26): pergunta
-     * dificil que o local nao fecha. Injetado pela
-     * tela; padrao null = desligado, para a bateria
-     * JVM nunca tocar rede nem mudar recusa testada. */
+    /** Kilo Gateway (Reinan 2026-12-27): online no
+     * controle da pergunta geral/dificil; offline o
+     * Rei local normal controla. Injetado pela tela;
+     * padrao null = desligado, para a bateria JVM
+     * nunca tocar rede nem mudar recusa testada. */
     private val kiloAsk:
         (suspend (String) -> String?)? = null,
+    /** Estado de rede no momento da pergunta. A tela
+     * injeta a leitura real do Android; null aqui =
+     * kiloAsk presente conta como online (teste). */
+    private val kiloOnline: (() -> Boolean)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -79,12 +86,17 @@ class ReiIaBrain(
             " pow| po| cara| vei| mano| mermao|" +
             " parca| rei| thank you| thanks)*"
     private var pAYDepth = 0
-    // Embedding primeiro (ordem Reinan 2026-12-26):
-    // pergunta passa pelo hibrido+denso 7MB antes
-    // das regras decidirem; regras validam depois
-    // (fonte, negacao, pergunta vs pedido).
-    private var embeddingFirst:
+    // Hibrido esparso primeiro (sem o embedding
+    // denso de 7 MB, removido em 2026-12-27): ajuda
+    // o Rei local offline e protege rotas de dados
+    // do app; regras validam fonte, negacao,
+    // pergunta vs pedido e contexto.
+    private var hybridFirst:
         ReiParaphraseHybrid.Result? = null
+    // Kilo tentado uma vez por turno externo: falha
+    // online cai pro local sem repetir a chamada no
+    // resgate final (quota/tempo do usuario).
+    private var kiloTentado = false
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
     // nao reseta o filtro); turno novo reseta.
@@ -111,12 +123,13 @@ class ReiIaBrain(
         // pela bordaFinal (estilo -> chips -> fonte);
         // seguranca/so-portugues nao furam mais.
         if (pR6Outer) {
-            embeddingFirst = runCatching {
+            hybridFirst = runCatching {
                 ReiParaphraseHybrid.classify(
                     normalizeInformal(rawQuestion),
                 )
             }.getOrNull()
-            ultimaRotaEmbedding = null
+            kiloTentado = false
+            ultimaRotaHibrido = null
             guardaSeguranca(rawQuestion, session)
                 ?.let { return bordaFinal(it) }
         }
@@ -425,17 +438,35 @@ class ReiIaBrain(
                 ),
             )
         }
-        // 7MB no controle (ordem Reinan 2026-12-26):
-        // embedding confiante manda na intencao e o
-        // Rei responde por ela; interceptos de regra
-        // (Ram66/expB/frenteC/ram11) nao atropelam.
-        // Regras validam dentro do replyTurn: fonte,
-        // negacao, slots e seguranca (ja na borda).
-        // Correcao, slot pendente e continuacao curta
-        // seguem nas regras de contexto. Se a rota da
-        // intencao voltar incerta, cai pras regras.
+        // Kilo no controle online (ordem Reinan
+        // 2026-12-27): pergunta geral/dificil responde
+        // pelo Kilo direto do celular. Seguranca,
+        // identidade, capacidades, explicacao de
+        // contexto, historico, retry, correcao e
+        // pergunta curta de franquia ja responderam
+        // acima. Biblioteca, memoria, ajuda do app,
+        // recomendacao/cards, comunidade AniList/
+        // Kitsu, fato de anime e contexto pendente
+        // ficam protegidos no Rei local/dados do app.
+        // Offline (kiloOnline falso) nem chama: Rei
+        // local normal controla. Falha online tambem
+        // cai pro local, sem travar e sem repetir.
         if (pR6Outer) {
-            val emb = embeddingFirst
+            kiloControlaOnline(
+                rawQuestion, sessionPt,
+            )?.let { return bordaFinal(it) }
+        }
+        // Hibrido esparso no controle local (offline
+        // ou rota protegida): intencao confiante manda
+        // na tentativa e o Rei responde por ela;
+        // interceptos de regra nao atropelam. Regras
+        // validam dentro do replyTurn: fonte, negacao,
+        // slots e seguranca (ja na borda). Correcao,
+        // slot pendente e continuacao curta seguem nas
+        // regras de contexto. Se a rota voltar incerta,
+        // cai pras regras.
+        if (pR6Outer) {
+            val emb = hybridFirst
             val qEmb = normalizeInformal(rawQuestion)
             val contextoCurto = qEmb in setOf(
                 "mais", "outro", "outra", "outros",
@@ -450,16 +481,13 @@ class ReiIaBrain(
                     "corrigindo", "nao era ",
                     "de novo", "tenta ",
                 )
-            // 7MB no controle de TUDO (ordem Reinan
-            // 2026-12-26): toda pergunta passa pelo
-            // embedding primeiro, ele traduz a
-            // intencao e o Rei responde por ela;
-            // regras so executam/validam (fonte,
-            // negacao, slots, seguranca, identidade).
-            // Sem confianca, nao chuta: cai pras
-            // regras/clarificacao. Identidade e
-            // negacao sao validacao, nao intencao
-            // que o embedding possa sequestrar.
+            // Hibrido esparso local: intencao
+            // confiante vira tentativa canonica e as
+            // regras executam/validam (fonte, negacao,
+            // slots, seguranca, identidade). Sem
+            // confianca, nao chuta: cai pras regras/
+            // clarificacao. Identidade e negacao sao
+            // validacao, nao intencao sequestravel.
             val identidadeExata = containsAny(
                 qEmb, "quem e voce", "voce e quem",
                 "quem criou voce", "quem te criou",
@@ -511,7 +539,7 @@ class ReiIaBrain(
                         "capacidades",
                     )))
             if (emb != null && embControla) {
-                ultimaRotaEmbedding = emb.intent.id +
+                ultimaRotaHibrido = emb.intent.id +
                     ":" + emb.score + ":" + emb.margin
                 if (emb.intent == ReiIntent.CAPACIDADE) {
                     return bordaFinal(
@@ -528,8 +556,8 @@ class ReiIaBrain(
                         ),
                     )
                 }
-                // Traducao da intencao: frase
-                // canonica que o Rei executa.
+                // Tentativa canonica da intencao
+                // que o Rei local executa/valida.
                 val canonicoEmb = when (emb.intent) {
                     ReiIntent.RECOMENDACAO ->
                         if (containsAny(
@@ -608,7 +636,7 @@ class ReiIaBrain(
                 ) || (rEmb.context?.fallbackStreak
                     ?: 0) > 0
                 if (incertoEmb) {
-                    ultimaRotaEmbedding = null
+                    ultimaRotaHibrido = null
                 }
                 if (!incertoEmb) {
                     return bordaFinal(
@@ -748,10 +776,10 @@ class ReiIaBrain(
                             ),
                         ),
                     )
-                    // Kilo (Reinan 2026-12-26): so quando
-                    // o local caiu em recusa/fora de
-                    // escopo. Falha do Kilo mantem a
-                    // resposta local, sem travar.
+                    // Kilo: controle online ja tentou
+                    // pergunta geral; resgate final nao
+                    // repete chamada nem sequestra rota
+                    // protegida de dados/cards.
                     kiloRescue(
                         rawQuestion, sessionPt, finalReply,
                     )?.let { finalReply = it }
@@ -2901,17 +2929,17 @@ class ReiIaBrain(
                 q, "cerebro", "voce", "usa", "usar",
             )) ->
                 "Não uso Gemini nem Grok. Com " +
-                    "internet, quando a pergunta é " +
-                    "difícil e eu não fecho sozinho, " +
-                    "consulto o Kilo Gateway " +
-                    "gratuito direto do seu celular: " +
-                    "só a pergunta atual sai do " +
-                    "aparelho, sem sua biblioteca, " +
-                    "histórico ou dados pessoais. " +
-                    "Sem internet, respondo com meu " +
-                    "entendimento local, e o AniList " +
-                    "e a Kitsu só me passam dados " +
-                    "do anime."
+                    "internet, consulto o Kilo " +
+                    "Gateway gratuito direto do seu " +
+                    "celular para responder perguntas " +
+                    "gerais e difíceis: só a pergunta " +
+                    "atual sai do aparelho, sem sua " +
+                    "biblioteca, histórico ou dados " +
+                    "pessoais. Biblioteca, cards, " +
+                    "recomendações e dados do AniList " +
+                    "e da Kitsu continuam aqui no " +
+                    "ReiAnix. Sem internet, respondo " +
+                    "com meu entendimento local."
             "kitsu" in q && containsAny(
                 q, "anilist", "diferenca", "compara",
             ) ->
@@ -4048,20 +4076,160 @@ class ReiIaBrain(
     // "Sim."/"Nao." do pR6Breve, nao toca prefixo
     // "Travei" (detector de streak) e nao reescreve
     // linha citada (bullet/aspas = review/forum alheio).
-    // Kilo (Reinan 2026-12-26): resgate da pergunta
-    // dificil. So entra quando o Rei local caiu no
-    // ultimo recurso (fallbackStreak subiu) ou recusou
-    // fora de escopo, sem cards/caixinhas/memoria na
-    // resposta. Seguranca, capacidades, biblioteca,
-    // historico e AniList/Kitsu ja responderam antes e
-    // nunca chegam aqui. So a pergunta atual sai do
-    // aparelho; falha/timeout/limite mantem o local.
+    // Kilo no controle online (Reinan 2026-12-27).
+    // Protegido = dado/acao/contexto do ReiAnix que
+    // o Kilo nao pode inventar nem sequestrar:
+    // biblioteca, memoria, ajuda do app,
+    // recomendacao/cards, comunidade AniList/Kitsu,
+    // fato de anime, identidade/capacidades e
+    // continuacao/correcao/retry. Fora disso, online
+    // o Kilo responde a pergunta geral/dificil e
+    // offline o Rei local normal responde.
+    private fun kiloEstaOnline(): Boolean =
+        kiloAsk != null && runCatching {
+            kiloOnline?.invoke() ?: true
+        }.getOrDefault(false)
+
+    private fun kiloRotaProtegida(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): Boolean {
+        val q = normalizeInformal(rawQuestion)
+        if (q.isBlank()) return true
+        if (session.pendingCandidates.isNotEmpty() ||
+            session.context.pendingSlot != null ||
+            session.context.pendingRequest != null ||
+            session.context.pendingSlotRequest != null ||
+            session.context.suspendedRequest != null
+        ) return true
+        if (q in setOf(
+                "mais", "outro", "outra", "outros",
+                "outras", "sim", "nao", "continua",
+                "continuar", "de novo", "dnv",
+                "tenta de novo", "tenta outra vez",
+            )
+        ) return true
+        if (containsAny(
+                q,
+                // contexto/correcao/retry/ordinal
+                "nao era isso", "quis dizer",
+                "queria dizer", "tenta de novo",
+                "manda mais", "mais uns", "mais umas",
+                "o outro", "a outra", "segundo da lista",
+                "primeiro da lista", "terceiro da lista",
+                "onde eu parei", "o que eu estava assistindo",
+                "continuar de onde", "meu historico",
+                // identidade/capacidades/nuvem
+                "quem e voce", "quem criou voce",
+                "quem te criou", "qual seu nome",
+                "o que voce consegue fazer",
+                "o que voce faz", "suas capacidades",
+                "cerebro em nuvem", "gemini", "grok",
+                "chatgpt", "claude", "kilo", "kilu",
+                // memoria pessoal
+                "guarda que", "lembra que", "salva que",
+                "esquece que", "apaga o fato",
+                "o que voce lembra", "minha preferencia",
+                "na sua memoria", "na tua memoria",
+                // biblioteca local
+                "minha biblioteca", "da biblioteca",
+                "na biblioteca", "meus favoritos",
+                "quantos animes eu tenho",
+                "quantos eu tenho", "minha colecao",
+                "meu progresso", "onde parei",
+                // ajuda do app
+                "como adiciono", "como adicionar",
+                "como uso o reianix", "como uso o app",
+                "configuracao do app", "baixar episodio",
+                "adicionar uma pasta", "adiciono uma pasta",
+                // recomendacao/cards
+                "recomenda", "recomendacao", "indica",
+                "sugere", "sugestao", "separa uns",
+                "separa umas", "manda uns", "manda umas",
+                "quero assistir", "quero ver um anime",
+                "algo pra assistir", "algo para assistir",
+                "estilo de", "parecido com", "parecida com",
+                "curtinho", "curtinha",
+                // comunidade/fontes de anime
+                "anilist", "kitsu", "comunidade",
+                "review", "reviews", "forum", "feed",
+                "qual a nota", "nota dele", "nota dela",
+                "galera achou", "pessoal achou",
+                // fato de anime (fonte do app/AniList)
+                "quantos episodios", "quantas temporadas",
+                "proxima temporada", "sinopse",
+                "generos desse", "genero desse",
+                "quem e o autor", "qual o estudio",
+                "ano saiu", "quando lanca",
+                "personagem chamado", "protagonista",
+            )
+        ) return true
+        val hybrid = hybridFirst
+        if (hybrid != null && hybrid.isConfident &&
+            hybrid.intent in setOf(
+                ReiIntent.RECOMENDACAO,
+                ReiIntent.COMUNIDADE,
+                ReiIntent.CONTEXTO_CONTINUACAO,
+                ReiIntent.CAPACIDADE,
+                ReiIntent.AJUDA_APP,
+                ReiIntent.MEMORIA,
+            )
+        ) return true
+        return false
+    }
+
+    private suspend fun kiloPerguntar(
+        rawQuestion: String,
+    ): String? {
+        val ask = kiloAsk ?: return null
+        if (!kiloEstaOnline() || kiloTentado) {
+            return null
+        }
+        kiloTentado = true
+        return try {
+            ask(rawQuestion.trim().take(1000))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            null
+        }?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun kiloControlaOnline(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        if (!kiloEstaOnline() ||
+            kiloRotaProtegida(rawQuestion, session)
+        ) return null
+        val resposta = kiloPerguntar(rawQuestion)
+            ?: return null
+        return ReiIaReply(
+            text = resposta,
+            chips = defaultChips(),
+            originLabel = "Consulta ao Kilo",
+            context = session.context.copy(
+                pendingSlot = null,
+                fallbackStreak = 0,
+                pendingRequest = null,
+            ),
+        )
+    }
+
+    // Resgate final: rota protegida que o local nao
+    // fechou continua honesta no local (Kilo nao
+    // inventa card/nota/episodio). Pergunta geral
+    // ja foi tentada no controle online; aqui so
+    // sobra caso protegido virar recusa sem dado,
+    // e mesmo assim nao chama de novo.
     private suspend fun kiloRescue(
         rawQuestion: String,
         session: ReiIaSession,
         local: ReiIaReply,
     ): ReiIaReply? {
-        val ask = kiloAsk ?: return null
+        if (!kiloEstaOnline() || kiloTentado ||
+            kiloRotaProtegida(rawQuestion, session)
+        ) return null
         if (local.cards.isNotEmpty() ||
             local.linkBoxes.isNotEmpty() ||
             local.pendingCandidates.isNotEmpty() ||
@@ -4085,14 +4253,8 @@ class ReiIaBrain(
             "nao sei te responder",
         )
         if (!streakSubiu && !recusa) return null
-        val resposta = try {
-            ask(rawQuestion.trim().take(1000))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            null
-        }?.trim()
-        if (resposta.isNullOrBlank()) return null
+        val resposta = kiloPerguntar(rawQuestion)
+            ?: return null
         return local.copy(
             text = resposta,
             originLabel = "Consulta ao Kilo",
@@ -13149,8 +13311,8 @@ class ReiIaBrain(
         // Só o NB incerto dentro do domínio pode ser desempatado
         // pela mistura, e o resultado ainda passa pelo mesmo
         // isConfident abaixo antes de virar tentativa.
-        // Mistura neural + classificador 20MB (permanentes,
-        // ordem 2026-12-25): neural confiante desempata o
+        // Mistura neural + classificador podado 5MB:
+        // neural confiante desempata o
         // NB incerto; concordando, vale o neural; NB
         // confiante sozinho continua valendo.
         val nb = ReiIntentClassifier.classify(q)
@@ -13167,7 +13329,7 @@ class ReiIaBrain(
         // nao fecham; margem pequena vira clarificacao
         // top2 em vez de chute/recusa.
         val hybrid = if (!foraDoMapa) {
-            embeddingFirst
+            hybridFirst
                 ?: ReiParaphraseHybrid.classify(q)
         } else {
             null
@@ -13214,7 +13376,7 @@ class ReiIaBrain(
                 context = ctx,
             )
         }
-        // Embedding primeiro: intencao dele manda
+        // Hibrido primeiro: intencao dele manda
         // na tentativa; regras validam a tentativa
         // canonica no dispatch (pergunta sem verbo
         // de pedido nao vira recomendacao).
@@ -50624,10 +50786,10 @@ class ReiIaBrain(
         // dos ramos principais (so quando perguntada;
         // sem "com orgulho", so "Rei", 1a pessoa).
         // Prova de rota (teste JVM): intencao que
-        // o embedding 7MB traduziu e controlou
+        // o hibrido esparso local controlou
         // neste turno; null = regra executou.
         @Volatile
-        var ultimaRotaEmbedding: String? = null
+        var ultimaRotaHibrido: String? = null
 
         const val IDENTIDADE_REI =
             "Eu sou o Rei, o mascote e assistente " +
@@ -50677,17 +50839,17 @@ class ReiIaBrain(
                 "gênero ou um nome?"
         const val CEREBRO_LOCAL =
             "Não uso Gemini nem Grok. Com " +
-                "internet, quando a pergunta é " +
-                "difícil e eu não fecho sozinho, " +
-                "consulto o Kilo Gateway " +
-                "gratuito direto do seu celular: " +
-                "só a pergunta atual sai do " +
-                "aparelho, sem sua biblioteca, " +
-                "histórico ou dados pessoais. " +
-                "Sem internet, respondo com meu " +
-                "entendimento local, e o AniList " +
-                "e a Kitsu só me passam dados " +
-                "do anime."
+                "internet, consulto o Kilo " +
+                "Gateway gratuito direto do seu " +
+                "celular para responder perguntas " +
+                "gerais e difíceis: só a pergunta " +
+                "atual sai do aparelho, sem sua " +
+                "biblioteca, histórico ou dados " +
+                "pessoais. Biblioteca, cards, " +
+                "recomendações e dados do AniList " +
+                "e da Kitsu continuam aqui no " +
+                "ReiAnix. Sem internet, respondo " +
+                "com meu entendimento local."
         const val CRIADOR_REI =
             "Fui criado pela equipe do Reinan. " +
                 "Posso te ajudar a achar um anime, " +
