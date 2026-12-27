@@ -4714,6 +4714,17 @@ class ReiIaBrain(
      * DO Kitsu, nao pergunta sobre o Kitsu. */
     private fun pedidoKitsu(q: String): Boolean {
         if ("kitsu" !in q) return false
+        // Capacidade sem pedido nao pesquisa:
+        // "voce consegue fazer pesquisa no kitsu ne?"
+        if (containsAny(
+                q, "consegue fazer pesquisa",
+                "consegue pesquisar no kitsu ne",
+                "voce consegue pesquisar",
+            ) && !containsAny(
+                q, "recomenda", "indica", "sugere",
+                "de la", "um anime",
+            )
+        ) return false
         if (containsAny(
                 q, "nao pesquisa no kitsu",
                 "nao pesquisar no kitsu",
@@ -5324,11 +5335,15 @@ class ReiIaBrain(
                 "Consulta ao Wikidata",
             )
         ) {
-            val frases = resposta.split(
-                Regex("(?<=[.!?])\\s+"),
-            ).filter { it.isNotBlank() }
-            resposta = frases.take(3)
-                .joinToString(" ").take(420)
+            if (resposta.length > 420) {
+                val corte = resposta.take(420)
+                val fim = corte.lastIndexOfAny(
+                    charArrayOf('.', '!', '?'),
+                )
+                resposta = if (fim > 120) {
+                    corte.take(fim + 1)
+                } else corte
+            }
         }
         val titulo = tool?.focusTitle
             ?: tituloVivoConversa(session)
