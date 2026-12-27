@@ -298,6 +298,7 @@ dependencies {
     // Bibliotecas do Rei pedidas pelo Reinan (2026-12-26):
     // SQLite FTS5, JTokkit, DataStore e Kotlinx Serialization.
     implementation("androidx.sqlite:sqlite-ktx:2.5.0")
+    implementation("androidx.sqlite:sqlite-framework:2.5.0")
     implementation("com.knuddels:jtokkit:1.1.0")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
