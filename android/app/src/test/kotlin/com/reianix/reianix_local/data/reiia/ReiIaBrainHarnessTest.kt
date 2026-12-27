@@ -2870,7 +2870,9 @@ class ReiIaBrainHarnessTest {
                     "3. Com uma hora por dia, eu " +
                     "pegaria um anime fechado " +
                     "primeiro, porque One Piece " +
-                    "tomaria meses do seu tempo.\n" +
+                    "tomaria meses do seu tempo. " +
+                    "Pesquisa paralela no Kitsu " +
+                    "achou isso.\n" +
                     "4. Shounen é pra garotos " +
                     "(Naruto), seinen pra adultos " +
                     "(Vinland Saga) e shoujo pra " +
@@ -2878,10 +2880,21 @@ class ReiIaBrainHarnessTest {
                     "5. Não sempre: nota é média " +
                     "de quem assistiu, e um 7,8 " +
                     "pode combinar mais com você.\n" +
-                    "6. Indico os cinco dos cards, " +
+                    "6. Indico esses cinco " +
                     "curtinhos de comédia " +
-                    "romântica, cada um com seu " +
-                    "motivo curto.\n" +
+                    "romântica:\n" +
+                    "1. Comedia Romantica Curta 1 " +
+                    "porque é curtinho e dublado.\n" +
+                    "2. Comedia Romantica Curta 2 " +
+                    "porque equilibra comédia e " +
+                    "romance.\n" +
+                    "3. Comedia Romantica Curta 3 " +
+                    "porque é leve e fechado.\n" +
+                    "4. Comedia Romantica Curta 4 " +
+                    "porque o casal funciona bem.\n" +
+                    "5. Comedia Romantica Curta 5 " +
+                    "porque fecha em poucos " +
+                    "episódios.\n" +
                     "7. O segundo é $segundo, " +
                     "porque equilibra comédia e " +
                     "romance curtinho.\n" +
@@ -2929,8 +2942,18 @@ class ReiIaBrainHarnessTest {
             "sem lista falavel de extra",
             prompt.contains("Pesquisa paralela"),
         )
+        // Conteudo de TODAS as linhas 2-8
+        // (QA/Juiz bloqueante 1): limpar a
+        // fonte do item 3 nao pode apagar os
+        // marcadores nem virar "Nao consegui";
+        // sublista 1-5 do item 6 fica dentro
+        // dele com os 5 titulos (bloqueante 2).
         val linhas = r.text.lines()
             .filter { it.isNotBlank() }
+            .filter {
+                Regex("^[2-8]\\.\\s")
+                    .containsMatchIn(it)
+            }
         assertEquals(
             "sete blocos: ${r.text}",
             7, linhas.size,
@@ -2942,6 +2965,38 @@ class ReiIaBrainHarnessTest {
             },
         )
         assertTrue(linhas[0].contains("Não indico"))
+        assertTrue(
+            "item 3 conteudo: ${linhas[1]}",
+            linhas[1].contains("anime fechado"),
+        )
+        assertTrue(
+            "item 4 conteudo: ${linhas[2]}",
+            linhas[2].contains("Shounen"),
+        )
+        assertTrue(
+            "item 5 conteudo: ${linhas[3]}",
+            linhas[3].contains("Não sempre"),
+        )
+        assertTrue(
+            "item 6 conteudo: ${linhas[4]}",
+            linhas[4].contains("cinco"),
+        )
+        for (n in 1..5) {
+            assertTrue(
+                "titulo $n da sublista: ${r.text}",
+                r.text.contains(
+                    "Comedia Romantica Curta $n",
+                ),
+            )
+        }
+        assertTrue(
+            "item 7 conteudo: ${linhas[5]}",
+            linhas[5].contains("O segundo é"),
+        )
+        assertFalse(
+            "sem item perdido: ${r.text}",
+            r.text.contains("Não consegui"),
+        )
         assertTrue(
             linhas[6].contains("mantém o arquivo") ||
                 linhas[6].contains("continua"),

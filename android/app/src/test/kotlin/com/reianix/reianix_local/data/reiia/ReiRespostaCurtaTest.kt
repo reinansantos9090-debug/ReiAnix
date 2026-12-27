@@ -233,6 +233,217 @@ class ReiRespostaCurtaTest {
         )
     }
 
+    // QA/Juiz 2026-12-27 bloqueante 1: limpar
+    // fonte antes de completar apagava as
+    // quebras e os marcadores 3-8 viravam
+    // "Nao consegui". Conteudo de TODAS as
+    // linhas 2-8 tem que sobreviver.
+    @Test
+    fun limparFontePreservaTodasLinhas2a8() {
+        val itens = ReiRespostaCurta
+            .segmentarNumeradas(exatas28)
+        val resposta = """
+            2. Não indico pra ela, porque tem violência pesada.
+            3. Com uma hora por dia, pega um anime fechado primeiro. Pesquisa paralela no Kitsu achou isso.
+            4. Shounen é pra garotos, seinen pra adultos e shoujo pra garotas.
+            5. Não sempre: nota é média de quem assistiu.
+            6. Indico cinco curtinhos de comédia romântica dublados.
+            7. O segundo equilibra comédia e romance curtinho.
+            8. Não some não: o arquivo continua no celular.
+        """.trimIndent()
+        val limpa = ReiRespostaCurta
+            .limparFonteNaoPedida(
+                resposta, exatas28,
+            )
+        assertFalse(limpa.contains("Kitsu"))
+        assertFalse(
+            limpa.contains("Pesquisa paralela"),
+        )
+        assertEquals(7, limpa.lines().size)
+        val completo = ReiRespostaCurta
+            .completarNumeradas(limpa, itens)
+        val linhas = completo.lines()
+        assertEquals(7, linhas.size)
+        assertEquals(
+            listOf(2, 3, 4, 5, 6, 7, 8),
+            linhas.map {
+                it.substringBefore('.').toInt()
+            },
+        )
+        assertTrue(linhas[0].contains("Não indico"))
+        assertTrue(
+            linhas[1].contains("anime fechado"),
+        )
+        assertTrue(linhas[2].contains("Shounen"))
+        assertTrue(linhas[3].contains("Não sempre"))
+        assertTrue(linhas[4].contains("cinco"))
+        assertTrue(linhas[5].contains("segundo"))
+        assertTrue(
+            linhas[6].contains("continua no celular"),
+        )
+        assertFalse(completo.contains("Não consegui"))
+    }
+
+    // QA/Juiz bloqueante 2: item de lista com
+    // 5 titulos nao pode ser cortado em 3
+    // frases nem a sublista 1-5 colidir com
+    // os itens 2-8.
+    @Test
+    fun completarListaCincoTitulosSemColisao() {
+        val itens = ReiRespostaCurta
+            .segmentarNumeradas(exatas28)
+        val titulos = listOf(
+            "Titulo Alfa", "Titulo Beta",
+            "Titulo Gama", "Titulo Delta",
+            "Titulo Epsilon",
+        )
+        val sublista = titulos.mapIndexed { i, t ->
+            "${i + 1}. $t porque é curtinho " +
+                "e dublado."
+        }.joinToString("\n")
+        val resposta = """
+            2. Não indico pra ela, porque tem violência pesada.
+            3. Com uma hora por dia, pega um anime fechado primeiro.
+            4. Shounen é pra garotos, seinen pra adultos e shoujo pra garotas.
+            5. Não sempre: nota é média de quem assistiu.
+            6. Indico esses cinco:
+            $sublista
+            7. O segundo é Titulo Beta porque equilibra comédia e romance.
+            8. Não some não: o arquivo continua no celular.
+        """.trimIndent()
+        val completo = ReiRespostaCurta
+            .completarNumeradas(resposta, itens)
+        for (titulo in titulos) {
+            assertTrue(
+                "titulo $titulo no item 6: $completo",
+                completo.contains(titulo),
+            )
+        }
+        val top = completo.lines().filter {
+            Regex("^[2-8]\\.\\s").containsMatchIn(it)
+        }
+        assertEquals(
+            listOf(2, 3, 4, 5, 6, 7, 8),
+            top.map {
+                it.substringBefore('.').toInt()
+            },
+        )
+        // Sublista nao sobrescreve item vizinho.
+        assertTrue(top[1].contains("anime fechado"))
+        assertTrue(top[2].contains("Shounen"))
+        assertTrue(top[3].contains("Não sempre"))
+        assertTrue(top[5].contains("Titulo Beta"))
+        assertTrue(
+            top[6].contains("continua no celular"),
+        )
+        assertFalse(completo.contains("Não consegui"))
+        // Variante bullet e variante colada numa
+        // linha so tambem guardam os 5 titulos.
+        val bullet = resposta.replace(
+            sublista,
+            titulos.joinToString("\n") {
+                "- $it porque é curtinho e dublado."
+            },
+        )
+        val completoBullet = ReiRespostaCurta
+            .completarNumeradas(bullet, itens)
+        for (titulo in titulos) {
+            assertTrue(
+                "bullet $titulo: $completoBullet",
+                completoBullet.contains(titulo),
+            )
+        }
+        val colada = resposta.replace(
+            "6. Indico esses cinco:\n$sublista",
+            "6. Indico: " + titulos.mapIndexed {
+                i, t ->
+                "${i + 1}. $t porque é curtinho."
+            }.joinToString(" "),
+        )
+        val completoColada = ReiRespostaCurta
+            .completarNumeradas(colada, itens)
+        for (titulo in titulos) {
+            assertTrue(
+                "colada $titulo: $completoColada",
+                completoColada.contains(titulo),
+            )
+        }
+        assertTrue(
+            completoColada.contains(
+                "7. O segundo é Titulo Beta",
+            ),
+        )
+    }
+
+    // QA/Juiz bloqueante 3: teto pelo prompt
+    // montado (com instrucaoCurta) sempre
+    // caia em explicacao e a multi nao
+    // segmentava. Teto e pela pergunta crua
+    // e pelos itens segmentados.
+    @Test
+    fun tetoPeloPromptMontadoUsaPerguntaCrua() {
+        val instrucao = ReiRespostaCurta
+            .instrucaoCurta(exatas28)
+        val promptMulti = "Pergunta atual: são 7 " +
+            "perguntas numeradas numa mensagem " +
+            "so. Responda TODAS, na mesma ordem " +
+            "e com os mesmos numeros:\n" +
+            exatas28 + "\n\nDados por item " +
+            "(uso interno):\n[6] Cards deste " +
+            "item:\n- 1. Titulo Alfa\n\n" +
+            instrucao
+        assertEquals(
+            500 + 7 * 220,
+            ReiRespostaCurta.tetoTokens(promptMulti),
+        )
+        assertEquals(
+            400 + 7 * 320,
+            ReiRespostaCurta
+                .tetoCaracteres(promptMulti),
+        )
+        // Retry curto da multi: mesmo teto real.
+        val curto = ReiKiloClient
+            .promptCurto(promptMulti)
+        assertEquals(
+            500 + 7 * 220,
+            ReiRespostaCurta.tetoTokens(curto),
+        )
+        // Simples com instrucao de explicar no
+        // prompt montado nao vira teto detalhe.
+        val promptSimples = "Pergunta atual: oi, " +
+            "tudo bem?\n\nDados de ferramenta " +
+            "do app: " +
+            ReiRespostaCurta.instrucaoCurta(
+                "oi, tudo bem?",
+            )
+        assertEquals(
+            900,
+            ReiRespostaCurta
+                .tetoTokens(promptSimples),
+        )
+        assertEquals(
+            1100,
+            ReiRespostaCurta
+                .tetoCaracteres(promptSimples),
+        )
+        // Explicacao pedida na pergunta crua
+        // continua sendo a excecao.
+        val promptExplicacao = "Pergunta atual: " +
+            "qual a diferenca entre shounen e " +
+            "seinen?\n\nDados de ferramenta " +
+            "do app: " + instrucao
+        assertEquals(
+            1600,
+            ReiRespostaCurta
+                .tetoTokens(promptExplicacao),
+        )
+        assertEquals(
+            1500,
+            ReiRespostaCurta
+                .tetoCaracteres(promptExplicacao),
+        )
+    }
+
     @Test
     fun promptCurtoPreservaNumeradas() {
         val longo = "Pergunta atual: perguntas " +

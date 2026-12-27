@@ -197,31 +197,101 @@ object ReiRespostaCurta {
         ).containsMatchIn(q)
     }
 
-    /** Teto de tokens da chamada pelo prompt:
-     * padrao baixo; detalhe/capacidades e
-     * multi-numerada sao a excecao. */
+    /**
+     * Pergunta crua dentro do prompt montado
+     * (QA/Juiz 2026-12-27): teto calculado pelo
+     * prompt inteiro sempre caia em explicacao
+     * (a instrucaoCurta manda explicar) e a
+     * multi nao segmentava (cabecalho longo
+     * antes dos itens). Aqui sai so o que a
+     * pessoa perguntou: na multi, as linhas
+     * dos itens segmentados; na simples, o
+     * texto depois de "Pergunta atual:" ate os
+     * dados de ferramenta/fonte/cards. Sem o
+     * marcador, o texto ja e a pergunta crua.
+     */
+    fun perguntaCruaDoPrompt(
+        prompt: String,
+    ): String {
+        val marcador = "Pergunta atual:"
+        val idx = prompt.indexOf(marcador)
+        if (idx < 0) return prompt
+        val depois = prompt.substring(
+            idx + marcador.length,
+        ).trimStart()
+        val primeiraLinha = depois.lineSequence()
+            .firstOrNull().orEmpty()
+        if ("perguntas numeradas" in
+            norm(primeiraLinha)
+        ) {
+            // Itens na ordem crescente, primeira
+            // ocorrencia de cada numero: dados
+            // por item ([6] Cards, "- 1. titulo")
+            // e repeticoes do enxugar nao entram.
+            val itens = mutableListOf<String>()
+            var ultimo = 0
+            val linhaItem = Regex(
+                "^(\\d{1,2})[.)]\\s+.*",
+            )
+            for (linha in prompt.lineSequence()) {
+                val limpa = linha.trim()
+                val m = linhaItem.matchEntire(limpa)
+                    ?: continue
+                val numero = m.groupValues[1].toInt()
+                if (numero > ultimo) {
+                    itens += limpa
+                    ultimo = numero
+                }
+            }
+            if (itens.size >= 2) {
+                return itens.joinToString("\n")
+            }
+        }
+        var fim = depois.length
+        for (corte in listOf(
+            "\n\nDados de ferramenta",
+            "\nDados de ferramenta",
+            "\n\nDados por item",
+            "\nDados por item",
+            "\nFontes e extras",
+            "\nCards anexados",
+            "\nCards que ja",
+        )) {
+            val i = depois.indexOf(corte)
+            if (i >= 0) fim = minOf(fim, i)
+        }
+        return depois.substring(0, fim).trim()
+    }
+
+    /** Teto de tokens pela pergunta crua:
+     * padrao baixo; detalhe/explicacao e
+     * multi-numerada (itens segmentados da
+     * pergunta crua) sao a excecao. */
     fun tetoTokens(prompt: String): Int {
-        val itens = segmentarNumeradas(prompt)
+        val pergunta = perguntaCruaDoPrompt(prompt)
+        val itens = segmentarNumeradas(pergunta)
         return when {
             itens.size >= 2 ->
                 (500 + itens.size * 220)
                     .coerceAtMost(2200)
-            pedeDetalhe(prompt) ||
-                precisaExplicacao(prompt) ->
+            pedeDetalhe(pergunta) ||
+                precisaExplicacao(pergunta) ->
                 TETO_TOKENS_DETALHE
             else -> TETO_TOKENS_PADRAO
         }
     }
 
-    /** Teto de caracteres da resposta final. */
+    /** Teto de caracteres da resposta final,
+     * tambem pela pergunta crua. */
     fun tetoCaracteres(prompt: String): Int {
-        val itens = segmentarNumeradas(prompt)
+        val pergunta = perguntaCruaDoPrompt(prompt)
+        val itens = segmentarNumeradas(pergunta)
         return when {
             itens.size >= 2 ->
                 (400 + itens.size * 320)
                     .coerceAtMost(2800)
-            pedeDetalhe(prompt) ||
-                precisaExplicacao(prompt) ->
+            pedeDetalhe(pergunta) ||
+                precisaExplicacao(pergunta) ->
                 TETO_CHARS_DETALHE
             else -> TETO_CHARS_PADRAO
         }
@@ -287,21 +357,21 @@ object ReiRespostaCurta {
     /**
      * Tira frase que cita fonte/pesquisa
      * paralela quando a fonte nao foi pedida.
-     * Fonte pedida fica intacta.
+     * Fonte pedida fica intacta. Limpa por
+     * linha/bloco preservando as quebras e os
+     * marcadores numerados (QA/Juiz
+     * 2026-12-27): achatar tudo numa linha so
+     * apagava os "3."-"8." da multi e os itens
+     * viravam "Nao consegui" no completar.
      */
     fun limparFonteNaoPedida(
         texto: String,
         pergunta: String,
     ): String {
         if (pedeFonte(pergunta)) return texto
-        val frases = texto.split(
-            Regex("(?<=[.!?])\\s+|\\n+"),
-        ).map { it.trim() }.filter {
-            it.isNotBlank()
-        }
-        val limpas = frases.filterNot { frase ->
+        fun citaFonte(frase: String): Boolean {
             val f = norm(frase)
-            "pesquisa paralela" in f ||
+            return "pesquisa paralela" in f ||
                 Regex(
                     "\\b(segundo|de acordo com|" +
                         "pesquisei|achei|busquei|" +
@@ -311,54 +381,271 @@ object ReiRespostaCurta {
                         "wikipedia|wikidata)\\b",
                 ).containsMatchIn(f)
         }
-        return if (limpas.isEmpty()) {
+        // Marcador da linha ("2. ", "- 1. ",
+        // "- ") fica fora da limpeza de frases:
+        // "2." nao e frase e nao pode sumir.
+        val marcadorLinha = Regex(
+            "^\\s*(?:[-*•]\\s*)?" +
+                "(?:\\d{1,2}[.)]\\s+)?",
+        )
+        val linhasLimpas = texto.lineSequence()
+            .mapNotNull { linha ->
+                if (linha.isBlank()) {
+                    return@mapNotNull null
+                }
+                val prefixo = marcadorLinha
+                    .find(linha)?.value.orEmpty()
+                val resto = linha
+                    .substring(prefixo.length)
+                val frases = resto.split(
+                    Regex("(?<=[.!?])\\s+"),
+                ).map { it.trim() }.filter {
+                    it.isNotBlank() && !citaFonte(it)
+                }
+                if (frases.isEmpty()) {
+                    null
+                } else {
+                    prefixo.trim() +
+                        (if (prefixo.isBlank()) {
+                            ""
+                        } else {
+                            " "
+                        }) +
+                        frases.joinToString(" ")
+                }
+            }.toList()
+        return if (linhasLimpas.isEmpty()) {
             texto
         } else {
-            limpas.joinToString(" ")
+            linhasLimpas.joinToString("\n")
         }
+    }
+
+    /** Item que pede lista/recomendacao: a
+     * resposta dele e a lista de titulos com
+     * motivo, nao 1-3 frases. */
+    fun pedeLista(texto: String): Boolean {
+        val q = norm(texto)
+        return Regex(
+            "\\b(recomenda|recomende|indica|" +
+                "indique|sugere|sugira|lista|" +
+                "listar|top)\\b",
+        ).containsMatchIn(q)
+    }
+
+    /** Quantidade pedida no item de lista
+     * (digito ou extenso, 1-8); null sem
+     * quantidade clara. */
+    fun quantidadeLista(texto: String): Int? {
+        val q = norm(texto)
+        Regex("\\b([1-8])\\b").find(q)?.let {
+            return it.groupValues[1].toInt()
+        }
+        val extensos = mapOf(
+            "um" to 1, "uma" to 1, "dois" to 2,
+            "duas" to 2, "tres" to 3,
+            "quatro" to 4, "cinco" to 5,
+            "seis" to 6, "sete" to 7, "oito" to 8,
+        )
+        for ((palavra, valor) in extensos) {
+            if (Regex("\\b$palavra\\b")
+                    .containsMatchIn(q)
+            ) return valor
+        }
+        return null
     }
 
     /**
      * Confere a saida multi-numerada: reconstrói
-     * na mesma ordem/numeros, 1-2 frases por
-     * item, item faltante/falho vira aviso
-     * curto no numero dele (nunca some nem
-     * vaza pro item vizinho).
+     * na mesma ordem/numeros, item faltante/
+     * falho vira aviso curto no numero dele
+     * (nunca some nem vaza pro vizinho).
+     * Sublista do item de recomendacao (1.-5.
+     * titulos, com ou sem indentacao/bullet)
+     * fica DENTRO do item dela: nao colide com
+     * os numeros dos itens nem e cortada pelo
+     * limite de frases (QA/Juiz 2026-12-27:
+     * limitarFrases 3 apagava titulo 4-5).
      */
     fun completarNumeradas(
         resposta: String?,
         itens: List<ItemNumerado>,
         falhas: Map<Int, String> = emptyMap(),
     ): String {
-        val blocos = mutableMapOf<Int, String>()
         val texto = resposta.orEmpty()
+        val numerosItens = itens.map {
+            it.numero
+        }.toSet()
+        val itemPorNumero = itens.associateBy {
+            it.numero
+        }
+        // Marcador no inicio da linha ou colado
+        // depois de fim de frase (saida numa
+        // linha so tambem segmenta).
         val marcador = Regex(
-            "(?m)(?:^|\\n)\\s*(\\d{1,2})[.)]\\s+",
+            "(?m)(?:^|\\n)([ \\t]*)(\\d{1,2})[.)]" +
+                "\\s+|(?<=[.!?])\\s+(\\d{1,2})[.)]" +
+                "\\s+",
         )
-        val achados = marcador.findAll(texto).toList()
-        achados.forEachIndexed { i, m ->
-            val numero = m.groupValues[1].toInt()
-            val inicio = m.range.last + 1
-            val fim = achados.getOrNull(i + 1)
-                ?.range?.first ?: texto.length
-            val bloco = texto.substring(inicio, fim)
-                .trim().replace(Regex("\\s+"), " ")
+        // Fronteiras de bloco top-level:
+        // (numero, inicio do conteudo, inicio
+        // do marcador). Numero -1 = trecho
+        // descartado (item repetido).
+        data class Fronteira(
+            val numero: Int,
+            val inicioConteudo: Int,
+            val inicioMarcador: Int,
+        )
+        val fronteiras = mutableListOf<Fronteira>()
+        val vistos = mutableSetOf<Int>()
+        var atual: Int? = null
+        var descartando = false
+        var proximoSub: Int? = null
+        var contaSub = 0
+        fun proximoEsperado(): Int? {
+            val indiceAtual = atual?.let { a ->
+                itens.indexOfFirst {
+                    it.numero == a
+                }
+            } ?: -1
+            return itens.drop(indiceAtual + 1)
+                .firstOrNull {
+                    it.numero !in vistos
+                }?.numero
+        }
+        for (m in marcador.findAll(texto)) {
+            val indentado = m.groupValues[1]
+                .length >= 2
+            val numero = (m.groupValues[2]
+                .ifBlank { m.groupValues[3] })
+                .toInt()
+            val itemAtual = atual?.let {
+                itemPorNumero[it]
+            }
+            val quantidadeAtual = itemAtual
+                ?.takeIf { pedeLista(it.texto) }
+                ?.let { quantidadeLista(it.texto) }
+            val subCompleta = quantidadeAtual
+                ?.let { contaSub >= it } ?: false
+            when {
+                // Sublista indentada nunca e item.
+                indentado && atual != null &&
+                    !descartando -> {
+                    proximoSub = numero + 1
+                    contaSub++
+                }
+                // Proximo item esperado (ordem da
+                // pergunta), com a sublista ja
+                // completa ou sem sublista aberta.
+                numero == proximoEsperado() &&
+                    (proximoSub == null ||
+                        numero != proximoSub ||
+                        subCompleta) -> {
+                    fronteiras += Fronteira(
+                        numero, m.range.last + 1,
+                        m.range.first,
+                    )
+                    vistos += numero
+                    atual = numero
+                    descartando = false
+                    proximoSub = null
+                    contaSub = 0
+                }
+                // Sequencia da sublista aberta
+                // (1,2,3... dentro do item): fica
+                // no bloco mesmo se o numero
+                // coincide com item ja visto ou
+                // ainda nao visto.
+                atual != null && !descartando &&
+                    proximoSub != null &&
+                    numero == proximoSub -> {
+                    proximoSub = numero + 1
+                    contaSub++
+                }
+                // Item fora de ordem ou pulado:
+                // numero da pergunta ainda nao
+                // visto vira bloco dele.
+                numero in numerosItens &&
+                    numero !in vistos -> {
+                    fronteiras += Fronteira(
+                        numero, m.range.last + 1,
+                        m.range.first,
+                    )
+                    vistos += numero
+                    atual = numero
+                    descartando = false
+                    proximoSub = null
+                    contaSub = 0
+                }
+                // Reinicio de sublista dentro do
+                // item (1. de novo, ou numero
+                // menor que o item atual): abre
+                // a sequencia e fica no bloco.
+                atual != null && !descartando &&
+                    (numero == 1 ||
+                        (itemAtual != null &&
+                            pedeLista(itemAtual.texto))) -> {
+                    proximoSub = numero + 1
+                    contaSub = 1
+                }
+                // Item repetido pelo provedor: o
+                // primeiro bloco fica, o trecho
+                // repetido sai sem vazar.
+                numero in numerosItens &&
+                    numero in vistos -> {
+                    fronteiras += Fronteira(
+                        -1, m.range.last + 1,
+                        m.range.first,
+                    )
+                    descartando = true
+                    proximoSub = null
+                    contaSub = 0
+                }
+                // Marcador estranho antes do
+                // primeiro item: intro, ignora.
+                else -> Unit
+            }
+        }
+        val blocos = mutableMapOf<Int, String>()
+        fronteiras.forEachIndexed { i, f ->
+            if (f.numero < 0) return@forEachIndexed
+            val fim = fronteiras.getOrNull(i + 1)
+                ?.inicioMarcador ?: texto.length
+            val bloco = texto.substring(
+                f.inicioConteudo, fim,
+            ).lineSequence().map { it.trim() }
+                .filter { it.isNotBlank() }
+                .joinToString("\n").trim()
             if (bloco.isNotBlank() &&
-                numero !in blocos
+                f.numero !in blocos
             ) {
-                blocos[numero] = bloco
+                blocos[f.numero] = bloco
             }
         }
         return itens.joinToString("\n") { item ->
             val bruto = blocos[item.numero]
             val corpo = when {
-                !bruto.isNullOrBlank() ->
-                    limitarFrases(bruto, 3)
-                falhas[item.numero] != null ->
-                    falhas.getValue(item.numero)
-                else ->
-                    "Não consegui responder esse " +
-                        "item agora."
+                bruto.isNullOrBlank() ->
+                    falhas[item.numero]
+                        ?: "Não consegui responder " +
+                        "esse item agora."
+                // Excecao lista/recomendacao: os
+                // titulos com motivo ficam todos,
+                // sem corte de frases.
+                pedeLista(item.texto) ||
+                    bruto.lineSequence().count {
+                        linha ->
+                        linha.startsWith("-") ||
+                            linha.startsWith("•") ||
+                            Regex("^\\d{1,2}[.)]\\s+")
+                                .containsMatchIn(linha)
+                    } >= 3 -> bruto
+                else -> limitarFrases(
+                    bruto.replace(
+                        Regex("\\s+"), " ",
+                    ),
+                    3,
+                )
             }
             "${item.numero}. $corpo"
         }
