@@ -17,6 +17,9 @@ import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -1088,11 +1091,30 @@ class AiLibraryGateway(
         val seenIds = mutableSetOf<Int>()
         val seenFranchises = mutableSetOf<String>()
         var primeiraFalha: AniListError? = null
-        for ((index, pool) in pools.withIndex()) {
-            val (poolSort, poolPage) = pool
-            if (index > 0 && (!hasFilters || fresh.size >= collectCap)) break
-            if (primeiraFalha != null) break
-            when (val r = deps.aniListIntegrationService.discover(
+        // Print 10795: pools em serie somavam o minuto.
+        // Primeiro pool sozinho (caso comum, 1 chamada);
+        // faltando card, os pools da mesma pagina vao
+        // EM PARALELO, e pagina seguinte so se ainda
+        // faltar. Resultado processado na ordem dos
+        // pools, igual ao desenho em serie.
+        val ondas = listOf(
+            pools.take(1),
+            pools.drop(1).filter { it.second == 1 },
+            pools.filter { it.second == 2 },
+            pools.filter { it.second == 3 },
+        ).filter { it.isNotEmpty() }
+        var index = -1
+        for (onda in ondas) {
+            if (index >= 0 &&
+                (!hasFilters || fresh.size >= collectCap)
+            ) break
+            if (primeiraFalha != null &&
+                fresh.isEmpty()
+            ) break
+            val resultados = coroutineScope {
+                onda.map { (poolSort, poolPage) ->
+                    async {
+                        deps.aniListIntegrationService.discover(
                 genre = genre?.takeIf { it.isNotBlank() },
                 sort = poolSort,
                 limit = if (hasFilters) 50 else
@@ -1109,7 +1131,13 @@ class AiLibraryGateway(
                     listOf("MOVIE")
                 } else emptyList(),
                 page = poolPage,
-            )) {
+                        )
+                    }
+                }.awaitAll()
+            }
+            for (r in resultados) {
+                index++
+                when (r) {
                 is AniListResult.Success -> {
                     for (anime in r.value) {
                         if (anime.id == excludeAniListId || anime.id in excludeAniListIds) continue
@@ -1166,6 +1194,7 @@ class AiLibraryGateway(
                 }
                 is AniListResult.Failure ->
                     if (index == 0) primeiraFalha = r.error
+                }
             }
         }
         // seq15: entrega os menos conhecidos da faixa primeiro.
@@ -2870,17 +2899,16 @@ class AiLibraryGateway(
                 return hit.second as AiResult<T>
             }
         }
-        // Pausa pedida pelo AniList: em vez de devolver erro/fallback e o
-        // usuário ter que insistir, espera a pausa acabar e pesquisa de
-        // verdade ("Rei está pensando…" pode demorar — ordem do Reinan
-        // 2026-12-21 21:31). Pausa longa demais vira aviso honesto.
-        // Orcamento unico por pedido: espera inicial de cooldown
-        // conta nas mesmas 2 esperas / ~90s do laco abaixo.
+        // Print 10795 (demora >1min): cooldown nao
+        // segura mais o chat. Espera no maximo 5s;
+        // pausa maior vira aviso honesto com o tempo
+        // real que o AniList pediu e retry, nunca
+        // dormir ate 90s atras do "pensando".
         var autoWaits = 0
         var autoWaitedMs = 0L
         val waitMs = aniListCooldownUntil - System.currentTimeMillis()
         if (waitMs > 0) {
-            if (waitMs > 90_000L) {
+            if (waitMs > 5_000L) {
                 return AiResult.Failure(
                     "O AniList pediu uma pausa de uns " + (waitMs / 1000) +
                         "s. Espera um pouquinho e pede de novo.",
@@ -2891,12 +2919,10 @@ class AiLibraryGateway(
             delay(waitMs + 250L)
         }
         var result = block()
-        // Pausa do AniList (print Reinan 24/12 07:54: 19s -> 12s -> 33s):
-        // quem espera e o Rei, sozinho, sem mandar o usuario ficar
-        // falando "tenta de novo". No maximo 2 esperas automaticas e
-        // ~90s no total; passou do teto, aviso honesto com o numero que
-        // o AniList mandou e pendencia guardada. Sem numero na pausa,
-        // sem contagem inventada e sem retry automatico.
+        // Pausa do AniList no meio do pedido: so
+        // espera sozinho se for curta (<=5s no
+        // total). Maior que isso, aviso honesto com
+        // o numero real e pendencia de retry.
         while (result is AiResult.Failure && "pediu uma pausa" in result.message) {
             val seconds = Regex("uns (\\d+)s").find(result.message)
                 ?.groupValues?.get(1)?.toLongOrNull()
@@ -2905,8 +2931,8 @@ class AiLibraryGateway(
                     System.currentTimeMillis() + seconds * 1000L
             }
             val waitMs = (seconds ?: 0L) * 1000L + 500L
-            if (seconds == null || seconds !in 1..60L || autoWaits >= 2 ||
-                autoWaitedMs + waitMs > 90_000L
+            if (seconds == null || seconds !in 1..5L || autoWaits >= 2 ||
+                autoWaitedMs + waitMs > 5_000L
             ) break
             autoWaits++
             autoWaitedMs += waitMs

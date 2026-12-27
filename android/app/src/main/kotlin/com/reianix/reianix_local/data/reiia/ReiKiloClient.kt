@@ -4,7 +4,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,9 +78,15 @@ object ReiKiloClient {
             "o Kitsu e so complemento; Wikipedia e " +
             "Wikidata funcionam para fato geral, " +
             "cada uma quando pedida pelo nome. " +
-            "Responda so o que foi perguntado, " +
-            "curto e direto, nomeando a fonte " +
-            "consultada. Explica nota, " +
+            "Responda direto o que foi perguntado, " +
+            "nomeando a fonte consultada; curto por " +
+            "padrao, mas quando a pessoa pedir " +
+            "recomendacao com criterios ou perguntar " +
+            "o porque, responda completo: uma frase " +
+            "ligando os criterios dela e o motivo de " +
+            "cada anime indicado, sem resumir a " +
+            "resposta a uma lista de titulos. " +
+            "Explica nota, " +
             "episódios, gêneros e sinopse com capa, lê " +
             "nota, reviews, fórum e feed da comunidade " +
             "do AniList, olha a biblioteca, favoritos, " +
@@ -131,7 +140,16 @@ object ReiKiloClient {
 
     private const val MAX_QUESTION_CHARS = 3000
     private const val MAX_ANSWER_CHARS = 1500
-    private const val TOTAL_TIMEOUT_MS = 50_000L
+
+    // Print 10795: mais de 1 minuto pensando. O teto
+    // total do Kilo cai de 50s para 15s e os modelos
+    // correm com largada escalonada (hedging): o
+    // proximo so entra se o anterior nao respondeu
+    // em HEDGE_MS, e a primeira resposta boa vence.
+    // Assim modelo lento nao segura o turno inteiro
+    // nem queima a cota de todos de uma vez.
+    const val TOTAL_TIMEOUT_MS = 15_000L
+    private const val HEDGE_MS = 4_000L
 
     /**
      * Pergunta ao Kilo e devolve o texto pronto, ou null
@@ -142,20 +160,56 @@ object ReiKiloClient {
         val clean = question.trim().take(MAX_QUESTION_CHARS)
         if (clean.isEmpty()) return null
         return withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) {
-                var answer: String? = null
-                for (model in MODELS) {
-                    answer = try {
-                        post(model, clean)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        null
+            // Corrida limitada: no maximo 2 modelos
+            // ao mesmo tempo (o segundo entra 4s
+            // depois se o primeiro nao respondeu);
+            // os reservas so entram se os dois
+            // falharem. Nao queima a cota de todos.
+            var answer: String? = null
+            for (lote in MODELS.chunked(2)) {
+                answer = coroutineScope {
+                    val tentativas =
+                        lote.mapIndexed { index, model ->
+                            async(Dispatchers.IO) {
+                                if (index > 0) {
+                                    delay(HEDGE_MS)
+                                }
+                                try {
+                                    post(model, clean)
+                                } catch (
+                                    cancelled:
+                                        CancellationException
+                                ) {
+                                    throw cancelled
+                                } catch (e: Exception) {
+                                    null
+                                }
+                            }
+                        }
+                    var boa: String? = null
+                    val pendentes =
+                        tentativas.toMutableList()
+                    while (boa.isNullOrBlank() &&
+                        pendentes.isNotEmpty()
+                    ) {
+                        val (feita, resultado) = select {
+                            pendentes.forEach { deferred ->
+                                deferred.onAwait {
+                                    deferred to it
+                                }
+                            }
+                        }
+                        pendentes.remove(feita)
+                        if (!resultado.isNullOrBlank()) {
+                            boa = resultado
+                        }
                     }
-                    if (!answer.isNullOrBlank()) break
+                    tentativas.forEach { it.cancel() }
+                    boa
                 }
-                answer?.takeIf { it.isNotBlank() }
+                if (!answer.isNullOrBlank()) break
             }
+            answer?.takeIf { it.isNotBlank() }
         }
     }
 
@@ -164,8 +218,8 @@ object ReiKiloClient {
             .openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 25_000
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 12_000
             connection.doOutput = true
             connection.setRequestProperty(
                 "Content-Type", "application/json",

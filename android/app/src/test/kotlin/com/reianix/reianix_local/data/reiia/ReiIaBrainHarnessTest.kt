@@ -1893,6 +1893,124 @@ class ReiIaBrainHarnessTest {
         println("HARNESS kilo-responde-tudo PASS")
     }
 
+    // Ordem 2026-12-27: pesquisar nos 4 ao mesmo
+    // tempo sempre (AniList, Kitsu, Wikipedia,
+    // Wikidata em paralelo); so AniList quando o
+    // usuario pedir so AniList. Kilo falhando
+    // nunca vira template local online e a
+    // resposta completa nao e cortada em 420.
+    @Test
+    fun `quatro fontes paralelo e so anilist quando pedido`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val fontesWiki = mutableListOf<String>()
+        val prompts = mutableListOf<String>()
+        var kiloResposta: String? =
+            "Resposta completa do Kilo como Rei, " +
+                "explicando os criterios e o motivo " +
+                "de cada anime indicado com calma, " +
+                "sem resumir a lista de titulos e " +
+                "sem cortar a explicacao no meio, " +
+                "porque a pergunta pediu o porque e " +
+                "merece a resposta toda, parte por " +
+                "parte, nomeando a fonte consultada " +
+                "e ligando romance, drama, episodios " +
+                "e final nao triste demais em cada " +
+                "indicacao que aparece nos cards."
+        fun ask(gw: FakeGateway, q: String) =
+            runBlocking {
+                ReiIaBrain(
+                    gw,
+                    ReiIaKnowledge(
+                        RuntimeEnvironment
+                            .getApplication(),
+                    ),
+                    kiloAsk = { pergunta ->
+                        prompts += pergunta
+                        kiloResposta
+                    },
+                    kiloOnline = { true },
+                    wikiAsk = { termo, fonte ->
+                        fontesWiki += fonte
+                        "Segundo a fonte $fonte: " +
+                            "romance e drama."
+                    },
+                ).reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(), true,
+                )
+            }
+        val gw = FakeGateway()
+        val r = ask(
+            gw,
+            "1. Quero um anime de romance que faça " +
+                "chorar, mas não quero filme, não " +
+                "quero final triste demais e tem " +
+                "que ter menos de 24 episódios. " +
+                "O que você indica e por quê?",
+        )
+        assertTrue(
+            "kitsu paralelo: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+        assertTrue(
+            "wiki+wikidata paralelo: $fontesWiki",
+            fontesWiki.containsAll(
+                listOf("wikipedia", "wikidata"),
+            ),
+        )
+        assertTrue(
+            "extras no prompt do kilo",
+            prompts.last().contains("Kitsu") &&
+                prompts.last().contains("wikipedia"),
+        )
+        assertTrue(
+            "sem corte 420: ${r.text.length}",
+            r.text.length > 420,
+        )
+
+        val gwSo = FakeGateway()
+        fontesWiki.clear()
+        ask(
+            gwSo,
+            "me recomenda um romance curto so do " +
+                "anilist",
+        )
+        assertTrue(
+            "so anilist sem kitsu: ${gwSo.calls}",
+            gwSo.calls.none {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+        assertTrue(
+            "so anilist sem wiki: $fontesWiki",
+            fontesWiki.isEmpty(),
+        )
+
+        // Kilo falhou com cards: aviso honesto +
+        // retry, nunca "Achei esses:" local.
+        kiloResposta = null
+        val gwFalha = FakeGateway()
+        val falha = ask(
+            gwFalha,
+            "me recomenda um romance curto",
+        )
+        assertFalse(
+            "sem template local: ${falha.text}",
+            falha.text.startsWith("Achei esses"),
+        )
+        assertTrue(
+            falha.text.contains(
+                "Não consegui responder agora",
+            ),
+        )
+        assertTrue(falha.cards.isNotEmpty())
+        println("HARNESS quatro-fontes-paralelo PASS")
+    }
+
     // Wikipedia/Wikidata como ferramenta do Kilo:
     // fonte pronta entra no prompt, voz e do Kilo.
     @Test

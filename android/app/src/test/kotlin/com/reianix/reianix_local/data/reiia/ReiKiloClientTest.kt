@@ -97,6 +97,21 @@ class ReiKiloClientTest {
     }
 
     @Test
+    fun tetoTotalCurtoSemMinutoPensando() {
+        // Print 10795: mais de 1 minuto pensando
+        // nao pode voltar; teto total do Kilo
+        // fica em 15s com corrida de modelos.
+        assertTrue(
+            ReiKiloClient.TOTAL_TIMEOUT_MS <= 15_000L,
+        )
+        assertTrue(
+            ReiKiloClient.SYSTEM_PROMPT.contains(
+                "motivo de",
+            ),
+        )
+    }
+
+    @Test
     fun rotacaoTemReservaSemChave() {
         assertTrue(ReiKiloClient.MODELS.size >= 3)
         assertTrue(

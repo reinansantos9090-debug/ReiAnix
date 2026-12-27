@@ -9,7 +9,10 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Fase 1: conversa e consultas locais + consulta externa SOMENTE LEITURA ao
 // AniList (integração que o ReiAnix já tem), a pedido do Reinan em 2026-12-21.
@@ -5228,7 +5231,9 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply {
-        var tool = if (
+        val inicioTurnoMs = System.currentTimeMillis()
+        suspend fun ferramentaPrincipal(): ReiIaReply? =
+            if (
             pedidoKitsu(normalizeInformal(rawQuestion))
         ) {
             kitsuToolReply(rawQuestion)
@@ -5266,20 +5271,202 @@ class ReiIaBrain(
         } else {
             null
         }
+
+        // Ordem do Reinan (2026-12-27): pesquisar
+        // nos 4 ao mesmo tempo sempre — AniList,
+        // Kitsu, Wikipedia e Wikidata EM PARALELO;
+        // so AniList quando o usuario pedir so
+        // AniList. Vale quando a pergunta precisa
+        // de pesquisa (ferramenta); conversa direta
+        // com o Kilo nao dispara busca. Orcamento
+        // da fase de pesquisa: 9s; o Kilo tem o
+        // teto dele depois, sem somar minuto.
+        val qNormFontes = normalizeInformal(rawQuestion)
+        val soAniList = containsAny(
+            qNormFontes,
+            "so anilist", "so do anilist",
+            "somente anilist", "apenas anilist",
+            "so no anilist",
+        )
+        val precisaPesquisa =
+            kiloPrecisaFerramenta(rawQuestion, session) ||
+                pedidoKitsu(qNormFontes)
+        var tool: ReiIaReply? = if (!precisaPesquisa) {
+            ferramentaPrincipal()
+        } else {
+            withTimeoutOrNull(9_000L) {
+                coroutineScope {
+                    val principal = async {
+                        ferramentaPrincipal()
+                    }
+                    val generosFontes =
+                        generosPedidos(qNormFontes).toList()
+                    val tituloFontes =
+                        tituloVivoConversa(session)
+                    val termoWiki = tituloFontes
+                        ?: generosFontes.firstOrNull()
+                            ?.let { genrePt(it) + " anime" }
+                        ?: rawQuestion.trim().take(60)
+                    val kitsuExtra = async {
+                        if (soAniList ||
+                            pedidoKitsu(qNormFontes) ||
+                            containsAny(
+                                qNormFontes, "sem kitsu",
+                                "nada de kitsu",
+                            )
+                        ) {
+                            null
+                        } else {
+                            runCatching {
+                                val c = recConstraints(
+                                    qNormFontes,
+                                )
+                                when {
+                                    generosFontes.isNotEmpty() ->
+                                        gateway.recomendarKitsu(
+                                            genre = generosFontes
+                                                .first(),
+                                            extraGenres =
+                                                generosFontes
+                                                    .drop(1),
+                                            limit = 3,
+                                            avoidGenres =
+                                                avoidedGenres(
+                                                    qNormFontes,
+                                                ),
+                                            maxEpisodes =
+                                                c.maxEpisodes,
+                                            minEpisodes =
+                                                c.minEpisodes,
+                                            noMovies = c.noMovies,
+                                            movieOnly =
+                                                c.movieOnly,
+                                            yearFrom = c.yearFrom,
+                                            yearTo = c.yearTo,
+                                            minScore = c.minScore,
+                                            maxScore = c.maxScore,
+                                            finishedOnly =
+                                                c.finishedOnly,
+                                            releasingOnly =
+                                                c.releasingOnly,
+                                        )
+                                    !tituloFontes
+                                        .isNullOrBlank() ->
+                                        gateway.buscarKitsu(
+                                            tituloFontes, 3,
+                                        )
+                                    else -> null
+                                }
+                            }.getOrNull()
+                        }
+                    }
+                    val wikiExtra = async {
+                        if (soAniList ||
+                            containsAny(
+                                qNormFontes,
+                                "sem wikipedia",
+                            )
+                        ) {
+                            null
+                        } else {
+                            runCatching {
+                                wikiAsk?.invoke(
+                                    termoWiki, "wikipedia",
+                                )
+                            }.getOrNull()
+                        }
+                    }
+                    val wikidataExtra = async {
+                        if (soAniList ||
+                            containsAny(
+                                qNormFontes,
+                                "sem wikidata",
+                            )
+                        ) {
+                            null
+                        } else {
+                            runCatching {
+                                wikiAsk?.invoke(
+                                    termoWiki, "wikidata",
+                                )
+                            }.getOrNull()
+                        }
+                    }
+                    val base = principal.await()
+                    val kitsuCards = when (
+                        val r = kitsuExtra.await()
+                    ) {
+                        is AiResult.Ok -> r.value
+                        else -> emptyList()
+                    }
+                    val extras = buildString {
+                        if (kitsuCards.isNotEmpty()) {
+                            appendLine(
+                                "Pesquisa paralela no " +
+                                    "Kitsu achou: " +
+                                    kitsuCards.joinToString(
+                                        ", ",
+                                    ) { it.title } + ".",
+                            )
+                        }
+                        wikiExtra.await()
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { appendLine(it) }
+                        wikidataExtra.await()
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { appendLine(it) }
+                    }.trim()
+                    when {
+                        base == null && extras.isEmpty() ->
+                            null
+                        base == null -> ReiIaReply(
+                            text = extras,
+                            chips = defaultChips(),
+                            cards = kitsuCards,
+                        )
+                        extras.isEmpty() -> base
+                        else -> base.copy(
+                            text = base.text.trim() +
+                                "\n" + extras,
+                            cards = base.cards.ifEmpty {
+                                kitsuCards
+                            },
+                        )
+                    }
+                }
+            } ?: ReiIaReply(
+                text = "A pesquisa nas fontes demorou " +
+                    "demais e eu parei ela no limite " +
+                    "para nao travar. Diga isso com " +
+                    "honestidade e ofereca tentar de " +
+                    "novo, sem inventar resultado.",
+                chips = defaultChips(),
+            )
+        }
+        Log.i(
+            "ReiTurno",
+            "pesquisaMs=" +
+                (System.currentTimeMillis() -
+                    inicioTurnoMs),
+        )
         // Print 10779: ferramenta devolveu card
         // incompativel com o pedido. Repesquisa uma
         // vez com o pedido canonico filtrado e, se
         // ainda vier incompativel, tira o card em
         // vez de mostrar recomendacao errada. Quem
         // escreve continua sendo o Kilo.
+        // Print 10795 (demora >1min): repesquisa e
+        // segunda pesquisa completa; so vale quando
+        // NENHUM card compativel sobrou. Havendo card
+        // bom, o incompativel simplesmente sai no
+        // filtro abaixo, sem pesquisar tudo de novo.
         if (tool != null &&
             !pedidoKitsu(
                 normalizeInformal(rawQuestion),
             ) &&
-            (tool.cards.isEmpty() ||
-                tool.cards.any {
-                    !cardCompativelPedido(it, rawQuestion)
-                }) &&
+            tool.cards.none {
+                cardCompativelPedido(it, rawQuestion)
+            } &&
             pedidoCanonicoRepesquisa(rawQuestion) != null &&
             containsAny(
                 normalizeInformal(rawQuestion),
@@ -5420,51 +5607,23 @@ class ReiIaBrain(
                 )
             }
         }
-        var resposta = kiloPerguntar(
+        val resposta = kiloPerguntar(
             rawQuestion, session, tool,
         )
-        // Fonte nomeada: resposta curta de verdade,
-        // teto pos-Kilo em frases completas.
-        if (resposta != null &&
-            ((tool?.cards?.isNotEmpty() == true &&
-                tool.text.startsWith("Achei")) ||
-                tool?.originLabel in
-            setOf(
-                "Consulta ao Kitsu",
-                "Consulta à Wikipedia",
-                "Consulta ao Wikidata",
-            ))
-        ) {
-            if (resposta.length > 420) {
-                val corte = resposta.take(420)
-                val fim = corte.lastIndexOfAny(
-                    charArrayOf('.', '!', '?'),
-                )
-                resposta = if (fim > 120) {
-                    corte.take(fim + 1)
-                } else corte
-            }
-        }
+        Log.i(
+            "ReiTurno",
+            "turnoMs=" +
+                (System.currentTimeMillis() -
+                    inicioTurnoMs) +
+                " kiloOk=" + (resposta != null),
+        )
+        // Print 10795: sem teto de 420 cortando o
+        // porque da recomendacao, e Kilo falhando
+        // nunca vira template local ("Achei esses:")
+        // como fala final online. Cai no aviso
+        // honesto com retry abaixo, cards preservados.
         val titulo = tool?.focusTitle
             ?: tituloVivoConversa(session)
-        if (resposta == null &&
-            tool != null &&
-            (tool.cards.isNotEmpty() ||
-                tool.originLabel?.contains("Kitsu") ==
-                    true ||
-                tool.originLabel?.contains("Wiki") ==
-                    true)
-        ) {
-            return tool.copy(
-                text = tool.text.replace(
-                    Regex(
-                        " Responda curto e direto.*$",
-                    ),
-                    "",
-                ),
-                focusTitle = titulo,
-            )
-        }
         if (resposta == null) {
             val base = tool ?: ReiIaReply(
                 text = "",
@@ -5591,8 +5750,12 @@ class ReiIaBrain(
                         "o resultado como template e nao " +
                         "invente titulo, nota, episodio, " +
                         "data ou status alem deles. Se " +
-                        "houver cards, escolha e explique " +
-                        "pelos criterios da pergunta; se " +
+                        "houver cards, responda completo " +
+                        "como Rei: uma frase ligando os " +
+                        "criterios da pergunta e o motivo " +
+                        "de cada anime indicado com os " +
+                        "fatos do card, sem resumir a " +
+                        "lista de titulos; se " +
                         "a ferramenta nao achou ou " +
                         "falhou, diga o motivo exato e " +
                         "ofereca o proximo passo.",

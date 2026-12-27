@@ -5,6 +5,8 @@ import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -22,7 +24,7 @@ import org.json.JSONObject
  */
 object ReiWikipediaClient {
 
-    private const val TIMEOUT_MS = 25_000L
+    private const val TIMEOUT_MS = 8_000L
     private const val MAX_CHARS = 700
 
     suspend fun summary(
@@ -32,11 +34,19 @@ object ReiWikipediaClient {
         val clean = term.trim().take(120)
         if (clean.isEmpty()) return null
         if (fonte == "ambas") {
-            val wiki = summary(clean, "wikipedia")
-            val data = summary(clean, "wikidata")
-            return listOfNotNull(wiki, data)
-                .joinToString(" ")
-                .takeIf { it.isNotBlank() }
+            // Ordem do Reinan: fontes em paralelo,
+            // nunca uma esperando a outra.
+            return coroutineScope {
+                val wiki = async {
+                    summary(clean, "wikipedia")
+                }
+                val data = async {
+                    summary(clean, "wikidata")
+                }
+                listOfNotNull(wiki.await(), data.await())
+                    .joinToString(" ")
+                    .takeIf { it.isNotBlank() }
+            }
         }
         return withTimeoutOrNull(TIMEOUT_MS) {
             withContext(Dispatchers.IO) {
