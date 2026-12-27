@@ -4728,7 +4728,7 @@ class ReiIaBrain(
             )
         ) return false
         if (Regex(
-                """\b(nao|sem|nada de|nunca|nem)\b[^.]{0,24}\bkitsu\b""",
+                """\b(nao|nada de|nunca)\b[^.]{0,24}\bkitsu\b""",
             ).containsMatchIn(q) ||
             Regex(
                 """\bkitsu\b[^.]{0,12}\bnao\b""",
