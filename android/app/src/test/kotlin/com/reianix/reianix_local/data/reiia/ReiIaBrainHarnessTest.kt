@@ -1270,27 +1270,28 @@ class ReiIaBrainHarnessTest {
             true,
         )
         assertTrue(
-            "cards locais online: ${cards.text} " +
+            "cards ferramenta online: ${cards.text} " +
                 "${gwCards.calls}",
             cards.cards.isNotEmpty(),
         )
-        assertFalse(cards.text.startsWith("Resposta Kilo"))
-        assertEquals(1, chamadasKilo)
+        assertTrue(cards.text.startsWith("Resposta Kilo"))
+        assertEquals(2, chamadasKilo)
 
         val gwBiblioteca = FakeGateway()
         val biblioteca = askKilo(
             gwBiblioteca, "quantos animes eu tenho?", true,
         )
-        assertFalse(
+        assertTrue(
             biblioteca.text.startsWith("Resposta Kilo"),
         )
         assertTrue(
-            "biblioteca local online: ${gwBiblioteca.calls}",
+            "biblioteca ferramenta online: " +
+                "${gwBiblioteca.calls}",
             gwBiblioteca.calls.any {
                 it.startsWith("contagens")
             },
         )
-        assertEquals(1, chamadasKilo)
+        assertEquals(3, chamadasKilo)
         println("HARNESS kilo-controle-online PASS")
     }
 
@@ -1333,19 +1334,20 @@ class ReiIaBrainHarnessTest {
             )
         }
 
-        // Vale apena com moldura familiar: local/AniList,
-        // titulo limpo, Kilo nao chamado, sem manga.
+        // Vale apena com moldura familiar: AniList e
+        // ferramenta, titulo limpo, Kilo escreve a
+        // resposta, sem manga inventado.
         val gwVale = FakeGateway()
         val vale = ask(
             gwVale,
             "Witch Hat Atelier minha irmã queria " +
                 "assistir vale apena?",
         )
-        assertFalse(
-            "vale apena sem kilo: ${vale.text}",
+        assertTrue(
+            "vale apena kilo com ferramenta: ${vale.text}",
             vale.text.startsWith("Resposta Kilo"),
         )
-        assertEquals(0, chamadasKilo)
+        assertEquals(1, chamadasKilo)
         assertTrue(
             "vale apena busca titulo limpo: " +
                 "${gwVale.calls}",
@@ -1366,8 +1368,8 @@ class ReiIaBrainHarnessTest {
         val vale2 = ask(
             gwVale2, "Witch Hat Atelier vale a pena?",
         )
-        assertFalse(vale2.text.startsWith("Resposta Kilo"))
-        assertEquals(0, chamadasKilo)
+        assertTrue(vale2.text.startsWith("Resposta Kilo"))
+        assertEquals(2, chamadasKilo)
         assertTrue(vale2.cards.isNotEmpty())
 
         // Correcao com historico do print: lembra o
@@ -1407,7 +1409,7 @@ class ReiIaBrainHarnessTest {
             "esse anime foi lançado sim pow",
             ReiIaSession(history = historico),
         )
-        assertEquals(0, chamadasKilo)
+        assertEquals(3, chamadasKilo)
         assertTrue(
             "correcao lembra titulo: ${correcao.text}",
             correcao.text.contains(
@@ -1428,7 +1430,7 @@ class ReiIaBrainHarnessTest {
                 history = historico,
             ),
         )
-        assertEquals(0, chamadasKilo)
+        assertEquals(4, chamadasKilo)
         assertTrue(
             "ele ja saiu com contexto: ${correcao2.text}",
             correcao2.text.contains(
@@ -1451,7 +1453,7 @@ class ReiIaBrainHarnessTest {
             ),
         )
         assertTrue(geral.text.startsWith("Resposta Kilo"))
-        assertEquals(1, chamadasKilo)
+        assertEquals(5, chamadasKilo)
         assertTrue(
             "kilo com titulo em foco: $ultimaPerguntaKilo",
             ultimaPerguntaKilo.contains(
@@ -1479,9 +1481,9 @@ class ReiIaBrainHarnessTest {
             ReiIaKnowledge(
                 RuntimeEnvironment.getApplication(),
             ),
-            kiloAsk = {
+            kiloAsk = { pergunta ->
                 chamadasKilo++
-                "Resposta Kilo"
+                "Resposta Kilo para: $pergunta"
             },
             kiloOnline = { true },
             wikiAsk = { termo ->
@@ -1497,10 +1499,11 @@ class ReiIaBrainHarnessTest {
                 ReiIaSession(), emptyList(), true,
             )
         }
-        assertEquals(0, chamadasKilo)
+        assertEquals(1, chamadasKilo)
         assertEquals("isekai", termoWiki)
         assertTrue(
-            r.text.contains("Segundo a Wikipedia"),
+            r.text.startsWith("Resposta Kilo") &&
+                r.text.contains("Segundo a Wikipedia"),
         )
         println("HARNESS wikipedia-fonte PASS")
     }
@@ -1649,27 +1652,170 @@ class ReiIaBrainHarnessTest {
         )
         assertEquals(livres.size + 1, chamadasKilo)
 
-        // Dado/card/fonte continuam locais online.
+        // Dado/card/fonte sao ferramenta; a voz
+        // continua sendo o Kilo online.
         val gwCards = FakeGateway()
         val cards = ask(
             gwCards,
             "recomenda 2 romances de fora da biblioteca",
         )
         assertTrue(cards.cards.isNotEmpty())
-        assertFalse(cards.text.startsWith("Resposta Kilo"))
+        assertTrue(cards.text.startsWith("Resposta Kilo"))
         val biblioteca = ask(
             FakeGateway(), "quantos animes eu tenho?",
         )
-        assertFalse(
+        assertTrue(
             biblioteca.text.startsWith("Resposta Kilo"),
         )
         val vale = ask(
             FakeGateway(), "Witch Hat Atelier vale a pena?",
         )
         assertTrue(vale.cards.isNotEmpty())
-        assertFalse(vale.text.startsWith("Resposta Kilo"))
-        assertEquals(livres.size + 1, chamadasKilo)
+        assertTrue(vale.text.startsWith("Resposta Kilo"))
+        assertEquals(livres.size + 4, chamadasKilo)
         println("HARNESS kilo-livre-online PASS")
+    }
+
+
+    // ORDEM FINAL: online Kilo responde tudo tudo;
+    // local/AniList/Kitsu so ferramenta de dado/card.
+    @Test
+    fun `kilo responde tudo online com ferramenta`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        var chamadasKilo = 0
+        val promptsKilo = mutableListOf<String>()
+        fun ask(
+            gw: FakeGateway,
+            q: String,
+            online: Boolean = true,
+        ) = runBlocking {
+            ReiIaBrain(
+                gw,
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { pergunta ->
+                    chamadasKilo++
+                    promptsKilo += pergunta
+                    "Voz do Kilo como Rei"
+                },
+                kiloOnline = { online },
+            ).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        val diretas = listOf(
+            "oi bom dia quem criou voce?",
+            "me fala tudo que você consegue fazer aqui",
+            "o ReiAnix é streaming online?",
+            "entendi, mais assim se eu quiser assistir " +
+                "um anime onde voce recomenda eu assistir?",
+            "tô triste hoje, conversa comigo?",
+        )
+        for (q in diretas) {
+            val r = ask(FakeGateway(), q)
+            assertEquals(
+                "kilo tudo direta: $q",
+                "Voz do Kilo como Rei", r.text,
+            )
+            assertEquals("Consulta ao Kilo", r.originLabel)
+            assertTrue(
+                "direta sem ferramenta: $q",
+                !promptsKilo.last().contains(
+                    "Dados de ferramenta",
+                ),
+            )
+        }
+        assertEquals(diretas.size, chamadasKilo)
+
+        val gwRec = FakeGateway()
+        val rec = ask(
+            gwRec,
+            "Quero um anime de romance que faça chorar, " +
+                "mas não quero filme, não quero final " +
+                "triste demais e tem que ter menos de " +
+                "24 episódios. O que você indica e por quê?",
+        )
+        assertEquals("Voz do Kilo como Rei", rec.text)
+        assertTrue(
+            "recomendacao dificil cards: ${gwRec.calls}",
+            rec.cards.isNotEmpty(),
+        )
+        assertTrue(
+            "recomendacao dificil dado pro kilo",
+            promptsKilo.last().contains(
+                "Dados de ferramenta",
+            ) && promptsKilo.last().contains(
+                rec.cards.first().title,
+            ),
+        )
+
+        val gwVale = FakeGateway()
+        val vale = ask(
+            gwVale, "Witch Hat Atelier vale a pena?",
+        )
+        assertEquals("Voz do Kilo como Rei", vale.text)
+        assertTrue(vale.cards.isNotEmpty())
+        assertTrue(
+            gwVale.calls.any {
+                it == "nota:witch hat atelier"
+            },
+        )
+        assertTrue(
+            promptsKilo.last().contains(
+                "Dados de ferramenta",
+            ),
+        )
+
+        val gwBib = FakeGateway()
+        val bib = ask(gwBib, "quantos animes eu tenho?")
+        assertEquals("Voz do Kilo como Rei", bib.text)
+        assertTrue(
+            gwBib.calls.any { it.startsWith("contagens") },
+        )
+        assertTrue(
+            "biblioteca resumo pro kilo: " +
+                promptsKilo.last(),
+            promptsKilo.last().contains(
+                "Dados de ferramenta",
+            ) && promptsKilo.last().contains("12"),
+        )
+        assertEquals(diretas.size + 3, chamadasKilo)
+
+        // Offline: conversa geral pede internet;
+        // biblioteca simples e identidade respondem.
+        val capital = ask(
+            FakeGateway(), "qual a capital da italia?",
+            online = false,
+        )
+        assertTrue(
+            capital.text.contains(
+                "Não consigo acessar a internet",
+            ),
+        )
+        val bibOffline = ask(
+            FakeGateway(), "quantos animes eu tenho?",
+            online = false,
+        )
+        assertFalse(
+            bibOffline.text.contains(
+                "Não consigo acessar a internet",
+            ),
+        )
+        val idOffline = ask(
+            FakeGateway(), "quem criou você?",
+            online = false,
+        )
+        assertTrue(
+            idOffline.text.contains(
+                "criado pela equipe do Reinan", true,
+            ),
+        )
+        assertEquals(diretas.size + 3, chamadasKilo)
+        println("HARNESS kilo-responde-tudo PASS")
     }
 
     @Test

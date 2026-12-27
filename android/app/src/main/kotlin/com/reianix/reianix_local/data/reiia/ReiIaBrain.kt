@@ -17,8 +17,11 @@ import kotlinx.coroutines.withContext
 // dados pessoais nunca saem. Online, pergunta geral/dificil fica no
 // controle do Kilo Gateway gratuito (ordem do Reinan em 2026-12-27),
 // direto do celular, sem conta e sem chave embutida: só a pergunta
-// atual sai. Biblioteca, cards, AniList/Kitsu, memoria e contexto
-// continuam locais; offline o Rei local normal controla tudo.
+// atual, contexto minimo e resumo de dados da ferramenta
+// saem. Biblioteca, cards, AniList/Kitsu e memoria sao
+// ferramenta/dado para o Kilo montar a resposta online;
+// o Rei local nao responde pergunta online. Offline ele
+// so faz o simples proprio/biblioteca ou pede internet.
 
 data class ReiIaSession(
     val focusAnimeId: Long? = null,
@@ -103,6 +106,11 @@ class ReiIaBrain(
     // online cai pro local sem repetir a chamada no
     // resgate final (quota/tempo do usuario).
     private var kiloTentado = false
+    // Ferramenta online: o cerebro local roda so para
+    // buscar dado/card/contexto que o Kilo usa para
+    // responder. Neste modo ele nunca e a voz final e
+    // nunca chama o Kilo por dentro.
+    private var kiloToolMode = false
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
     // nao reseta o filtro); turno novo reseta.
@@ -135,6 +143,26 @@ class ReiIaBrain(
                 )
             }.getOrNull()
             kiloTentado = false
+            // ORDEM FINAL (Reinan 2026-12-27): online o
+            // Kilo responde TUDO, sem excecao de rota.
+            // Identidade, capacidades, streaming, onde
+            // assistir, recomendacao, vale a pena,
+            // biblioteca e conversa saem com a voz do
+            // Kilo como Rei. O local online so entra
+            // como ferramenta de dado/card quando a
+            // pergunta precisa dele, nunca como autor
+            // da resposta nem com template local.
+            if (!kiloToolMode && kiloEstaOnline()) {
+                return kiloRespondeTudoOnline(
+                    rawQuestion, personality,
+                    session.copy(
+                        context = session.context.copy(
+                            language = "pt",
+                        ),
+                    ),
+                    memories, memoryEnabled,
+                )
+            }
             guardaSeguranca(rawQuestion, session)
                 ?.let { return bordaFinal(it) }
         }
@@ -557,7 +585,7 @@ class ReiIaBrain(
         // segue provando o cerebro offline isolado.
         if (pR6Outer && kiloAsk != null &&
             !kiloEstaOnline() &&
-            offlinePrecisaInternet(rawQuestion)
+            offlinePrecisaInternet(rawQuestion, sessionPt)
         ) {
             return bordaFinal(
                 ReiIaReply(
@@ -4067,7 +4095,7 @@ class ReiIaBrain(
     // continuacao/correcao/retry. Offline o Rei
     // local normal responde tudo.
     private fun kiloEstaOnline(): Boolean =
-        kiloAsk != null && runCatching {
+        !kiloToolMode && kiloAsk != null && runCatching {
             kiloOnline?.invoke() ?: true
         }.getOrDefault(false)
 
@@ -4388,9 +4416,59 @@ class ReiIaBrain(
 
     private fun offlinePrecisaInternet(
         rawQuestion: String,
+        session: ReiIaSession? = null,
     ): Boolean {
         val q = normalizeInformal(rawQuestion)
         if (isOndeAssistirQuestion(q)) return true
+        // Offline estrito (Reinan 2026-12-27): Rei
+        // local so o simples proprio/biblioteca.
+        // Conversa geral, fato, recomendacao e
+        // fonte de internet nao ganham resposta
+        // local errada: pede internet, porque
+        // online quem responde e o Kilo.
+        val simplesProprio =
+            isCapabilityListQuestion(q) ||
+                isCapabilityAllFollowUp(
+                    q, session ?: ReiIaSession(),
+                ) ||
+                isCloudBrainQuestion(q) ||
+                isExplainContextQuestion(q) ||
+                isWatchingQuestion(q) ||
+                containsAny(
+                    q, "quem criou voce",
+                    "quem te criou", "seu nome",
+                    "quem e voce",
+                    "como funciona o reianix",
+                    "me fala sobre o reianix",
+                    "reianix e streaming",
+                    "reianix tem streaming",
+                    "aqui da pra assistir",
+                    "da pra assistir animes online",
+                    "como adiciono", "como adicionar",
+                    "como coloco", "como importo",
+                    "como configuro", "onde fica",
+                    "apagar um anime da biblioteca",
+                    "remover da biblioteca",
+                    "guarda que", "lembra que",
+                    "salva que", "esquece que",
+                    "o que voce lembra",
+                    "minha biblioteca",
+                    "da biblioteca", "na biblioteca",
+                    "meus favoritos",
+                    "quantos animes eu tenho",
+                    "quantos eu tenho",
+                    "minha colecao", "meu historico",
+                    "onde eu parei", "onde parei",
+                    "que horas", "quanto e ",
+                ) || q in setOf(
+                    "oi", "ola", "bom dia",
+                    "boa tarde", "boa noite",
+                    "obrigado", "obrigada", "tchau",
+                    "porque", "por que", "sim", "nao",
+                    "pode guardar", "nao guarda",
+                    "guardar", "nao guardar",
+                )
+        if (!simplesProprio) return true
         return containsAny(
             q,
             // recomendacao/cards de fora
@@ -4571,9 +4649,274 @@ class ReiIaBrain(
         )
     }
 
+
+    /** Online, o local so vira ferramenta quando a
+     * pergunta precisa de dado real: biblioteca,
+     * memoria, cards AniList/Kitsu, comunidade,
+     * fato de titulo, ajuda verificada do app,
+     * contexto/correcao/retry ou seguranca. Meta,
+     * conversa, streaming e onde assistir vao
+     * direto ao Kilo, sem template local no meio. */
+    private fun kiloPrecisaFerramenta(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): Boolean {
+        val q = normalizeInformal(rawQuestion)
+        if (q.isBlank()) return false
+        if (isOndeAssistirQuestion(q)) return false
+        if (containsAny(
+                q, "quem criou voce", "quem te criou",
+                "quem foi que criou voce",
+                "quem foi quw criou voce",
+                "seu nome", "quem e voce",
+                "o que voce consegue fazer",
+                "que voce consegue fazer",
+                "consegue fazer aqui",
+                "consegue falar aqui",
+                "tudo que voce consegue",
+                "cerebro em nuvem", "usa gemini",
+                "usa grok", "como funciona o reianix",
+                "me fala sobre o reianix",
+                "reianix e streaming",
+                "reianix tem streaming",
+                "aqui da pra assistir",
+                "da pra assistir animes online",
+                "assistir animes online pelo reianix",
+                "to triste", "estou triste",
+                "conversa comigo",
+            ) || isCapabilityListQuestion(q) ||
+            isCapabilityAllFollowUp(q, session) ||
+            isCloudBrainQuestion(q) ||
+            isExplainContextQuestion(q) ||
+            q in setOf("porque", "por que")
+        ) return false
+        if (guardaSeguranca(rawQuestion, session) != null) {
+            return true
+        }
+        if (kiloRotaProtegida(rawQuestion, session)) {
+            return true
+        }
+        if (isWatchingQuestion(q)) return true
+        if (Regex(
+                """^(?:esse anime|essa anime|ele|ela|isso)?\s*(?:ja )?(?:saiu|lancou|estreou|foi lancado|foi lancada|ja foi lancado|ja foi lancada)(?: sim)?(?: pow| po| cara| mano)?$""",
+            ).matches(q)
+        ) return true
+        if (containsAny(
+                q, "wikipedia", "wikidata",
+                "como adiciono", "como adicionar",
+                "como coloco", "como importo",
+                "como configuro", "onde fica",
+                "apagar um anime da biblioteca",
+                "remover da biblioteca",
+                "arquivo some do celular",
+                "compensa comecar", "compensa assistir",
+                "vale indicar", "vale a pena indicar",
+                "me fala sobre", "fala sobre",
+                "voce conhece", "conhece o anime",
+                "conhece esse anime",
+                "sinopse", "quantos episodios",
+                "quantas temporadas", "qual a nota",
+                "nota de", "nota do", "nota da",
+                "generos de", "genero de",
+                "quem e o autor", "qual o estudio",
+                "quando sai", "quando lanca",
+                "data de lancamento", "ja saiu",
+                "foi lancado", "protagonista de",
+                "personagem chamado",
+                "quero um anime", "quero uma anime",
+                "quero ver um anime",
+                "me indica", "me recomenda",
+                "me sugere", "indica um", "indica uma",
+                "recomenda um", "recomenda uma",
+                "sugere um", "sugere uma",
+                "algo pra assistir",
+                "algo para assistir",
+            )
+        ) return true
+        return false
+    }
+
+    /** Resumo curto e sem identificador do dado que
+     * a ferramenta local/AniList/Kitsu achou. Capa,
+     * caminho local, id e historico inteiro nunca
+     * entram; biblioteca/memoria so no resumo que
+     * a propria pergunta pediu. */
+    private fun resumoFerramentaKilo(
+        tool: ReiIaReply,
+    ): String = buildString {
+        tool.sourceLabel?.takeIf { it.isNotBlank() }
+            ?.let { appendLine("Fonte: $it") }
+        appendLine(
+            "Resultado da ferramenta: " +
+                tool.text.trim().take(900),
+        )
+        if (tool.cards.isNotEmpty()) {
+            appendLine(
+                "Cards que ja serao anexados " +
+                    "(use so estes titulos e fatos):",
+            )
+            tool.cards.take(REI_MAX_CARDS)
+                .forEachIndexed { index, card ->
+                    append("- ${index + 1}. ${card.title}")
+                    card.year?.let { append(" ($it)") }
+                    card.episodesOrDetail?.let {
+                        append(", $it episodios")
+                    }
+                    card.scoreLabel?.takeIf {
+                        it.isNotBlank()
+                    }?.let { append(", nota $it") }
+                    if (card.genres.isNotEmpty()) {
+                        append(
+                            ", generos " +
+                                card.genres.take(4)
+                                    .joinToString("/"),
+                        )
+                    }
+                    card.statusLabel?.takeIf {
+                        it.isNotBlank()
+                    }?.let { append(", status $it") }
+                    card.studio?.takeIf {
+                        it.isNotBlank()
+                    }?.let { append(", estudio $it") }
+                    card.detail?.takeIf {
+                        it.isNotBlank()
+                    }?.let {
+                        append(
+                            ", detalhe " +
+                                it.trim().take(180),
+                        )
+                    }
+                    appendLine()
+                }
+        }
+        if (tool.linkBoxes.isNotEmpty()) {
+            appendLine("Caixinhas da comunidade anexadas:")
+            tool.linkBoxes.take(5).forEach { box ->
+                append("- ${box.title}")
+                box.subtitle?.takeIf {
+                    it.isNotBlank()
+                }?.let {
+                    append(": " + it.trim().take(180))
+                }
+                appendLine()
+            }
+        }
+        when {
+            tool.memoryProposal != null -> appendLine(
+                "Acao de memoria: ha uma proposta " +
+                    "aguardando Guardar/Nao guardar; " +
+                    "peca a confirmacao sem afirmar " +
+                    "que ja guardou.",
+            )
+            tool.memorySave != null -> appendLine(
+                "Acao de memoria: a pessoa confirmou " +
+                    "guardar; confirme de forma curta.",
+            )
+            tool.memoryDismiss != null -> appendLine(
+                "Acao de memoria: a pessoa recusou " +
+                    "guardar; confirme de forma curta.",
+            )
+            tool.memoryForget != null -> appendLine(
+                "Acao de memoria: esquecer o fato " +
+                    "pedido; confirme de forma curta.",
+            )
+        }
+    }.trim()
+
+    /** Voz unica online: Kilo como Rei. A ferramenta
+     * local/AniList/Kitsu pode buscar dado e card,
+     * mas quem escreve a resposta e sempre o Kilo.
+     * Se o Kilo falhar, nao finge com template
+     * local: avisa a falha e arma o retry. */
+    private suspend fun kiloRespondeTudoOnline(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply {
+        val tool = if (
+            kiloPrecisaFerramenta(rawQuestion, session)
+        ) {
+            kiloToolMode = true
+            try {
+                reply(
+                    rawQuestion, personality, session,
+                    memories, memoryEnabled,
+                )
+            } finally {
+                kiloToolMode = false
+            }
+        } else {
+            null
+        }
+        val resposta = kiloPerguntar(
+            rawQuestion, session, tool,
+        )
+        val titulo = tool?.focusTitle
+            ?: tituloVivoConversa(session)
+        if (resposta == null) {
+            val base = tool ?: ReiIaReply(
+                text = "",
+                chips = defaultChips(),
+                context = session.context,
+            )
+            return base.copy(
+                text = "Não consegui responder agora. " +
+                    "Tenta de novo que eu respondo.",
+                originLabel = "Consulta ao Kilo",
+                chips = (
+                    listOf("Tenta de novo") + base.chips
+                    ).distinct().take(3),
+                focusTitle = titulo,
+                context = (
+                    base.context ?: session.context
+                    ).copy(
+                    pendingRequest =
+                        rawQuestion.trim().take(300),
+                    fallbackStreak = 0,
+                ),
+            )
+        }
+        if (tool != null) {
+            return tool.copy(
+                text = resposta,
+                originLabel = "Consulta ao Kilo",
+                cards = tool.cards.distinctBy {
+                    it.aniListId ?: it.title.lowercase()
+                },
+                chips = tool.chips.ifEmpty {
+                    defaultChips()
+                },
+                focusTitle = titulo,
+                context = (
+                    tool.context ?: session.context
+                    ).copy(fallbackStreak = 0),
+            )
+        }
+        return ReiIaReply(
+            text = resposta,
+            chips = defaultChips(),
+            originLabel = "Consulta ao Kilo",
+            focusTitle = titulo,
+            context = session.context.copy(
+                pendingSlot = null,
+                fallbackStreak = 0,
+                pendingRequest = null,
+                focusTitle = titulo
+                    ?: session.context.focusTitle,
+                communityTitle = titulo
+                    ?: session.context.communityTitle,
+                seedTitle = titulo
+                    ?: session.context.seedTitle,
+            ),
+        )
+    }
+
     private suspend fun kiloPerguntar(
         rawQuestion: String,
         session: ReiIaSession,
+        tool: ReiIaReply? = null,
     ): String? {
         val ask = kiloAsk ?: return null
         if (!kiloEstaOnline() || kiloTentado) {
@@ -4581,13 +4924,20 @@ class ReiIaBrain(
         }
         kiloTentado = true
         // Memoria de conversa online sem dado pessoal
-        // desnecessario: so o titulo em foco acompanha
-        // a pergunta atual (pronome nao se perde);
-        // historico, biblioteca e memorias nao saem.
-        val titulo = tituloVivoConversa(session)
+        // desnecessario: titulo em foco, ultima fala
+        // quando a pergunta e sobre ela e resumo da
+        // ferramenta quando houve dado/card. Historico
+        // inteiro, biblioteca inteira e memorias nao
+        // saem do aparelho.
+        val titulo = tool?.focusTitle
+            ?: tituloVivoConversa(session)
+        val qNorm = normalizeInformal(rawQuestion)
         val ultimaFalaRei = if (
-            isExplainContextQuestion(
-                normalizeInformal(rawQuestion),
+            isExplainContextQuestion(qNorm) ||
+            qNorm in setOf("porque", "por que") ||
+            containsAny(
+                qNorm, "nao era isso", "quis dizer",
+                "queria dizer",
             )
         ) {
             session.history.asReversed()
@@ -4610,14 +4960,33 @@ class ReiIaBrain(
                 )
             }
         }
-        val pergunta = if (contexto.isBlank()) {
-            rawQuestion.trim()
-        } else {
-            contexto + "Pergunta atual: " +
-                rawQuestion.trim()
+        val pergunta = buildString {
+            if (contexto.isNotBlank()) {
+                append(contexto)
+            }
+            append("Pergunta atual: ")
+            append(rawQuestion.trim())
+            if (tool != null) {
+                appendLine()
+                appendLine()
+                appendLine(
+                    "Dados de ferramenta do app para " +
+                        "voce montar a resposta como " +
+                        "Rei. Use estes fatos, nao copie " +
+                        "o resultado como template e nao " +
+                        "invente titulo, nota, episodio, " +
+                        "data ou status alem deles. Se " +
+                        "houver cards, escolha e explique " +
+                        "pelos criterios da pergunta; se " +
+                        "a ferramenta nao achou ou " +
+                        "falhou, diga o motivo exato e " +
+                        "ofereca o proximo passo.",
+                )
+                append(resumoFerramentaKilo(tool))
+            }
         }
         return try {
-            ask(pergunta.take(1000))
+            ask(pergunta.take(3000))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {

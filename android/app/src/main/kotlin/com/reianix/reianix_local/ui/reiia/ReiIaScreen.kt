@@ -275,11 +275,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 continueWatching = { viewModel.continueWatching.value },
             ),
             ReiIaKnowledge(context.applicationContext),
-            // Kilo (Reinan 2026-12-27): online no
-            // controle da pergunta geral/dificil, direto
-            // do celular, sem chave; so a pergunta atual
-            // sai do aparelho. Offline o Rei local
-            // normal controla, sem chamar o Kilo.
+            // Kilo (Reinan 2026-12-27): online responde
+            // tudo como Rei, direto do celular, sem
+            // chave; local/AniList/Kitsu so ferramenta
+            // de dado/card. Offline o Rei local so faz
+            // o simples/biblioteca ou pede internet.
             kiloAsk = { pergunta ->
                 ReiKiloClient.ask(pergunta)
             },
