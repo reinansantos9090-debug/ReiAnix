@@ -114,6 +114,14 @@ class ReiIaBrain(
     // responder. Neste modo ele nunca e a voz final e
     // nunca chama o Kilo por dentro.
     private var kiloToolMode = false
+    // Retry verdadeiro reusa os cards da falha
+    // anterior (juiz 2026-12-27): "tenta de novo"
+    // nao repesquisa as 4 fontes nem troca os
+    // cards que ja estavam certos na tela; so
+    // chama o Kilo de novo com o mesmo contexto.
+    private var cardsReusoRetry: List<AiAnimeCard> =
+        emptyList()
+    private var perguntaReusoRetry: String? = null
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
     // nao reseta o filtro); turno novo reseta.
@@ -353,6 +361,9 @@ class ReiIaBrain(
                 normalizeInformal(originalRetry) !=
                 normalizeInformal(rawQuestion)
             ) {
+                cardsReusoRetry = prevFalha?.cards
+                    .orEmpty()
+                perguntaReusoRetry = originalRetry
                 return reply(
                     originalRetry, personality,
                     sessionPt.copy(
@@ -4976,19 +4987,10 @@ class ReiIaBrain(
     ): String = buildString {
         tool.sourceLabel?.takeIf { it.isNotBlank() }
             ?.let { appendLine("Fonte: $it") }
-        // Sem a frase-template de titulos ancorando
-        // o Kilo na lista; fatos dos cards vao abaixo.
-        val textoFerramenta = tool.text.trim()
-            .replace(
-                Regex("(?m)^Achei esses[^\n]*\n?"),
-                "",
-            ).trim()
-        if (textoFerramenta.isNotBlank()) {
-            appendLine(
-                "Resultado da ferramenta: " +
-                    textoFerramenta.take(1600),
-            )
-        }
+        // Cards PRIMEIRO (juiz 2026-12-27): o corte
+        // do prompt nunca pode comer os cards, que
+        // sao o contexto da recomendacao. O texto da
+        // ferramenta vai depois e curto.
         if (tool.cards.isNotEmpty()) {
             appendLine(
                 "Cards que ja serao anexados " +
@@ -5022,11 +5024,22 @@ class ReiIaBrain(
                     }?.let {
                         append(
                             ", detalhe " +
-                                it.trim().take(180),
+                                it.trim().take(120),
                         )
                     }
                     appendLine()
                 }
+        }
+        val textoFerramenta = tool.text.trim()
+            .replace(
+                Regex("(?m)^Achei esses[^\n]*\n?"),
+                "",
+            ).trim()
+        if (textoFerramenta.isNotBlank()) {
+            appendLine(
+                "Resultado da ferramenta: " +
+                    textoFerramenta.take(700),
+            )
         }
         if (tool.linkBoxes.isNotEmpty()) {
             appendLine("Caixinhas da comunidade anexadas:")
@@ -5241,8 +5254,28 @@ class ReiIaBrain(
         memoryEnabled: Boolean,
     ): ReiIaReply {
         val inicioTurnoMs = System.currentTimeMillis()
+        val reusoCards = cardsReusoRetry.takeIf {
+            it.isNotEmpty() &&
+                perguntaReusoRetry?.let { p ->
+                    normalizeInformal(p) ==
+                        normalizeInformal(rawQuestion)
+                } == true
+        }
+        if (reusoCards != null) {
+            cardsReusoRetry = emptyList()
+            perguntaReusoRetry = null
+        }
         suspend fun ferramentaPrincipal(): ReiIaReply? =
-            if (
+            if (reusoCards != null) {
+                ReiIaReply(
+                    text = "Achei esses: " +
+                        reusoCards.joinToString(", ") {
+                            it.title
+                        } + ".",
+                    chips = defaultChips(),
+                    cards = reusoCards,
+                )
+            } else if (
             pedidoKitsu(normalizeInformal(rawQuestion))
         ) {
             kitsuToolReply(rawQuestion)
@@ -5297,9 +5330,10 @@ class ReiIaBrain(
             "somente anilist", "apenas anilist",
             "so no anilist",
         )
-        val precisaPesquisa =
+        val precisaPesquisa = reusoCards == null && (
             kiloPrecisaFerramenta(rawQuestion, session) ||
                 pedidoKitsu(qNormFontes)
+            )
         var extrasFontes = ""
         var kitsuCardsFontes: List<AiAnimeCard> =
             emptyList()
@@ -5416,30 +5450,77 @@ class ReiIaBrain(
                             }.getOrNull()
                         }
                     }
-                    val base = principal.await()
-                    val kitsuCards = when (
-                        val r = kitsuExtra.await()
-                    ) {
-                        is AiResult.Ok -> r.value
-                        else -> emptyList()
+                    // Principal preservada (juiz
+                    // 2026-12-27): extra lento nunca
+                    // derruba o resultado principal.
+                    // Principal tem ate 8s; extras so
+                    // entram se terminarem numa graca
+                    // curta depois dela.
+                    val base = withTimeoutOrNull(8_000L) {
+                        principal.await()
+                    } ?: run {
+                        principal.cancel()
+                        ReiIaReply(
+                            text = "A pesquisa principal " +
+                                "demorou demais e eu " +
+                                "parei ela no limite " +
+                                "para nao travar. Diga " +
+                                "isso com honestidade e " +
+                                "ofereca tentar de novo, " +
+                                "sem inventar resultado.",
+                            chips = defaultChips(),
+                        )
                     }
-                    val extras = buildString {
-                        if (kitsuCards.isNotEmpty()) {
-                            appendLine(
-                                "Pesquisa paralela no " +
-                                    "Kitsu achou: " +
-                                    kitsuCards.joinToString(
-                                        ", ",
-                                    ) { it.title } + ".",
-                            )
+                    val extrasPar = withTimeoutOrNull(
+                        1_500L,
+                    ) {
+                        val kc = when (
+                            val r = kitsuExtra.await()
+                        ) {
+                            is AiResult.Ok -> r.value
+                            else -> emptyList()
                         }
-                        wikiExtra.await()
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { appendLine(it) }
-                        wikidataExtra.await()
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { appendLine(it) }
-                    }.trim()
+                        val ex = buildString {
+                            if (kc.isNotEmpty()) {
+                                appendLine(
+                                    "Pesquisa paralela " +
+                                        "no Kitsu achou: " +
+                                        kc.joinToString(
+                                            ", ",
+                                        ) { it.title } +
+                                        ".",
+                                )
+                            }
+                            wikiExtra.await()
+                                ?.takeIf {
+                                    it.isNotBlank()
+                                }
+                                ?.let {
+                                    appendLine(
+                                        it.take(400),
+                                    )
+                                }
+                            wikidataExtra.await()
+                                ?.takeIf {
+                                    it.isNotBlank()
+                                }
+                                ?.let {
+                                    appendLine(
+                                        it.take(400),
+                                    )
+                                }
+                        }.trim()
+                        kc to ex
+                    }
+                    if (extrasPar == null) {
+                        kitsuExtra.cancel()
+                        wikiExtra.cancel()
+                        wikidataExtra.cancel()
+                    }
+                    val kitsuCards =
+                        extrasPar?.first ?: emptyList()
+                    val extras =
+                        extrasPar?.second ?: "" 
                     // Extras entram DEPOIS dos filtros
                     // de card compativel, para nao
                     // serem apagados nem derrubarem o
@@ -5504,7 +5585,8 @@ class ReiIaBrain(
                 val quantidade = parseQuantity(q)
                     ?.coerceIn(1, REI_MAX_CARDS) ?: 3
                 val retryCards = when (
-                    val r = gateway.recomendarAniList(
+                    val r = withTimeoutOrNull(6_000L) {
+                        gateway.recomendarAniList(
                         genre = generos.firstOrNull(),
                         limit = quantidade,
                         avoidGenres = avoidedGenres(q),
@@ -5519,8 +5601,10 @@ class ReiIaBrain(
                         noMovies = c.noMovies,
                         finishedOnly = c.finishedOnly,
                         releasingOnly = c.releasingOnly,
-                        poucoConhecido = c.poucoConhecido,
-                    )
+                            poucoConhecido =
+                                c.poucoConhecido,
+                        )
+                    }
                 ) {
                     is AiResult.Ok -> r.value
                     else -> emptyList()
@@ -5650,6 +5734,111 @@ class ReiIaBrain(
                 )
             }
         }
+        // Rotacao de recomendacao (Reinan
+        // 2026-12-27, comparando com a Nyx): mesma
+        // pergunta nao devolve os mesmos titulos.
+        // Se algum card ja foi mostrado nesta
+        // conversa, busca pool compativel excluindo
+        // os ja mostrados (mesmos filtros: genero,
+        // episodios, formato, ano, nota) e troca
+        // pelos novos; sem pool novo, mantem.
+        if (tool != null && tool.cards.isNotEmpty() &&
+            reusoCards == null &&
+            !pedidoKitsu(qNormFontes) &&
+            containsAny(
+                qNormFontes,
+                "recomenda", "indica", "sugere",
+                "quero um anime", "quero uma anime",
+                "anime de",
+            )
+        ) {
+            val mostrados = session.history
+                .filter { !it.fromUser }
+                .flatMap { it.cards }
+            val titulosMostrados = mostrados
+                .map { it.title.lowercase() }.toSet()
+            if (tool.cards.any {
+                    it.title.lowercase() in
+                        titulosMostrados
+                }
+            ) {
+                val cRot = recConstraints(qNormFontes)
+                val generosRot =
+                    generosPedidos(qNormFontes).toList()
+                val quantidadeRot =
+                    parseQuantity(qNormFontes)
+                        ?.coerceIn(1, REI_MAX_CARDS)
+                        ?: tool.cards.size
+                val excluirIds = (
+                    mostrados.mapNotNull { it.aniListId } +
+                        tool.cards.mapNotNull {
+                            it.aniListId
+                        }
+                    ).toSet()
+                val pool = when (
+                    val r = withTimeoutOrNull(6_000L) {
+                        gateway.recomendarAniList(
+                            genre =
+                                generosRot.firstOrNull(),
+                            limit = quantidadeRot + 8,
+                            excludeAniListIds =
+                                excluirIds,
+                            avoidGenres =
+                                avoidedGenres(
+                                    qNormFontes,
+                                ),
+                            extraGenres =
+                                generosRot.drop(1),
+                            yearFrom = cRot.yearFrom,
+                            yearTo = cRot.yearTo,
+                            minScore = cRot.minScore,
+                            maxScore = cRot.maxScore,
+                            minEpisodes =
+                                cRot.minEpisodes,
+                            maxEpisodes =
+                                cRot.maxEpisodes,
+                            movieOnly = cRot.movieOnly,
+                            noMovies = cRot.noMovies,
+                            finishedOnly =
+                                cRot.finishedOnly,
+                            releasingOnly =
+                                cRot.releasingOnly,
+                            poucoConhecido =
+                                cRot.poucoConhecido,
+                        )
+                    }
+                ) {
+                    is AiResult.Ok -> r.value
+                    else -> emptyList()
+                }
+                val novos = pool.filter {
+                    cardCompativelPedido(
+                        it, rawQuestion,
+                    ) && it.title.lowercase() !in
+                        titulosMostrados
+                }
+                if (novos.isNotEmpty()) {
+                    val naoMostrados = tool.cards
+                        .filter {
+                            it.title.lowercase() !in
+                                titulosMostrados
+                        }
+                    val trocados = (
+                        novos + naoMostrados
+                        ).distinctBy {
+                        it.aniListId
+                            ?: it.title.lowercase()
+                    }.take(quantidadeRot)
+                    tool = tool.copy(
+                        cards = trocados,
+                        text = "Achei esses: " +
+                            trocados.joinToString(
+                                ", ",
+                            ) { it.title } + ".",
+                    )
+                }
+            }
+        }
         val resposta = kiloPerguntar(
             rawQuestion, session, tool,
         )
@@ -5673,9 +5862,23 @@ class ReiIaBrain(
                 chips = defaultChips(),
                 context = session.context,
             )
+            val motivoKilo = ReiKiloClient
+                .lastFailureReason?.takeIf {
+                    System.currentTimeMillis() -
+                        ReiKiloClient.lastFailureAtMs <
+                        120_000L
+                }
             return base.copy(
-                text = "Não consegui responder agora. " +
-                    "Tenta de novo que eu respondo.",
+                text = "Não consegui responder agora" +
+                    if (motivoKilo.isNullOrBlank()) {
+                        ". Tenta de novo que eu " +
+                            "respondo."
+                    } else {
+                        " porque o Kilo falhou " +
+                            "($motivoKilo). Tenta de " +
+                            "novo que eu respondo com " +
+                            "os mesmos cards."
+                    },
                 originLabel = "Consulta ao Kilo",
                 chips = (
                     listOf("Tenta de novo") + base.chips
@@ -5807,12 +6010,46 @@ class ReiIaBrain(
             }
         }
         return try {
-            ask(pergunta.take(3000))
+            ask(enxugarPromptKilo(pergunta))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
             null
         }?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Prompt enxuto com cards preservados (juiz
+     * 2026-12-27): o corte antigo em 3000 cortava o
+     * fim, onde ficavam os cards. Aqui o teto e
+     * 2600 e o que sai e o meio (texto longo da
+     * ferramenta), nunca pergunta nem linhas de
+     * card.
+     */
+    private fun enxugarPromptKilo(
+        pergunta: String,
+    ): String {
+        if (pergunta.length <= 2600) return pergunta
+        val linhas = pergunta.lineSequence().toList()
+        val cards = linhas.filter {
+            it.trimStart().startsWith("- ")
+        }
+        val cabeca = linhas.takeWhile {
+            !it.trimStart().startsWith("- ")
+        }.joinToString("\n").take(1400)
+        val resto = linhas.filter {
+            !it.trimStart().startsWith("- ")
+        }.joinToString("\n")
+            .removePrefix(cabeca)
+            .take(500)
+        return buildString {
+            append(cabeca)
+            appendLine()
+            cards.take(8).forEach {
+                appendLine(it.take(240))
+            }
+            append(resto)
+        }.trim().take(2600)
     }
 
     private suspend fun kiloControlaOnline(

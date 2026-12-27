@@ -2014,6 +2014,190 @@ class ReiIaBrainHarnessTest {
         println("HARNESS quatro-fontes-paralelo PASS")
     }
 
+    // Print 10800 + Nyx varia e Rei repete
+    // (2026-12-27): mesma pergunta de romance
+    // nao devolve os mesmos titulos, retry reusa
+    // os cards sem repesquisar, e o prompt do
+    // Kilo leva os cards do caso exato.
+    @Test
+    fun `rotacao recomendacao e retry reusa cards`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val gw = FakeGateway()
+        gw.filtrarAniPorCriterios = true
+        gw.ani = listOf(
+            AiAnimeCard(
+                0, "Your Lie in April", 2014,
+                listOf("Romance", "Drama"), "8.6",
+                aniListId = 20665, episodes = 22,
+            ),
+            AiAnimeCard(
+                0,
+                "Rascal Does Not Dream of Bunny " +
+                    "Girl Senpai",
+                2018, listOf("Romance"), "8.2",
+                aniListId = 101291, episodes = 13,
+            ),
+            AiAnimeCard(
+                0, "Charlotte", 2015,
+                listOf("Romance", "Drama"), "7.7",
+                aniListId = 20997, episodes = 13,
+            ),
+            AiAnimeCard(
+                0, "Toradora!", 2008,
+                listOf("Romance", "Comedy"), "8.0",
+                aniListId = 4224, episodes = 25,
+            ),
+            AiAnimeCard(
+                0, "Anohana", 2011,
+                listOf("Romance", "Drama"), "8.3",
+                aniListId = 9989, episodes = 11,
+            ),
+            AiAnimeCard(
+                0, "Plastic Memories", 2015,
+                listOf("Romance", "Drama"), "7.9",
+                aniListId = 20839, episodes = 13,
+            ),
+            AiAnimeCard(
+                0, "Violet Evergarden", 2018,
+                listOf("Romance", "Drama"), "8.6",
+                aniListId = 21827, episodes = 13,
+            ),
+        )
+        val prompts = mutableListOf<String>()
+        var kiloResposta: String? =
+            "Indico esses porque ligam romance " +
+                "que faz chorar com menos de 24 " +
+                "episodios e sem filme, motivo de " +
+                "cada um explicado com calma."
+        val brain = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = { pergunta ->
+                prompts += pergunta
+                kiloResposta
+            },
+            kiloOnline = { true },
+            wikiAsk = { _, fonte ->
+                "Segundo a fonte $fonte: romance."
+            },
+        )
+        val pergunta = "1. Quero um anime de " +
+            "romance que faça chorar, mas não " +
+            "quero filme, não quero final triste " +
+            "demais e tem que ter menos de 24 " +
+            "episódios. O que você indica e por quê?"
+        val r1 = runBlocking {
+            brain.reply(
+                pergunta, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "cards caso exato: ${r1.cards}",
+            r1.cards.isNotEmpty() &&
+                r1.cards.all {
+                    (it.episodesOrDetail ?: 99) < 24
+                },
+        )
+        assertTrue(
+            "prompt leva cards: ${prompts.last()}",
+            prompts.last().contains(
+                r1.cards.first().title,
+            ),
+        )
+        // Mesma pergunta de novo, com historico:
+        // titulos variam (rotacao tipo Nyx), sem
+        // repetir os ja mostrados e respeitando
+        // o filtro de episodios.
+        val sessao2 = ReiIaSession(
+            history = listOf(
+                ReiIaMessage("u1", true, pergunta),
+                ReiIaMessage(
+                    "r1", false, r1.text,
+                    cards = r1.cards,
+                ),
+            ),
+            context = r1.context
+                ?: ReiConversationContext(),
+        )
+        val r2 = runBlocking {
+            brain.reply(
+                pergunta, ReiIaPersonality.AMIGAVEL,
+                sessao2, emptyList(), true,
+            )
+        }
+        val titulos1 = r1.cards.map { it.title }.toSet()
+        assertTrue(
+            "variou: ${r2.cards.map { it.title }} " +
+                "vs $titulos1",
+            r2.cards.isNotEmpty() &&
+                r2.cards.none {
+                    it.title in titulos1
+                } &&
+                r2.cards.all {
+                    (it.episodesOrDetail ?: 99) < 24
+                },
+        )
+        // Kilo falha com cards certos: aviso
+        // honesto; "tenta de novo" reusa os
+        // mesmos cards sem repesquisar AniList.
+        kiloResposta = null
+        val falha = runBlocking {
+            brain.reply(
+                pergunta, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            falha.text.contains(
+                "Não consegui responder agora",
+            ),
+        )
+        assertTrue(falha.cards.isNotEmpty())
+        val chamadasAntes = gw.calls.count {
+            it.startsWith("recomendarAniList")
+        }
+        kiloResposta =
+            "Agora respondo com os mesmos cards, " +
+                "motivo de cada um."
+        val sessaoRetry = ReiIaSession(
+            history = listOf(
+                ReiIaMessage("u2", true, pergunta),
+                ReiIaMessage(
+                    "r2", false, falha.text,
+                    cards = falha.cards,
+                ),
+            ),
+            context = falha.context
+                ?: ReiConversationContext(),
+        )
+        val retry = runBlocking {
+            brain.reply(
+                "tenta de novo",
+                ReiIaPersonality.AMIGAVEL,
+                sessaoRetry, emptyList(), true,
+            )
+        }
+        assertEquals(
+            "retry reusa cards",
+            falha.cards.map { it.title },
+            retry.cards.map { it.title },
+        )
+        assertEquals(
+            "retry nao repesquisa AniList: " +
+                gw.calls,
+            chamadasAntes,
+            gw.calls.count {
+                it.startsWith("recomendarAniList")
+            },
+        )
+        println("HARNESS rotacao-retry-cards PASS")
+    }
+
     // Wikipedia/Wikidata como ferramenta do Kilo:
     // fonte pronta entra no prompt, voz e do Kilo.
     @Test
