@@ -4058,7 +4058,7 @@ class ReiIaBrain(
             ) && containsAny(
                 q, "assistir", "streaming",
             ) && containsAny(
-                q, "online", "streaming", "da pra",
+                q, "online", "streaming", "da pra", "da para",
                 "consigo", "posso", "consegue",
                 "significa", "ajuda assistir",
                 "ajudar assistir", "tem como",
@@ -4332,7 +4332,7 @@ class ReiIaBrain(
             q, "online", "streaming", "catalogo",
         )
         val perguntaApp = containsAny(
-            q, "da pra", "consigo", "posso",
+            q, "da pra", "da para", "consigo", "posso",
             "consegue", "significa", "tem como",
             "ajuda assistir", "ajudar assistir",
             "e pra assistir", "nao pra assistir",
