@@ -5352,7 +5352,8 @@ class ReiIaBrain(
         // Fonte nomeada: resposta curta de verdade,
         // teto pos-Kilo em frases completas.
         if (resposta != null &&
-            (tool?.cards?.isNotEmpty() == true ||
+            ((tool?.cards?.isNotEmpty() == true &&
+                tool.text.startsWith("Achei")) ||
                 tool?.originLabel in
             setOf(
                 "Consulta ao Kitsu",
