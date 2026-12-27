@@ -5389,6 +5389,37 @@ class ReiIaBrain(
                 },
             )
         }
+        // "So AniList, sem Kitsu": card do Kitsu
+        // nao entra nem pelo fallback do gateway.
+        if (tool != null && containsAny(
+                normalizeInformal(rawQuestion),
+                "so do anilist", "so anilist",
+                "sem kitsu", "nao quero kitsu",
+                "nada de kitsu",
+            )
+        ) {
+            val semKitsu = tool.cards.filter {
+                it.detail?.contains(
+                    "Fonte: Kitsu", true,
+                ) != true
+            }
+            if (semKitsu.size != tool.cards.size) {
+                tool = tool.copy(
+                    cards = semKitsu,
+                    text = if (semKitsu.isEmpty()) {
+                        "Pesquisei no AniList e nao " +
+                            "achei anime que caiba " +
+                            "nesses filtros. " +
+                            "Responda curto e direto."
+                    } else {
+                        "Achei esses: " +
+                            semKitsu.joinToString(", ") {
+                                it.title
+                            } + "."
+                    },
+                )
+            }
+        }
         var resposta = kiloPerguntar(
             rawQuestion, session, tool,
         )
