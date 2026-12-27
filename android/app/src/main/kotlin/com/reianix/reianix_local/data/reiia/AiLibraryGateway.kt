@@ -232,6 +232,16 @@ interface ReiIaGateway {
         avoidTags: List<String> = emptyList(),
     ): AiResult<List<AiAnimeCard>>
 
+    /** Fonte pedida e ordem: recomendacao direto
+     * do Kitsu (discover por categoria/formato). */
+    suspend fun recomendarKitsu(
+        genre: String?, extraGenres: List<String>,
+        limit: Int, avoidGenres: Set<String>,
+        maxEpisodes: Int?, minEpisodes: Int?,
+        noMovies: Boolean, movieOnly: Boolean,
+    ): AiResult<List<AiAnimeCard>> =
+        AiResult.Empty("Kitsu indisponivel.")
+
     suspend fun parecidosAniList(
         seedAniListId: Int,
         shortOnly: Boolean = false,
@@ -1206,6 +1216,33 @@ class AiLibraryGateway(
      * recomendacao AniList. Categoria do Kitsu e
      * OU na API, entao o pos-filtro exige todos os
      * generos pedidos nos generos reais do card. */
+    override suspend fun recomendarKitsu(
+        genre: String?, extraGenres: List<String>,
+        limit: Int, avoidGenres: Set<String>,
+        maxEpisodes: Int?, minEpisodes: Int?,
+        noMovies: Boolean, movieOnly: Boolean,
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val cards = recomendarKitsuFallback(
+            genre = genre, extraGenre = null,
+            extraGenres = extraGenres,
+            cap = limit.coerceIn(1, REI_MAX_CARDS),
+            shortOnly = false, longOnly = false,
+            avoidGenres = avoidGenres,
+            yearFrom = null, yearTo = null,
+            minScore = null, maxScore = null,
+            minEpisodes = minEpisodes,
+            maxEpisodes = maxEpisodes,
+            movieOnly = movieOnly, noMovies = noMovies,
+            finishedOnly = false, releasingOnly = false,
+        )
+        if (cards.isEmpty()) {
+            AiResult.Empty(
+                "Pesquisei no Kitsu e nao achei " +
+                    "anime que caiba nesses filtros.",
+            )
+        } else AiResult.Ok(cards)
+    }
+
     private fun genreSame(a: String, b: String): Boolean {
         fun norm(x: String) = x.lowercase()
             .replace("-", "").replace(" ", "")

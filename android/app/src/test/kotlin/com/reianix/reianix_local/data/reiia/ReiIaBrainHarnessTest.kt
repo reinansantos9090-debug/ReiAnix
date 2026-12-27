@@ -197,6 +197,26 @@ class ReiIaBrainHarnessTest {
         tags: List<String>, avoidTags: List<String>, // seq42
     ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; calls += "maxEpisodesAni:$maxEpisodes"; calls += "noMoviesAni:$noMovies"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { card -> card.statusLabel != "NOT_YET_RELEASED" && (card.aniListId ?: 0) !in excludeAniListIds && (!filtrarAniPorCriterios || ( (!noMovies || card.detail?.contains("Filme", true) != true) && (maxEpisodes == null || (card.episodesOrDetail ?: Int.MAX_VALUE) <= maxEpisodes) && (genre.isNullOrBlank() || genre in card.genres) && (listOfNotNull(extraGenre) + extraGenres).all { it in card.genres } && card.genres.none { it in avoidGenres })) }.take(limit)) }
 
+    override suspend fun recomendarKitsu(
+        genre: String?, extraGenres: List<String>,
+        limit: Int, avoidGenres: Set<String>,
+        maxEpisodes: Int?, minEpisodes: Int?,
+        noMovies: Boolean, movieOnly: Boolean,
+    ): AiResult<List<AiAnimeCard>> {
+        calls += "recomendarKitsu:$limit:$genre"
+        return AiResult.Ok(
+            listOf(
+                AiAnimeCard(
+                    0, "Anime do Kitsu", 2020,
+                    listOf("Romance"), "★ 8,5",
+                    detail = "12 episódios · Série · " +
+                        "Fonte: Kitsu",
+                    episodes = 12,
+                ),
+            ).take(limit),
+        )
+    }
+
     override suspend fun parecidosAniList(
         seedAniListId: Int,
         shortOnly: Boolean,
@@ -1913,6 +1933,53 @@ class ReiIaBrainHarnessTest {
             termos.all { it.contains("isekai") },
         )
         println("HARNESS wikipedia-kilo PASS")
+    }
+
+    // Print 10779 Kitsu: fonte pedida e ordem,
+    // card do Kitsu e resposta curta, sem textao.
+    @Test
+    fun `kitsu pedido recomenda card curto`() {
+        val gw = FakeGateway()
+        val prompts = mutableListOf<String>()
+        fun ask(q: String) = runBlocking {
+            ReiIaBrain(
+                gw,
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { pergunta ->
+                    prompts += pergunta
+                    "Consigo sim. Te recomendo " +
+                        "Anime do Kitsu."
+                },
+                kiloOnline = { true },
+            ).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        val r = ask(
+            "minha pergunta é voce consegue " +
+                "pesquisar no kitsu e me recomenda " +
+                "um anime de la?",
+        )
+        assertTrue(
+            "chamou kitsu: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+        assertEquals(1, r.cards.size)
+        assertEquals("Anime do Kitsu", r.cards[0].title)
+        assertTrue(
+            "prompt curto: ${prompts.last()}",
+            prompts.last().contains("curto e direto"),
+        )
+        val r2 = ask(
+            "voce consegue fazer pesquisa no kitsu ne?",
+        )
+        assertTrue(r2.text.length < 120)
+        println("HARNESS kitsu-pedido PASS")
     }
 
     @Test

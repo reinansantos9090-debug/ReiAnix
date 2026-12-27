@@ -2961,17 +2961,10 @@ class ReiIaBrain(
                     "capa que faltou na biblioteca. " +
                     "Nenhuma das duas traz episódio " +
                     "nem entra na sua biblioteca."
-            "kitsu" in q ->
-                "A Kitsu aqui é só complemento de " +
-                    "catálogo: quando falta metadado " +
-                    "ou uma capa boa de um anime da " +
-                    "biblioteca, o ReiAnix consulta " +
-                    "ela em leitura pública, sem " +
-                    "conta e sem sincronizar nada. " +
-                    "A fonte principal continua o " +
-                    "AniList, e episódio ela não " +
-                    "traz — episódio é o arquivo do " +
-                    "seu aparelho."
+            "kitsu" in q && !pedidoKitsu(q) ->
+                "Consigo pesquisar no Kitsu sim. " +
+                    "Quer que eu recomende um " +
+                    "anime de lá?"
             containsAny(
                 q, "anipub", "shikimori",
             ) ->
@@ -4682,6 +4675,67 @@ class ReiIaBrain(
      * contexto/correcao/retry ou seguranca. Meta,
      * conversa, streaming e onde assistir vao
      * direto ao Kilo, sem template local no meio. */
+    /** Fonte pedida e ordem (print 10779):
+     * "pesquisar no kitsu e me recomenda um
+     * anime de la" e pedido de recomendacao
+     * DO Kitsu, nao pergunta sobre o Kitsu. */
+    private fun pedidoKitsu(q: String): Boolean =
+        "kitsu" in q && containsAny(
+            q, "recomenda", "recomendar", "indica",
+            "indicar", "sugere", "sugerir",
+            "pesquisa", "pesquisar", "procura",
+            "procurar", "busca", "buscar",
+            "de la", "do kitsu", "no kitsu",
+        ) && containsAny(
+            q, "anime", "recomenda", "indica",
+            "sugere", "de la",
+        )
+
+    private suspend fun kitsuToolReply(
+        rawQuestion: String,
+    ): ReiIaReply {
+        val q = normalizeInformal(rawQuestion)
+        val c = recConstraints(q)
+        val generos = generosPedidos(q).toList()
+        val quantidade = parseQuantity(q)
+            ?.coerceIn(1, REI_MAX_CARDS) ?: 1
+        val result = gateway.recomendarKitsu(
+            genre = generos.firstOrNull(),
+            extraGenres = generos.drop(1),
+            limit = quantidade,
+            avoidGenres = avoidedGenres(q),
+            maxEpisodes = c.maxEpisodes,
+            minEpisodes = c.minEpisodes,
+            noMovies = c.noMovies,
+            movieOnly = c.movieOnly,
+        )
+        return when (result) {
+            is AiResult.Ok -> ReiIaReply(
+                text = "Pesquisei no Kitsu e " +
+                    "achei: " + result.value
+                    .joinToString(", ") { it.title } +
+                    ". Responda curto e direto, " +
+                    "sem explicar o Kitsu.",
+                cards = result.value,
+                chips = defaultChips(),
+                originLabel = "Consulta ao Kitsu",
+            )
+            is AiResult.Empty -> ReiIaReply(
+                text = result.message +
+                    " Responda curto e direto.",
+                chips = defaultChips(),
+                originLabel = "Consulta ao Kitsu",
+            )
+            is AiResult.Failure -> ReiIaReply(
+                text = "Nao consegui pesquisar " +
+                    "no Kitsu agora. Responda " +
+                    "curto e direto, sem inventar.",
+                chips = defaultChips(),
+                originLabel = "Consulta ao Kitsu",
+            )
+        }
+    }
+
     private fun kiloPrecisaFerramenta(
         rawQuestion: String,
         session: ReiIaSession,
@@ -4726,6 +4780,7 @@ class ReiIaBrain(
                 """^(?:esse anime|essa anime|ele|ela|isso)?\s*(?:ja )?(?:saiu|lancou|estreou|foi lancado|foi lancada|ja foi lancado|ja foi lancada)(?: sim)?(?: pow| po| cara| mano)?$""",
             ).matches(q)
         ) return true
+        if (pedidoKitsu(q)) return true
         if (containsAny(
                 q, "wikipedia", "wikidata",
                 "pesquisa na internet",
@@ -4963,6 +5018,10 @@ class ReiIaBrain(
         memoryEnabled: Boolean,
     ): ReiIaReply {
         var tool = if (
+            pedidoKitsu(normalizeInformal(rawQuestion))
+        ) {
+            kitsuToolReply(rawQuestion)
+        } else if (
             kiloPrecisaFerramenta(rawQuestion, session)
         ) {
             kiloToolMode = true
@@ -4983,10 +5042,18 @@ class ReiIaBrain(
         // ainda vier incompativel, tira o card em
         // vez de mostrar recomendacao errada. Quem
         // escreve continua sendo o Kilo.
-        if (tool != null && tool.cards.isNotEmpty() &&
-            tool.cards.any {
-                !cardCompativelPedido(it, rawQuestion)
-            }
+        if (tool != null &&
+            (tool.cards.isEmpty() ||
+                tool.cards.any {
+                    !cardCompativelPedido(it, rawQuestion)
+                }) &&
+            pedidoCanonicoRepesquisa(rawQuestion) != null &&
+            containsAny(
+                normalizeInformal(rawQuestion),
+                "recomenda", "indica", "sugere",
+                "quero um anime", "quero uma anime",
+                "anime de",
+            )
         ) {
             val canonico = pedidoCanonicoRepesquisa(
                 rawQuestion,
