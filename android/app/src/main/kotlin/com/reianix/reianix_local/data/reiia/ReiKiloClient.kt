@@ -188,6 +188,28 @@ object ReiKiloClient {
     var lastFailureAtMs: Long = 0L
         private set
 
+    /**
+     * Pre-aquece DNS/TLS com o gateway enquanto a
+     * pesquisa nas fontes roda em paralelo: a
+     * corrida do Kilo comeca com a conexao quente
+     * em vez de pagar o handshake no turno. Nao
+     * manda pergunta, nao gasta cota de modelo.
+     */
+    fun warmUpAsync() {
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val c = URL(
+                    "https://ai-gateway.kilo.ai/",
+                ).openConnection() as HttpURLConnection
+                c.requestMethod = "HEAD"
+                c.connectTimeout = 3_000
+                c.readTimeout = 3_000
+                runCatching { c.responseCode }
+                c.disconnect()
+            }
+        }
+    }
+
     private data class Tentativa(
         val model: String,
         val texto: String?,
@@ -206,7 +228,7 @@ object ReiKiloClient {
         val inicio = System.currentTimeMillis()
         val primeira = corrida(
             MODELS, clean, SYSTEM_PROMPT,
-            maxTokens = 2000, budgetMs = FIRST_RACE_MS,
+            maxTokens = 1600, budgetMs = FIRST_RACE_MS,
         )
         if (!primeira.texto.isNullOrBlank()) {
             lastFailureReason = null
@@ -487,12 +509,18 @@ object ReiKiloClient {
         return JSONObject()
             .put("model", model)
             .put("messages", messages)
-            // 2000 na primeira corrida: o raciocinio
+            // 1600 na primeira corrida: o raciocinio
             // dos modelos gratis conta nos tokens; com
             // teto pequeno a resposta volta vazia
-            // (provado ao vivo). Retry curto usa 1200
-            // com sistema enxuto.
+            // (provado ao vivo), mas teto alto demais
+            // deixa o modelo enrolar gerando. Retry
+            // curto usa 1200 com sistema enxuto.
+            // Temperatura 0.7: natural e variado sem
+            // inventar fato (fato vem dos cards).
             .put("max_tokens", maxTokens)
+            .put("temperature", 0.7)
+            .put("top_p", 0.9)
+            .put("stream", false)
             .toString()
     }
 

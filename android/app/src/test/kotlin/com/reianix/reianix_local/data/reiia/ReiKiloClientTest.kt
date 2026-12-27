@@ -30,7 +30,8 @@ class ReiKiloClientTest {
         assertEquals("kilo-auto/free", json.getString("model"))
         // Teto folgado: raciocinio conta nos tokens e
         // teto pequeno devolve content vazio ao vivo.
-        assertTrue(json.getInt("max_tokens") >= 2000)
+        assertTrue(json.getInt("max_tokens") in 1200..2000)
+        assertTrue(json.getDouble("temperature") in 0.5..0.9)
         val messages = json.getJSONArray("messages")
         assertEquals(2, messages.length())
         assertEquals(

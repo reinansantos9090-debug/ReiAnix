@@ -5254,6 +5254,11 @@ class ReiIaBrain(
         memoryEnabled: Boolean,
     ): ReiIaReply {
         val inicioTurnoMs = System.currentTimeMillis()
+        // Velocidade: aquece a conexao com o Kilo
+        // enquanto a pesquisa roda, sem gastar cota.
+        if (kiloEstaOnline()) {
+            ReiKiloClient.warmUpAsync()
+        }
         val reusoCards = cardsReusoRetry.takeIf {
             it.isNotEmpty() &&
                 perguntaReusoRetry?.let { p ->
