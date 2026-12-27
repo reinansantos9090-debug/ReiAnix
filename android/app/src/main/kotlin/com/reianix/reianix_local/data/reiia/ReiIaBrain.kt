@@ -4978,7 +4978,7 @@ class ReiIaBrain(
             ?.let { appendLine("Fonte: $it") }
         appendLine(
             "Resultado da ferramenta: " +
-                tool.text.trim().take(900),
+                tool.text.trim().take(1600),
         )
         if (tool.cards.isNotEmpty()) {
             appendLine(
@@ -5291,6 +5291,9 @@ class ReiIaBrain(
         val precisaPesquisa =
             kiloPrecisaFerramenta(rawQuestion, session) ||
                 pedidoKitsu(qNormFontes)
+        var extrasFontes = ""
+        var kitsuCardsFontes: List<AiAnimeCard> =
+            emptyList()
         var tool: ReiIaReply? = if (!precisaPesquisa) {
             ferramentaPrincipal()
         } else {
@@ -5416,23 +5419,13 @@ class ReiIaBrain(
                             ?.takeIf { it.isNotBlank() }
                             ?.let { appendLine(it) }
                     }.trim()
-                    when {
-                        base == null && extras.isEmpty() ->
-                            null
-                        base == null -> ReiIaReply(
-                            text = extras,
-                            chips = defaultChips(),
-                            cards = kitsuCards,
-                        )
-                        extras.isEmpty() -> base
-                        else -> base.copy(
-                            text = base.text.trim() +
-                                "\n" + extras,
-                            cards = base.cards.ifEmpty {
-                                kitsuCards
-                            },
-                        )
-                    }
+                    // Extras entram DEPOIS dos filtros
+                    // de card compativel, para nao
+                    // serem apagados nem derrubarem o
+                    // texto da fonte principal.
+                    extrasFontes = extras
+                    kitsuCardsFontes = kitsuCards
+                    base
                 }
             } ?: ReiIaReply(
                 text = "A pesquisa nas fontes demorou " +
@@ -5603,6 +5596,35 @@ class ReiIaBrain(
                             semKitsu.joinToString(", ") {
                                 it.title
                             } + "."
+                    },
+                )
+            }
+        }
+        // Fontes paralelas (Kitsu/Wikipedia/
+        // Wikidata) entram no dado do Kilo depois
+        // dos filtros; card do Kitsu so se o
+        // AniList nao trouxe card compativel e o
+        // card do Kitsu tambem e compativel.
+        if (extrasFontes.isNotBlank() ||
+            kitsuCardsFontes.isNotEmpty()
+        ) {
+            val kitsuBons = kitsuCardsFontes.filter {
+                cardCompativelPedido(it, rawQuestion)
+            }
+            tool = when {
+                tool == null && extrasFontes.isBlank() ->
+                    null
+                tool == null -> ReiIaReply(
+                    text = extrasFontes,
+                    chips = defaultChips(),
+                    cards = kitsuBons,
+                )
+                else -> tool.copy(
+                    text = extrasFontes +
+                        if (extrasFontes.isBlank()) ""
+                        else "\n" + tool.text.trim(),
+                    cards = tool.cards.ifEmpty {
+                        kitsuBons
                     },
                 )
             }
