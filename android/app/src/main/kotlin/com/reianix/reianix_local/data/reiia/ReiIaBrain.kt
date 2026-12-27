@@ -56,6 +56,12 @@ class ReiIaBrain(
      * injeta a leitura real do Android; null aqui =
      * kiloAsk presente conta como online (teste). */
     private val kiloOnline: (() -> Boolean)? = null,
+    /** Wikipedia/Wikidata (desenho Kai, Reinan
+     * 2026-12-27): fonte pronta de fato
+     * enciclopedico direto do celular, sem chave.
+     * AniList/Kitsu seguem fonte de anime. */
+    private val wikiAsk:
+        (suspend (String) -> String?)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -546,6 +552,13 @@ class ReiIaBrain(
         // nunca pergunta "qual anime" com titulo vivo.
         if (pR6Outer) {
             correcaoLancamentoReply(rawQuestion, sessionPt)
+                ?.let { return bordaFinal(it) }
+        }
+        // Fonte pronta pedida pelo nome: Wikipedia/
+        // Wikidata responde com fonte nomeada, Kilo
+        // nao inventa fato enciclopedico.
+        if (pR6Outer) {
+            wikipediaReply(rawQuestion, sessionPt)
                 ?.let { return bordaFinal(it) }
         }
         if (pR6Outer) {
@@ -4218,14 +4231,18 @@ class ReiIaBrain(
                     "o status de lançamento, então " +
                     "não vou afirmar data nem " +
                     "episódios sem confirmação."
-            else ->
+            else -> {
+                val wiki = runCatching {
+                    wikiAsk?.invoke(titulo)
+                }.getOrNull()?.takeIf { it.isNotBlank() }
                 "Foi mal pela confusão — eu estava " +
                     "falando de $titulo. Tentei " +
                     "conferir no AniList e no Kitsu " +
                     "agora e não consegui confirmar " +
-                    "o lançamento, então não vou " +
-                    "inventar. Fala “tenta de " +
-                    "novo” que eu confiro outra vez."
+                    "o lançamento por lá, então não " +
+                    "vou inventar." +
+                    (wiki?.let { " $it" } ?: "")
+            }
         }
         return ReiIaReply(
             text = texto,
@@ -4243,6 +4260,48 @@ class ReiIaBrain(
                 pendingRequest = if (card == null) {
                     rawQuestion.trim().take(300)
                 } else null,
+            ),
+        )
+    }
+
+    /** Pedido explicito de Wikipedia/Wikidata ou
+     * "o que e <termo>" enciclopedico fora de anime:
+     * fonte pronta nomeada; sem resultado, cai pro
+     * fluxo normal (Kilo online / Rei local). */
+    private suspend fun wikipediaReply(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val ask = wikiAsk ?: return null
+        val q = normalizeInformal(rawQuestion)
+        val termo = Regex(
+            """^(?:pesquisa|procura|busca|ve|olha)(?: ai| pra mim| para mim)? (?:na|no) (?:wikipedia|wikidata) (?:sobre |o que e |quem e )?(.+)$""",
+        ).find(q)?.groupValues?.get(1)?.trim()
+            ?: Regex(
+                """^(?:o que diz|que diz) (?:a|o) (?:wikipedia|wikidata) (?:sobre|de|do|da) (.+)$""",
+            ).find(q)?.groupValues?.get(1)?.trim()
+            ?: Regex(
+                """^(?:na|no) (?:wikipedia|wikidata),? (?:o que e|quem e|quem foi) (.+)$""",
+            ).find(q)?.groupValues?.get(1)?.trim()
+            ?: return null
+        if (termo.length < 3 ||
+            termo.split(" ").size > 8
+        ) return null
+        val resposta = try {
+            ask(termo)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            null
+        }?.trim()?.takeIf { it.isNotBlank() }
+            ?: return null
+        return ReiIaReply(
+            text = resposta,
+            chips = defaultChips(),
+            originLabel = "Consulta à Wikipedia",
+            context = session.context.copy(
+                fallbackStreak = 0,
+                pendingRequest = null,
             ),
         )
     }

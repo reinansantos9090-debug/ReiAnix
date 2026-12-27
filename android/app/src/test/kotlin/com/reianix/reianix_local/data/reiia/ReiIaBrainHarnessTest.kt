@@ -1468,6 +1468,43 @@ class ReiIaBrainHarnessTest {
         println("HARNESS kilo-contexto-lancamento PASS")
     }
 
+    // Desenho Kai: Wikipedia/Wikidata fonte pronta
+    // pedida pelo nome; Kilo nao inventa o fato.
+    @Test
+    fun `wikipedia explicita responde com fonte`() {
+        var chamadasKilo = 0
+        var termoWiki = ""
+        val brain = ReiIaBrain(
+            FakeGateway(),
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = {
+                chamadasKilo++
+                "Resposta Kilo"
+            },
+            kiloOnline = { true },
+            wikiAsk = { termo ->
+                termoWiki = termo
+                "Segundo a Wikipedia: isekai é " +
+                    "outro mundo."
+            },
+        )
+        val r = runBlocking {
+            brain.reply(
+                "pesquisa na wikipedia o que é isekai",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(0, chamadasKilo)
+        assertEquals("isekai", termoWiki)
+        assertTrue(
+            r.text.contains("Segundo a Wikipedia"),
+        )
+        println("HARNESS wikipedia-fonte PASS")
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +

@@ -112,6 +112,7 @@ import com.reianix.reianix_local.data.reiia.AiAnimeCard
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiKiloClient
+import com.reianix.reianix_local.data.reiia.ReiWikipediaClient
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiNeural
@@ -277,6 +278,14 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             },
             kiloOnline = {
                 reiEstaOnline(context.applicationContext)
+            },
+            wikiAsk = { termo ->
+                if (reiEstaOnline(
+                        context.applicationContext,
+                    )
+                ) {
+                    ReiWikipediaClient.summary(termo)
+                } else null
             },
         )
     }
