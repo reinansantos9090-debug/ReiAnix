@@ -1505,12 +1505,12 @@ class ReiIaBrainHarnessTest {
         println("HARNESS wikipedia-fonte PASS")
     }
 
-    // Print build 10765: pergunta sobre assistir
-    // online pelo ReiAnix caiu no Kilo e voltou
-    // sem certeza. Verdade do app e rota local
-    // protegida online e offline; Kilo nao chama.
+    // Print build 10765 + modelo inteligencia:
+    // online o Kilo livre responde como Rei com
+    // verdade do app no prompt; offline o Rei
+    // local responde a mesma verdade sem incerteza.
     @Test
-    fun `assistir online pelo reianix responde verdade local`() {
+    fun `assistir online pelo reianix kilo online e verdade local offline`() {
         ReiParaphraseHybrid.init(
             RuntimeEnvironment.getApplication(),
         )
@@ -1522,7 +1522,10 @@ class ReiIaBrainHarnessTest {
             ),
             kiloAsk = {
                 chamadasKilo++
-                "Resposta Kilo sem certeza"
+                "Não é streaming online não. " +
+                    "O ReiAnix reproduz os arquivos " +
+                    "que já estão no teu aparelho " +
+                    "no player dele."
             },
             kiloOnline = { online },
         )
@@ -1564,14 +1567,99 @@ class ReiIaBrainHarnessTest {
                         "não posso confirmar", true,
                     ) || r.text.contains(
                         "não tenho certeza", true,
-                    ) || r.text.startsWith(
-                        "Resposta Kilo",
                     ),
                 )
             }
         }
-        assertEquals(0, chamadasKilo)
+        assertEquals(frases.size, chamadasKilo)
         println("HARNESS assistir-online-reianix PASS")
+    }
+
+    // Modelo inteligencia: online Kilo livre na
+    // conversa/meta/app; local so dado/card/fonte.
+    @Test
+    fun `kilo livre online sem travas desnecessarias`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        var chamadasKilo = 0
+        fun brain(gw: FakeGateway) = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = { pergunta ->
+                chamadasKilo++
+                "Resposta Kilo para: $pergunta"
+            },
+            kiloOnline = { true },
+        )
+        fun ask(
+            gw: FakeGateway,
+            q: String,
+            session: ReiIaSession = ReiIaSession(),
+        ) = runBlocking {
+            brain(gw).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                session, emptyList(), true,
+            )
+        }
+        val livres = listOf(
+            "quem criou você?",
+            "me fala tudo que você consegue fazer?",
+            "você usa algum cérebro em nuvem como Gemini ou Grok?",
+            "como funciona o ReiAnix?",
+            "bleach e boku no hero é curtinho é?",
+            "tô triste hoje, conversa comigo?",
+        )
+        for (q in livres) {
+            val r = ask(FakeGateway(), q)
+            assertTrue(
+                "kilo livre online: $q -> ${r.text}",
+                r.text.startsWith("Resposta Kilo"),
+            )
+        }
+        val explica = ask(
+            FakeGateway(),
+            "me explica nao entendi isso",
+            ReiIaSession(
+                history = listOf(
+                    ReiIaMessage(
+                        "a1", false,
+                        "Eu leio sua biblioteca local.",
+                    ),
+                ),
+            ),
+        )
+        assertTrue(
+            "explica contexto kilo: ${explica.text}",
+            explica.text.contains(
+                "Eu leio sua biblioteca local",
+            ),
+        )
+        assertEquals(livres.size + 1, chamadasKilo)
+
+        // Dado/card/fonte continuam locais online.
+        val gwCards = FakeGateway()
+        val cards = ask(
+            gwCards,
+            "recomenda 2 romances de fora da biblioteca",
+        )
+        assertTrue(cards.cards.isNotEmpty())
+        assertFalse(cards.text.startsWith("Resposta Kilo"))
+        val biblioteca = ask(
+            FakeGateway(), "quantos animes eu tenho?",
+        )
+        assertFalse(
+            biblioteca.text.startsWith("Resposta Kilo"),
+        )
+        val vale = ask(
+            FakeGateway(), "Witch Hat Atelier vale a pena?",
+        )
+        assertTrue(vale.cards.isNotEmpty())
+        assertFalse(vale.text.startsWith("Resposta Kilo"))
+        assertEquals(livres.size + 1, chamadasKilo)
+        println("HARNESS kilo-livre-online PASS")
     }
 
     @Test

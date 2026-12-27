@@ -157,7 +157,8 @@ class ReiIaBrain(
         // Cerebro em nuvem: nao, local, sem
         // nuvem — antes de qualquer rota ler
         // "voce usa" como capacidade generica.
-        if (pR6Outer && isCloudBrainQuestion(
+        if (pR6Outer && !kiloEstaOnline() &&
+            isCloudBrainQuestion(
                 normalizeInformal(rawQuestion),
             )
         ) {
@@ -181,7 +182,8 @@ class ReiIaBrain(
         // leia "voce consegue" como objeto fora do
         // dominio. Ancorado: objeto concreto ("voce
         // consegue fazer download?") nao entra.
-        if (pR6Outer && (isCapabilityListQuestion(
+        if (pR6Outer && !kiloEstaOnline() &&
+            (isCapabilityListQuestion(
                 normalizeInformal(rawQuestion),
             ) || isCapabilityAllFollowUp(
                 normalizeInformal(rawQuestion), sessionPt,
@@ -214,7 +216,8 @@ class ReiIaBrain(
         // explicar a fala anterior e meta de conversa:
         // explica a ultima fala do Rei de um jeito
         // simples, corrigindo se ela foi a recusa.
-        if (pR6Outer && isExplainContextQuestion(
+        if (pR6Outer && !kiloEstaOnline() &&
+            isExplainContextQuestion(
                 normalizeInformal(rawQuestion),
             )
         ) {
@@ -387,7 +390,7 @@ class ReiIaBrain(
         // desculpa, diz nao e corrige — temporada
         // curta de franquia longa nao e obra curta.
         // Sem recomendar outro, sem cards.
-        if (pR6Outer && run {
+        if (pR6Outer && !kiloEstaOnline() && run {
                 val q = normalizeInformal(rawQuestion)
                 (containsAny(q, "curtinho", "curtinha", "curto") &&
                     reiIsLongFranchiseSeason(rawQuestion) &&
@@ -560,7 +563,7 @@ class ReiIaBrain(
         // Sem isso a frase caia no Kilo, cujo prompt
         // nao sabia que o ReiAnix e biblioteca/player
         // local, e ele respondia sem certeza.
-        if (pR6Outer) {
+        if (pR6Outer && !kiloEstaOnline()) {
             assistirOnlineReiAnixReply(
                 rawQuestion, sessionPt,
             )?.let { return bordaFinal(it) }
@@ -573,9 +576,14 @@ class ReiIaBrain(
                 ?.let { return bordaFinal(it) }
         }
         if (pR6Outer) {
+            // Sem trava de resposta: online a fala do
+            // Kilo como Rei sai natural, sem borda de
+            // regras do cerebro local reescrever.
+            // Regra local fica no local/offline e nas
+            // rotas de dado/card/fonte protegidas.
             kiloControlaOnline(
                 rawQuestion, sessionPt,
-            )?.let { return bordaFinal(it) }
+            )?.let { return it }
         }
 
         // Offline/rota protegida: Rei local normal
@@ -4011,15 +4019,17 @@ class ReiIaBrain(
     // "Sim."/"Nao." do pR6Breve, nao toca prefixo
     // "Travei" (detector de streak) e nao reescreve
     // linha citada (bullet/aspas = review/forum alheio).
-    // Kilo no controle online (Reinan 2026-12-27).
-    // Protegido = dado/acao/contexto do ReiAnix que
-    // o Kilo nao pode inventar nem sequestrar:
-    // biblioteca, memoria, ajuda do app,
-    // recomendacao/cards, comunidade AniList/Kitsu,
-    // fato de anime, identidade/capacidades e
-    // continuacao/correcao/retry. Fora disso, online
-    // o Kilo responde a pergunta geral/dificil e
-    // offline o Rei local normal responde.
+    // Modelo inteligencia (Reinan 2026-12-27):
+    // online o Kilo e o cerebro do Rei, livre para
+    // conversar natural como Rei, com regras
+    // minimas de verdade/identidade/fontes no
+    // prompt. Protegido local so onde ha dado,
+    // acao, card ou fonte real: biblioteca,
+    // memoria pessoal, recomendacao/cards,
+    // comunidade AniList/Kitsu, fato de anime,
+    // passo verificado do app e
+    // continuacao/correcao/retry. Offline o Rei
+    // local normal responde tudo.
     private fun kiloEstaOnline(): Boolean =
         kiloAsk != null && runCatching {
             kiloOnline?.invoke() ?: true
@@ -4056,16 +4066,9 @@ class ReiIaBrain(
                 "continuar de onde", "meu historico",
                 "resume esse", "resume essa", "resume ele",
                 "resume ela", "resumo dele", "resumo dela",
-                // identidade/capacidades/nuvem
-                "quem e voce", "quem criou voce",
-                "quem te criou", "qual seu nome",
-                "o que voce consegue fazer",
-                "o que voce consegue falar",
-                "consegue falar aqui",
-                "consegue fazer aqui",
-                "o que voce faz", "suas capacidades",
-                "cerebro em nuvem", "gemini", "grok",
-                "chatgpt", "claude", "kilo", "kilu",
+                // identidade/capacidades/nuvem e conversa
+                // geral sao do Kilo online (prompt com
+                // verdade minima); offline o local assume.
                 // memoria pessoal
                 "guarda que", "lembra que", "salva que",
                 "esquece que", "apaga o fato",
@@ -4079,15 +4082,8 @@ class ReiIaBrain(
                 "meu progresso", "onde parei",
                 // ajuda do app
                 "como adiciono", "como adicionar",
-                "como uso o reianix", "como uso o app",
                 "configuracao do app", "baixar episodio",
                 "adicionar uma pasta", "adiciono uma pasta",
-                "assistir online", "anime online",
-                "animes online", "streaming",
-                "pelo reianix", "no reianix",
-                "ajuda assistir", "ajudar assistir",
-                "da pra assistir", "consigo assistir",
-                "posso assistir",
                 // recomendacao/cards
                 "recomenda", "recomendacao", "indica",
                 "sugere", "sugestao", "separa uns",
@@ -4095,7 +4091,6 @@ class ReiIaBrain(
                 "quero assistir", "quero ver um anime",
                 "algo pra assistir", "algo para assistir",
                 "estilo de", "parecido com", "parecida com",
-                "curtinho", "curtinha",
                 // comunidade/fontes de anime
                 "anilist", "kitsu", "comunidade",
                 "review", "reviews", "forum", "feed",
@@ -4122,9 +4117,6 @@ class ReiIaBrain(
             hybrid.intent in setOf(
                 ReiIntent.RECOMENDACAO,
                 ReiIntent.COMUNIDADE,
-                ReiIntent.CONTEXTO_CONTINUACAO,
-                ReiIntent.CAPACIDADE,
-                ReiIntent.AJUDA_APP,
                 ReiIntent.MEMORIA,
             )
         ) return true
@@ -4398,13 +4390,36 @@ class ReiIaBrain(
         // a pergunta atual (pronome nao se perde);
         // historico, biblioteca e memorias nao saem.
         val titulo = tituloVivoConversa(session)
-        val pergunta = if (titulo.isNullOrBlank()) {
+        val ultimaFalaRei = if (
+            isExplainContextQuestion(
+                normalizeInformal(rawQuestion),
+            )
+        ) {
+            session.history.asReversed()
+                .firstOrNull { !it.fromUser }?.text
+                ?.trim()?.take(600)
+        } else null
+        val contexto = buildString {
+            if (!titulo.isNullOrBlank()) {
+                append(
+                    "Contexto da conversa: o anime " +
+                        "em foco é $titulo. Se a " +
+                        "pergunta usar ele, ela, esse " +
+                        "ou essa, é desse anime. ",
+                )
+            }
+            if (!ultimaFalaRei.isNullOrBlank()) {
+                append(
+                    "Sua última fala foi: " +
+                        ultimaFalaRei + " ",
+                )
+            }
+        }
+        val pergunta = if (contexto.isBlank()) {
             rawQuestion.trim()
         } else {
-            "Contexto da conversa: o anime em foco " +
-                "é $titulo. Se a pergunta usar ele, " +
-                "ela, esse ou essa, é desse anime. " +
-                "Pergunta atual: " + rawQuestion.trim()
+            contexto + "Pergunta atual: " +
+                rawQuestion.trim()
         }
         return try {
             ask(pergunta.take(1000))
