@@ -4117,11 +4117,18 @@ class ReiIaBrain(
                 "como adiciono", "como adicionar",
                 "configuracao do app", "baixar episodio",
                 "adicionar uma pasta", "adiciono uma pasta",
-                // recomendacao/cards
-                "recomenda", "recomendacao", "indica",
-                "sugere", "sugestao", "separa uns",
+                // recomendacao/cards: so pedido
+                // explicito de titulo/anime (auditoria
+                // 2026-12-27). "recomenda" solto em
+                // conversa ("onde recomenda assistir",
+                // "recomenda um streaming?") e do Kilo.
+                "recomenda um anime", "recomenda anime",
+                "recomenda uns", "recomenda umas",
+                "recomendacao de anime", "indica um anime",
+                "indica anime", "sugere um anime",
+                "sugestao de anime", "separa uns",
                 "separa umas", "manda uns", "manda umas",
-                "quero assistir", "quero ver um anime",
+                "quero ver um anime",
                 "algo pra assistir", "algo para assistir",
                 "estilo de", "parecido com", "parecida com",
                 // comunidade/fontes de anime
@@ -4135,14 +4142,42 @@ class ReiIaBrain(
                 "vale ver", "compensa assistir",
                 "ja saiu", "ja lancou", "ja estreou",
                 "foi lancado", "foi lancada",
-                "esse anime", "essa anime",
-                "quando sai", "data de lancamento",
-                "quantos episodios", "quantas temporadas",
-                "proxima temporada", "sinopse",
+                "data de lancamento",
+                "quantas temporadas",
+                "proxima temporada",
                 "generos desse", "genero desse",
                 "quem e o autor", "qual o estudio",
                 "ano saiu", "quando lanca",
-                "personagem chamado", "protagonista",
+                "personagem chamado",
+            )
+        ) return true
+        // Fato de anime com titulo explicito ou foco
+        // vivo continua fonte local (AniList/Kitsu);
+        // conversa generica sobre sinopse/protagonista/
+        // episodios sem titulo e do Kilo online.
+        if (containsAny(
+                q, "sinopse de", "sinopse do", "sinopse da",
+                "quantos episodios tem", "quantos episodios de",
+                "quando sai a", "quando sai o",
+                "protagonista de", "protagonista do",
+                "protagonista da",
+            ) || (containsAny(
+                q, "sinopse", "quantos episodios",
+                "quando sai", "protagonista",
+                "esse anime", "essa anime",
+            ) && (session.focusTitle != null ||
+                session.context.focusTitle != null ||
+                session.context.communityTitle != null))
+        ) return true
+        // Recomendacao por genero explicita vira card.
+        if (containsAny(q, "recomenda", "indica", "sugere") &&
+            containsAny(
+                q, "romance", "comedia", "acao", "drama",
+                "terror", "fantasia", "ficcao", "slice",
+                "esporte", "misterio", "aventura", "isekai",
+                "curtinho", "curtinha",
+            ) && !containsAny(
+                q, "streaming", "plataforma", "onde",
             )
         ) return true
         // Hibrido so protege quando a frase tambem

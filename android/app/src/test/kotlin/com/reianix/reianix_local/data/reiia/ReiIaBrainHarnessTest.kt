@@ -1616,6 +1616,11 @@ class ReiIaBrainHarnessTest {
             "entendi, mais assim se eu quiser assistir um anime onde voce recomenda eu assistir?",
             "onde assisto Frieren?",
             "qual plataforma voce recomenda pra assistir anime?",
+            // Auditoria online: conversa generica nao
+            // vira card so por palavra solta.
+            "voce recomenda um streaming bom?",
+            "o que voce acha de protagonista timido?",
+            "sinopse boa importa pra voce?",
         )
         for (q in livres) {
             val r = ask(FakeGateway(), q)
