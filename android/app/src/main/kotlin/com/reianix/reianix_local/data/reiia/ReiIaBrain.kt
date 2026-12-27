@@ -437,6 +437,70 @@ class ReiIaBrain(
                 ),
             )
         }
+        // Resumo pelo contexto (passo7): "resume esse
+        // ai pra mim" usa o titulo vivo da conversa,
+        // nunca recusa fora de escopo nem manda so a
+        // frase curta pro Kilo sem contexto.
+        if (pR6Outer && Regex(
+                """^(?:me )?(?:resume|resumo|resumir) """ +
+                    """(?:esse|essa|ele|ela|dele|dela)""" +
+                    """(?: ai)?(?: pra mim| para mim)?$""",
+            ).matches(normalizeInformal(rawQuestion))
+        ) {
+            val prevUserResumo = sessionPt.history
+                .asReversed().firstOrNull { it.fromUser }
+                ?.text.orEmpty()
+            val tituloResumo = Regex(
+                """(?i)resumo de (.+?)(?: em portugu| sem spoiler|$)""",
+            ).find(prevUserResumo)?.groupValues?.get(1)
+                ?.trim()
+                ?: sessionPt.focusTitle
+                ?: sessionPt.context.communityTitle
+                ?: sessionPt.context.focusTitle
+                ?: sessionPt.context.seedTitle
+                ?: sessionPt.history.asReversed()
+                    .flatMap { it.cards }
+                    .firstOrNull()?.title
+            val tituloLimpo = tituloResumo
+                ?.removeSuffix(" Especiais")
+                ?.removeSuffix(" especiais")
+                ?.trim()
+            if (!tituloLimpo.isNullOrBlank()) {
+                pAYDepth++
+                val rResumo = try {
+                    replyTurn(
+                        "me faz um resumo de $tituloLimpo " +
+                            "em português, sem spoiler pesado",
+                        personality, sessionPt,
+                        memories, memoryEnabled,
+                    )
+                } finally {
+                    pAYDepth--
+                }
+                if (!containsAny(
+                        normalizeInformal(rResumo.text),
+                        "nao respondo por aqui",
+                        "nao fechei", "nao entendi",
+                    )
+                ) {
+                    return bordaFinal(
+                        rResumo.copy(
+                            text = if (rResumo.text
+                                    .startsWith(
+                                        "De outro jeito",
+                                        true,
+                                    )
+                            ) {
+                                rResumo.text
+                            } else {
+                                "De outro jeito: " +
+                                    rResumo.text
+                            },
+                        ),
+                    )
+                }
+            }
+        }
         // Kilo no controle online (ordem Reinan
         // 2026-12-27): pergunta geral/dificil responde
         // pelo Kilo direto do celular. Seguranca,
@@ -3931,6 +3995,8 @@ class ReiIaBrain(
                 "primeiro da lista", "terceiro da lista",
                 "onde eu parei", "o que eu estava assistindo",
                 "continuar de onde", "meu historico",
+                "resume esse", "resume essa", "resume ele",
+                "resume ela", "resumo dele", "resumo dela",
                 // identidade/capacidades/nuvem
                 "quem e voce", "quem criou voce",
                 "quem te criou", "qual seu nome",
@@ -11192,6 +11258,9 @@ class ReiIaBrain(
                 """(?:fazer|falar) """ +
                 """(?:o que|que coisas|quais coisas)|""" +
                 """o que (?:voce|tu|o rei) (?:faz|fala)|""" +
+                """tudo que (?:voce|tu) desenrola|""" +
+                """(?:quais|que) (?:sao )?(?:teus|seus) """ +
+                """poderes|(?:teus|seus) poderes|""" +
                 """(?:suas )?(?:funcoes|capacidades|""" +
                 """habilidades)|que (?:coisas|funcoes) """ +
                 """(?:voce|tu)(?: consegue| sabe| pode)?""" +
