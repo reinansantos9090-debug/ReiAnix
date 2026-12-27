@@ -829,6 +829,12 @@ class ReiIaBrainHarnessTest {
                 "coisa que você consegue fazer?",
             "me fala tudo que voce consegue fazer",
             "me fala tudo que você consegue fazer?",
+            // Print build 10757: falar aqui tambem
+            // pede lista completa, sem "Consigo sim".
+            "me fala tudo que você consegue falar aqui",
+            "me fala tudo que voce consegue falar aqui",
+            "me fala tudo que voce consegue fazer aqui",
+            "tudo que voce consegue falar aqui",
             "quais são todas as coisas que você " +
                 "consegue fazer?",
             "tudo que voce sabe fazer",

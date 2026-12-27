@@ -4123,6 +4123,9 @@ class ReiIaBrain(
                 "quem e voce", "quem criou voce",
                 "quem te criou", "qual seu nome",
                 "o que voce consegue fazer",
+                "o que voce consegue falar",
+                "consegue falar aqui",
+                "consegue fazer aqui",
                 "o que voce faz", "suas capacidades",
                 "cerebro em nuvem", "gemini", "grok",
                 "chatgpt", "claude", "kilo", "kilu",
@@ -11364,27 +11367,32 @@ class ReiIaBrain(
             """^(?:(?:quais|qual) (?:sao |e )?(?:todas? )?""" +
                 """(?:as )?(?:coisas?|funcoes|capacidades|""" +
                 """habilidades)(?: que)?(?: voce| tu| o rei)?""" +
-                """(?: consegue| sabe| pode)?(?: fazer| faz)?|""" +
+                """(?: consegue| sabe| pode)?""" +
+                """(?: fazer| faz| falar| fala)?|""" +
                 """(?:quais|qual) (?:sao )?(?:as )?suas """ +
                 """(?:funcoes|capacidades|habilidades)|""" +
                 """(?:tudo|todas as coisas?)(?: que| o que)? """ +
                 """(?:voce|tu|o rei) (?:consegue|sabe|pode) """ +
-                """fazer|o que (?:tudo )?(?:voce|tu|o rei) """ +
-                """(?:consegue|sabe|pode) fazer|""" +
+                """(?:fazer|falar)|o que (?:tudo )?""" +
                 """(?:voce|tu|o rei) (?:consegue|sabe|pode) """ +
-                """fazer (?:o que|que coisas|quais coisas)|""" +
-                """o que (?:voce|tu|o rei) faz|""" +
+                """(?:fazer|falar)|""" +
+                """(?:voce|tu|o rei) (?:consegue|sabe|pode) """ +
+                """(?:fazer|falar) """ +
+                """(?:o que|que coisas|quais coisas)|""" +
+                """o que (?:voce|tu|o rei) (?:faz|fala)|""" +
                 """(?:suas )?(?:funcoes|capacidades|""" +
                 """habilidades)|que (?:coisas|funcoes) """ +
                 """(?:voce|tu)(?: consegue| sabe| pode)?""" +
-                """(?: fazer| faz)?|(?:quais|que) coisas """ +
-                """da (?:pra|para) (?:voce )?fazer|como (?:voce|tu) """ +
+                """(?: fazer| faz| falar| fala)?|""" +
+                """(?:quais|que) coisas """ +
+                """da (?:pra|para) (?:voce )?""" +
+                """(?:fazer|falar)|como (?:voce|tu) """ +
                 """pode me ajudar|em que (?:voce|tu) """ +
                 """(?:pode )?(?:me )?ajuda|me ajuda com """ +
                 """o que|pra que (?:voce|tu) serve|""" +
                 """para que (?:voce|tu) serve|""" +
-                """o que da (?:pra|para) fazer com """ +
-                """(?:voce|tu)|da (?:pra|para) fazer """ +
+                """o que da (?:pra|para) (?:fazer|falar) com """ +
+                """(?:voce|tu)|da (?:pra|para) (?:fazer|falar) """ +
                 """o que com (?:voce|tu)|o que (?:eu )?""" +
                 """posso (?:te |lhe )?pedir(?: pra voce| """ +
                 """para voce)?|como (?:voce|tu|o rei) """ +
@@ -11614,8 +11622,8 @@ class ReiIaBrain(
             Regex(
                 """^(?:me (?:fala|diz|conta) )?(?:tudo )?(?:o que|que) """ +
                     """(?:voce )?(?:consegue|sabe|pode) """ +
-                    """fazer(?: ai| aqui| por mim)?$|""" +
-                    """^(?:voce )?consegue fazer o que$|""" +
+                    """(?:fazer|falar)(?: ai| aqui| por mim)?$|""" +
+                    """^(?:voce )?consegue (?:fazer|falar) o que$|""" +
                     """^(?:quais|qual) (?:sao )?(?:as )?""" +
                     """suas (?:funcoes|capacidades|""" +
                     """habilidades)$|^suas funcoes$|""" +
