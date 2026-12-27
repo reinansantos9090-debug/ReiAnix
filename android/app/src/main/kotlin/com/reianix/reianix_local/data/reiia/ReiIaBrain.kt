@@ -4727,6 +4727,13 @@ class ReiIaBrain(
                 "de la", "um anime",
             )
         ) return false
+        if (Regex(
+                """\b(nao|sem|nada de|nunca|nem)\b[^.]{0,24}\bkitsu\b""",
+            ).containsMatchIn(q) ||
+            Regex(
+                """\bkitsu\b[^.]{0,12}\bnao\b""",
+            ).containsMatchIn(q)
+        ) return false
         if (containsAny(
                 q, "nao pesquisa no kitsu",
                 "nao pesquisar no kitsu",
@@ -5120,12 +5127,26 @@ class ReiIaBrain(
             (nota == null || nota > c.maxScore)
         ) return false
         val status = card.statusLabel?.uppercase()
-        if (c.finishedOnly && status != null &&
-            status !in setOf("FINISHED", "FINALIZADO", "FINISHED")
-        ) return false
-        if (c.releasingOnly && status != null &&
-            status !in setOf("RELEASING", "EM LANCAMENTO", "CURRENT")
-        ) return false
+        if (c.finishedOnly && c.releasingOnly) {
+            if (status in setOf(
+                    "FINISHED", "FINALIZADO",
+                    "RELEASING", "CURRENT",
+                    "EM LANCAMENTO",
+                )
+            ) return false
+        } else {
+            if (c.finishedOnly && status != null &&
+                status !in setOf(
+                    "FINISHED", "FINALIZADO",
+                )
+            ) return false
+            if (c.releasingOnly && status != null &&
+                status !in setOf(
+                    "RELEASING", "EM LANCAMENTO",
+                    "CURRENT",
+                )
+            ) return false
+        }
         return true
     }
 
@@ -5382,15 +5403,12 @@ class ReiIaBrain(
                     true)
         ) {
             return tool.copy(
-                text = tool.text
-                    .replace(
-                        " Responda curto e direto, " +
-                            "sem explicar o Kitsu.",
-                        "",
-                    ).replace(
-                        " Responda curto e direto.",
-                        "",
+                text = tool.text.replace(
+                    Regex(
+                        " Responda curto e direto.*$",
                     ),
+                    "",
+                ),
                 focusTitle = titulo,
             )
         }
