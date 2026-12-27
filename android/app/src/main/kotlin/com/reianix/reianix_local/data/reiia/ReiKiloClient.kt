@@ -16,7 +16,9 @@ import org.json.JSONObject
  * (200/hora na pesquisa), entao mil usuarios nao dividem
  * uma cota central unica.
  *
- * Privacidade: sai do aparelho SOMENTE a pergunta atual.
+ * Privacidade: sai do aparelho a pergunta atual e,
+ * quando ha um anime em foco, so o titulo dele
+ * como contexto de conversa.
  * Biblioteca, historico, memorias e dados pessoais nunca
  * sao enviados. Os modelos gratis podem registrar o prompt
  * no provedor; isso fica na politica do app.
@@ -50,7 +52,8 @@ object ReiKiloClient {
             "Responda em português brasileiro, direto, " +
             "curto e natural, na primeira pessoa, sem " +
             "frases cortadas e sem markdown. Não invente " +
-            "nota, número de episódios, data nem título " +
+            "nota, número de episódios, data, lançamento, " +
+            "mangá, anúncio nem título " +
             "de anime: se não tiver certeza de um fato, " +
             "diga que não consegue confirmar. Você não " +
             "mexe no aplicativo nem na biblioteca da " +

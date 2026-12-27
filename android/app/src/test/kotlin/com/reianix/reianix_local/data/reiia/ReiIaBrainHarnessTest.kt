@@ -1294,6 +1294,180 @@ class ReiIaBrainHarnessTest {
         println("HARNESS kilo-controle-online PASS")
     }
 
+    // Prints build 10760: "Witch Hat Atelier minha
+    // irma queria assistir vale apena?" respondido
+    // pelo Kilo sem fonte (manga/anuncio inventado) e
+    // correcoes "esse anime foi lancado sim pow" /
+    // "ele ja saiu" perdendo o titulo da conversa.
+    // Fato de anime e AniList/Kitsu primeiro; Kilo
+    // so recebe titulo em foco como contexto.
+    @Test
+    fun `vale a pena e correcao lancamento com contexto`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        var chamadasKilo = 0
+        var ultimaPerguntaKilo = ""
+        fun brain(
+            gw: FakeGateway,
+        ) = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = { pergunta ->
+                chamadasKilo++
+                ultimaPerguntaKilo = pergunta
+                "Resposta Kilo para: $pergunta"
+            },
+            kiloOnline = { true },
+        )
+        fun ask(
+            gw: FakeGateway,
+            q: String,
+            session: ReiIaSession = ReiIaSession(),
+        ) = runBlocking {
+            brain(gw).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                session, emptyList(), true,
+            )
+        }
+
+        // Vale apena com moldura familiar: local/AniList,
+        // titulo limpo, Kilo nao chamado, sem manga.
+        val gwVale = FakeGateway()
+        val vale = ask(
+            gwVale,
+            "Witch Hat Atelier minha irmã queria " +
+                "assistir vale apena?",
+        )
+        assertFalse(
+            "vale apena sem kilo: ${vale.text}",
+            vale.text.startsWith("Resposta Kilo"),
+        )
+        assertEquals(0, chamadasKilo)
+        assertTrue(
+            "vale apena busca titulo limpo: " +
+                "${gwVale.calls}",
+            gwVale.calls.any {
+                it == "nota:witch hat atelier"
+            },
+        )
+        assertTrue(
+            "vale apena card: ${vale.text}",
+            vale.cards.isNotEmpty(),
+        )
+        assertFalse(
+            "vale apena sem manga inventado: ${vale.text}",
+            vale.text.contains("mangá", true),
+        )
+
+        val gwVale2 = FakeGateway()
+        val vale2 = ask(
+            gwVale2, "Witch Hat Atelier vale a pena?",
+        )
+        assertFalse(vale2.text.startsWith("Resposta Kilo"))
+        assertEquals(0, chamadasKilo)
+        assertTrue(vale2.cards.isNotEmpty())
+
+        // Correcao com historico do print: lembra o
+        // titulo, confere status e nao pergunta qual.
+        val gwStatus = object : FakeGateway() {
+            override suspend fun comunidadeNota(
+                title: String,
+                knownId: Int?,
+                language: String,
+            ): AiResult<AiCommunityStats> {
+                calls += "nota:$title"
+                val base = stats("Witch Hat Atelier")
+                return AiResult.Ok(
+                    base.copy(
+                        card = base.card.copy(
+                            statusLabel = "RELEASING",
+                        ),
+                    ),
+                )
+            }
+        }
+        val historico = listOf(
+            ReiIaMessage(
+                "u1", true,
+                "Witch Hat Atelier minha irmã queria " +
+                    "assistir vale apena?",
+            ),
+            ReiIaMessage(
+                "a1", false,
+                "vale a pena sim: é um mangá muito " +
+                    "elogiado. Sobre anime, houve " +
+                    "anúncio de adaptação.",
+            ),
+        )
+        val correcao = ask(
+            gwStatus,
+            "esse anime foi lançado sim pow",
+            ReiIaSession(history = historico),
+        )
+        assertEquals(0, chamadasKilo)
+        assertTrue(
+            "correcao lembra titulo: ${correcao.text}",
+            correcao.text.contains(
+                "Witch Hat Atelier", true,
+            ) && correcao.text.contains("já saiu", true),
+        )
+        assertFalse(
+            "correcao nao pergunta qual: ${correcao.text}",
+            correcao.text.contains("qual anime", true),
+        )
+        assertTrue(correcao.cards.isNotEmpty())
+
+        val correcao2 = ask(
+            gwStatus,
+            "ele ja saiu",
+            ReiIaSession(
+                focusTitle = "Witch Hat Atelier",
+                history = historico,
+            ),
+        )
+        assertEquals(0, chamadasKilo)
+        assertTrue(
+            "ele ja saiu com contexto: ${correcao2.text}",
+            correcao2.text.contains(
+                "Witch Hat Atelier", true,
+            ),
+        )
+        assertFalse(
+            correcao2.text.contains("qual anime", true),
+        )
+
+        // Pergunta geral online com foco: Kilo recebe
+        // so titulo em foco + pergunta, sem historico
+        // pessoal ("minha irma" nao sai).
+        val geral = ask(
+            FakeGateway(),
+            "e por que ele faz sucesso?",
+            ReiIaSession(
+                focusTitle = "Witch Hat Atelier",
+                history = historico,
+            ),
+        )
+        assertTrue(geral.text.startsWith("Resposta Kilo"))
+        assertEquals(1, chamadasKilo)
+        assertTrue(
+            "kilo com titulo em foco: $ultimaPerguntaKilo",
+            ultimaPerguntaKilo.contains(
+                "Witch Hat Atelier",
+            ),
+        )
+        assertFalse(
+            "kilo sem dado pessoal: $ultimaPerguntaKilo",
+            ultimaPerguntaKilo.contains("irmã", true),
+        )
+        assertEquals(
+            "Witch Hat Atelier", geral.focusTitle,
+        )
+        println("HARNESS kilo-contexto-lancamento PASS")
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +

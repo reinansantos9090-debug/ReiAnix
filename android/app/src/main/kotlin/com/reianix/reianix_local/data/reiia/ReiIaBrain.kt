@@ -514,11 +514,44 @@ class ReiIaBrain(
         // Offline (kiloOnline falso) nem chama: Rei
         // local normal controla. Falha online tambem
         // cai pro local, sem travar e sem repetir.
+        // Ajuda do app antes da biblioteca: "como
+        // adiciono um anime na minha lista" e ajuda
+        // (base de conhecimento verificada), nao
+        // listagem da Minha Lista.
+        if (pR6Outer && Regex(
+                """^como (?:eu )?(?:adiciono|adicionar|coloco|ponho|importo)\b""",
+            ).containsMatchIn(normalizeInformal(rawQuestion))
+        ) {
+            knowledge.bestFor(normalizeInformal(rawQuestion))
+                ?.let { entrada ->
+                    return bordaFinal(
+                        ReiIaReply(
+                            entrada.renderCurto(rawQuestion),
+                            chips = defaultChips(),
+                            context = sessionPt.context.copy(
+                                fallbackStreak = 0,
+                            ),
+                        ),
+                    )
+                }
+        }
+        // Correcao de lancamento com contexto (prints
+        // build 10760): "esse anime foi lancado sim
+        // pow" / "ele ja saiu" falam do titulo vivo
+        // da conversa. AniList primeiro, Kitsu como
+        // segunda fonte via busca do gateway; Kilo
+        // nao afirma lancamento sem fonte e o Rei
+        // nunca pergunta "qual anime" com titulo vivo.
+        if (pR6Outer) {
+            correcaoLancamentoReply(rawQuestion, sessionPt)
+                ?.let { return bordaFinal(it) }
+        }
         if (pR6Outer) {
             kiloControlaOnline(
                 rawQuestion, sessionPt,
             )?.let { return bordaFinal(it) }
         }
+
         // Offline/rota protegida: Rei local normal
         // controla. O hibrido esparso nao sequestra a
         // rota inicial (isso era o embedding 7MB,
@@ -4037,6 +4070,13 @@ class ReiIaBrain(
                 "qual a nota", "nota dele", "nota dela",
                 "galera achou", "pessoal achou",
                 // fato de anime (fonte do app/AniList)
+                "vale a pena", "vale apena",
+                "e bom mesmo", "vale assistir",
+                "vale ver", "compensa assistir",
+                "ja saiu", "ja lancou", "ja estreou",
+                "foi lancado", "foi lancada",
+                "esse anime", "essa anime",
+                "quando sai", "data de lancamento",
                 "quantos episodios", "quantas temporadas",
                 "proxima temporada", "sinopse",
                 "generos desse", "genero desse",
@@ -4059,16 +4099,176 @@ class ReiIaBrain(
         return false
     }
 
+    /** Titulo vivo da conversa: foco, comunidade,
+     * semente, card do historico ou titulo da ultima
+     * pergunta do usuario (sem a moldura). */
+    private fun tituloVivoConversa(
+        session: ReiIaSession,
+    ): String? {
+        session.focusTitle?.takeIf { it.isNotBlank() }
+            ?.let { return it }
+        session.context.focusTitle
+            ?.takeIf { it.isNotBlank() }?.let { return it }
+        session.context.communityTitle
+            ?.takeIf { it.isNotBlank() }?.let { return it }
+        session.context.seedTitle
+            ?.takeIf { it.isNotBlank() }?.let { return it }
+        session.history.asReversed()
+            .flatMap { it.cards }
+            .firstOrNull()?.title
+            ?.takeIf { it.isNotBlank() }?.let { return it }
+        val ultima = session.history.asReversed()
+            .firstOrNull { it.fromUser }?.text ?: return null
+        val q = normalizeInformal(ultima)
+        val semMoldura = q
+            .replace(
+                Regex(
+                    """\s+(?:minha|meu)\s+(?:irma|irmao|mae|pai|amigo|amiga|namorada|namorado|filho|filha)\b.*$""",
+                ), "",
+            )
+            .replace(
+                Regex(
+                    """\s+(?:vale a pena|vale apena|e bom mesmo|e bom|presta|vale assistir|vale ver).*$""",
+                ), "",
+            )
+            .replace(
+                Regex(
+                    """^(?:me fala|fala|me diz|diz|quero saber|o que voce acha de|acha que)\s+""",
+                ), "",
+            )
+            .trim()
+        return semMoldura.takeIf {
+            it.length >= 3 && it.split(" ").size <= 8 &&
+                it !in setOf(
+                    "ele", "ela", "esse", "essa", "isso",
+                    "esse anime", "essa anime",
+                )
+        }?.replaceFirstChar { it.uppercase() }
+    }
+
+    /** Correcao "ja saiu/foi lancado" sobre o titulo
+     * vivo: confere AniList (nota/status) e, se ele
+     * falhar, a busca do gateway (Kitsu de reserva).
+     * AniMap nao entra como fonte de fato: no app ele
+     * so resolve IDs entre catalogos, nao busca por
+     * titulo nem confirma lancamento. */
+    private suspend fun correcaoLancamentoReply(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val q = normalizeInformal(rawQuestion)
+        val correcao = Regex(
+            """^(?:esse anime|essa anime|ele|ela|isso)?\s*(?:ja )?(?:saiu|lancou|estreou|foi lancado|foi lancada|ja foi lancado|ja foi lancada)(?: sim)?(?: pow| po| cara| mano)?$""",
+        ).matches(q) || q in setOf(
+            "esse anime foi lancado sim pow",
+            "ele ja saiu", "ela ja saiu",
+        )
+        if (!correcao) return null
+        val titulo = tituloVivoConversa(session)
+            ?: return null
+        val nota = comunidadeNotaNorm(
+            titulo,
+            knownId = session.context.communityAniListId
+                ?.takeIf {
+                    session.context.communityTitle == titulo
+                },
+            language = "pt",
+        )
+        val cardNota = (nota as? AiResult.Ok)?.value?.card
+        val cardBusca = if (cardNota == null) {
+            (gateway.buscarAniList(titulo, 4, "pt")
+                as? AiResult.Ok)?.value?.firstOrNull()
+        } else null
+        val card = cardNota ?: cardBusca
+        val nome = card?.title ?: titulo
+        val status = card?.statusLabel?.uppercase()
+        val fonteKitsu = card?.detail
+            ?.contains("Fonte: Kitsu") == true
+        val fonte = if (fonteKitsu) "Kitsu" else "AniList"
+        val texto = when {
+            status in setOf(
+                "RELEASING", "FINISHED", "CURRENT",
+            ) ->
+                "Foi mal, você tem razão: $nome já " +
+                    "saiu. Conferi agora no $fonte e " +
+                    "ele está como " +
+                    (if (status == "FINISHED") {
+                        "finalizado"
+                    } else {
+                        "em lançamento"
+                    }) +
+                    ", então eu errei ao falar como " +
+                    "se ainda não tivesse lançado."
+            status in setOf(
+                "NOT_YET_RELEASED", "NOT YET RELEASED",
+                "UPCOMING", "UNRELEASED", "TBA",
+            ) ->
+                "Foi mal pela confusão — eu estava " +
+                    "falando de $nome. Conferi agora " +
+                    "no $fonte e ele ainda marca como " +
+                    "não lançado por lá, então não " +
+                    "consigo confirmar o lançamento " +
+                    "por essa fonte."
+            card != null ->
+                "Foi mal pela confusão — eu estava " +
+                    "falando de $nome. Conferi no " +
+                    "$fonte, mas o cadastro não traz " +
+                    "o status de lançamento, então " +
+                    "não vou afirmar data nem " +
+                    "episódios sem confirmação."
+            else ->
+                "Foi mal pela confusão — eu estava " +
+                    "falando de $titulo. Tentei " +
+                    "conferir no AniList e no Kitsu " +
+                    "agora e não consegui confirmar " +
+                    "o lançamento, então não vou " +
+                    "inventar. Fala “tenta de " +
+                    "novo” que eu confiro outra vez."
+        }
+        return ReiIaReply(
+            text = texto,
+            cards = listOfNotNull(card),
+            chips = defaultChips(),
+            focusTitle = nome,
+            context = session.context.copy(
+                intent = "community",
+                communityKind = "geral",
+                communityTitle = nome,
+                focusTitle = nome,
+                seedTitle = nome,
+                pendingSlot = null,
+                fallbackStreak = 0,
+                pendingRequest = if (card == null) {
+                    rawQuestion.trim().take(300)
+                } else null,
+            ),
+        )
+    }
+
     private suspend fun kiloPerguntar(
         rawQuestion: String,
+        session: ReiIaSession,
     ): String? {
         val ask = kiloAsk ?: return null
         if (!kiloEstaOnline() || kiloTentado) {
             return null
         }
         kiloTentado = true
+        // Memoria de conversa online sem dado pessoal
+        // desnecessario: so o titulo em foco acompanha
+        // a pergunta atual (pronome nao se perde);
+        // historico, biblioteca e memorias nao saem.
+        val titulo = tituloVivoConversa(session)
+        val pergunta = if (titulo.isNullOrBlank()) {
+            rawQuestion.trim()
+        } else {
+            "Contexto da conversa: o anime em foco " +
+                "é $titulo. Se a pergunta usar ele, " +
+                "ela, esse ou essa, é desse anime. " +
+                "Pergunta atual: " + rawQuestion.trim()
+        }
         return try {
-            ask(rawQuestion.trim().take(1000))
+            ask(pergunta.take(1000))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -4083,16 +4283,24 @@ class ReiIaBrain(
         if (!kiloEstaOnline() ||
             kiloRotaProtegida(rawQuestion, session)
         ) return null
-        val resposta = kiloPerguntar(rawQuestion)
+        val resposta = kiloPerguntar(rawQuestion, session)
             ?: return null
+        val titulo = tituloVivoConversa(session)
         return ReiIaReply(
             text = resposta,
             chips = defaultChips(),
             originLabel = "Consulta ao Kilo",
+            focusTitle = titulo,
             context = session.context.copy(
                 pendingSlot = null,
                 fallbackStreak = 0,
                 pendingRequest = null,
+                focusTitle = titulo
+                    ?: session.context.focusTitle,
+                communityTitle = titulo
+                    ?: session.context.communityTitle,
+                seedTitle = titulo
+                    ?: session.context.seedTitle,
             ),
         )
     }
@@ -4134,7 +4342,7 @@ class ReiIaBrain(
             "nao sei te responder",
         )
         if (!streakSubiu && !recusa) return null
-        val resposta = kiloPerguntar(rawQuestion)
+        val resposta = kiloPerguntar(rawQuestion, session)
             ?: return null
         return local.copy(
             text = resposta,
@@ -46815,6 +47023,11 @@ class ReiIaBrain(
             )
             ?.replace(Regex("""^(esse|essa|o|a) """), "")
             ?.removeSuffix(" ai")?.trim()
+            ?.replace(
+                Regex(
+                    """\s+(?:minha|meu)\s+(?:irma|irmao|mae|pai|amigo|amiga|namorada|namorado|filho|filha)\b.*$""",
+                ), "",
+            )?.trim()
             ?.takeIf { left ->
                 left.split(" ").size <= 12 &&
                     !containsAny(
@@ -50367,6 +50580,7 @@ class ReiIaBrain(
             )
             // Forma junta que o usuário digita ("oque e voce?"): separa antes
             // dos gatilhos, senão a identidade não dispara.
+            q = q.replace(Regex("""\bvale apena\b"""), "vale a pena")
             q = q.replace(Regex("""\boque\b"""), "o que").replace(Regex("""\boq\b"""), "o que")
             // pM: abreviacao qntos — esqueleto consonantal
             // vizinho (qntos/eps/tm/vc/tbm/pq/hj) expande
