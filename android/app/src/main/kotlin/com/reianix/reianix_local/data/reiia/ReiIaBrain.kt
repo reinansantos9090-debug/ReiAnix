@@ -5310,7 +5310,7 @@ class ReiIaBrain(
                     // pergunta manda (ex.: "o que e
                     // isekai"), nunca o genero por cima.
                     val termoExplicito = Regex(
-                        "o que e (.+)$",
+                        "(?:o que e|sobre) (.+)$",
                     ).find(qNormFontes)
                         ?.groupValues?.get(1)?.trim()
                         ?.takeIf {
