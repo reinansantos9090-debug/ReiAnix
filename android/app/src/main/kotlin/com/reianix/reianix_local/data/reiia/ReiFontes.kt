@@ -477,13 +477,16 @@ object ReiFontes {
      */
     fun rotaPrivada(qBruta: String): Boolean {
         val q = norm(qBruta)
+        // "Fora da (minha) biblioteca" e pedido
+        // externo, nao rota privada: o "minha"
+        // ali nao sequestra a recomendacao.
         if (contem(
                 q, "de fora da biblioteca",
                 "fora da biblioteca",
                 "fora da minha biblioteca",
             ) && !contem(
-                q, "minha biblioteca",
-                "meus favoritos", "meu historico",
+                q, "meus favoritos",
+                "meu historico",
                 "meu anime favorito",
                 "minha obra favorita",
             )
