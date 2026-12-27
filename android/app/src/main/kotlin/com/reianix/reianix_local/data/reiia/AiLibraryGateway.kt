@@ -1052,11 +1052,26 @@ class AiLibraryGateway(
             AniListDiscoverSort.POPULARITY_DESC,
             AniListDiscoverSort.TRENDING_DESC,
         ).distinct()
+        // Print 10779: pool popular da pagina 1 nao
+        // basta com filtro apertado. Repesquisa em
+        // paginas seguintes (nota/popularidade) ate
+        // encher, sempre com os mesmos filtros na
+        // consulta e no pos-filtro; incompativel
+        // nunca vira card de recomendacao.
+        val pools = sorts.map { it to 1 } + listOf(
+            AniListDiscoverSort.SCORE_DESC to 2,
+            AniListDiscoverSort.POPULARITY_DESC to 2,
+            AniListDiscoverSort.SCORE_DESC to 3,
+            AniListDiscoverSort.POPULARITY_DESC to 3,
+        )
         val fresh = mutableListOf<Pair<Int?, AiAnimeCard>>()
         val seenIds = mutableSetOf<Int>()
         val seenFranchises = mutableSetOf<String>()
-        for ((index, poolSort) in sorts.withIndex()) {
+        var primeiraFalha: AniListError? = null
+        for ((index, pool) in pools.withIndex()) {
+            val (poolSort, poolPage) = pool
             if (index > 0 && (!hasFilters || fresh.size >= collectCap)) break
+            if (primeiraFalha != null) break
             when (val r = deps.aniListIntegrationService.discover(
                 genre = genre?.takeIf { it.isNotBlank() },
                 sort = poolSort,
@@ -1068,6 +1083,12 @@ class AiLibraryGateway(
                 popularityLesser = if (poucoConhecido) POUCO_CONHECIDO_TETO else null,
                 popularityGreater = if (poucoConhecido) POUCO_CONHECIDO_PISO else null,
                 tags = tags, avoidTags = avoidTags, // seq42
+                extraGenres = (listOfNotNull(extraGenre) +
+                    extraGenres).distinct(),
+                excludedFormats = if (noMovies) {
+                    listOf("MOVIE")
+                } else emptyList(),
+                page = poolPage,
             )) {
                 is AniListResult.Success -> {
                     for (anime in r.value) {
@@ -1115,6 +1136,7 @@ class AiLibraryGateway(
                                 (eps == null || eps !in lo..hi)
                             ) continue
                         }
+                        if (!genre.isNullOrBlank() && genre !in anime.genres) continue
                         if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                         if (anime.genres.any { it in avoidGenres }) continue
                         if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
@@ -1123,14 +1145,43 @@ class AiLibraryGateway(
                     }
                 }
                 is AniListResult.Failure ->
-                    if (index == 0) return@guard AiResult.Failure(aniListErrorMessage(r.error))
+                    if (index == 0) primeiraFalha = r.error
             }
         }
         // seq15: entrega os menos conhecidos da faixa primeiro.
-        val delivered = if (poucoConhecido) {
+        var delivered = if (poucoConhecido) {
             fresh.sortedBy { it.first ?: Int.MAX_VALUE }
                 .take(cap).map { it.second }
         } else fresh.map { it.second }
+        // Kitsu de verdade na recomendacao: AniList
+        // falhou ou voltou vazio com os filtros, o
+        // Kitsu pesquisa por categoria/formato e o
+        // mesmo pos-filtro vale. Fonte no card.
+        if (delivered.isEmpty() &&
+            ReiKitsuFallback.deveConsultarKitsu(
+                aniListTemResultado = false,
+                toggleAtivo = ReiKitsuToggle.ativo(),
+            )
+        ) {
+            delivered = recomendarKitsuFallback(
+                genre = genre, extraGenre = extraGenre,
+                extraGenres = extraGenres, cap = cap,
+                shortOnly = shortOnly, longOnly = longOnly,
+                avoidGenres = avoidGenres,
+                yearFrom = yearFrom, yearTo = yearTo,
+                minScore = minScore, maxScore = maxScore,
+                minEpisodes = minEpisodes,
+                maxEpisodes = maxEpisodes,
+                movieOnly = movieOnly, noMovies = noMovies,
+                finishedOnly = finishedOnly,
+                releasingOnly = releasingOnly,
+            )
+        }
+        if (delivered.isEmpty() && primeiraFalha != null) {
+            return@guard AiResult.Failure(
+                aniListErrorMessage(primeiraFalha),
+            )
+        }
         if (delivered.isEmpty()) AiResult.Empty(
             if (poucoConhecido) {
                 "O AniList respondeu, mas não achei opção pouco conhecida" +
@@ -1144,6 +1195,118 @@ class AiLibraryGateway(
                 "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro."
             },
         ) else AiResult.Ok(delivered)
+    }
+
+    /** Kitsu discover com os mesmos criterios da
+     * recomendacao AniList. Categoria do Kitsu e
+     * OU na API, entao o pos-filtro exige todos os
+     * generos pedidos nos generos reais do card. */
+    private suspend fun recomendarKitsuFallback(
+        genre: String?, extraGenre: String?,
+        extraGenres: List<String>, cap: Int,
+        shortOnly: Boolean, longOnly: Boolean,
+        avoidGenres: Set<String>,
+        yearFrom: Int?, yearTo: Int?,
+        minScore: Int?, maxScore: Int?,
+        minEpisodes: Int?, maxEpisodes: Int?,
+        movieOnly: Boolean, noMovies: Boolean,
+        finishedOnly: Boolean, releasingOnly: Boolean,
+    ): List<AiAnimeCard> {
+        val wanted = (listOfNotNull(genre, extraGenre) +
+            extraGenres).map { it.trim() }
+            .filter { it.isNotBlank() }.distinct()
+        val provider = ReiAnixKitsuCatalogProvider()
+        val out = mutableListOf<AiAnimeCard>()
+        val seen = mutableSetOf<String>()
+        for (offset in listOf(0, 20, 40)) {
+            if (out.size >= cap) break
+            val result = provider.discoverAnime(
+                categories = wanted,
+                subtype = when {
+                    movieOnly -> "movie"
+                    noMovies -> "tv"
+                    else -> null
+                },
+                limit = 20,
+                offset = offset,
+            )
+            val animes = (result as?
+                ReiAnixCatalogResult.Success)?.value
+                ?: break
+            if (animes.isEmpty()) break
+            for (anime in animes) {
+                if (!seen.add(anime.title.lowercase())) {
+                    continue
+                }
+                if (shortOnly && reiIsLongFranchiseSeason(
+                        anime.title,
+                    )
+                ) continue
+                if (movieOnly && anime.format != "MOVIE") {
+                    continue
+                }
+                if (noMovies && anime.format == "MOVIE") {
+                    continue
+                }
+                val status = anime.status?.lowercase()
+                if (status in setOf(
+                        "upcoming", "unreleased", "tba",
+                    )
+                ) continue
+                if (finishedOnly && releasingOnly) {
+                    if (status in setOf(
+                            "finished", "current",
+                        )
+                    ) continue
+                } else {
+                    if (finishedOnly &&
+                        status != "finished"
+                    ) continue
+                    if (releasingOnly &&
+                        status != "current"
+                    ) continue
+                }
+                if (yearFrom != null &&
+                    (anime.releaseYear ?: 0) < yearFrom
+                ) continue
+                if (yearTo != null &&
+                    (anime.releaseYear ?: Int.MAX_VALUE) > yearTo
+                ) continue
+                if (minScore != null &&
+                    (anime.averageScore ?: 0) < minScore
+                ) continue
+                if (maxScore != null &&
+                    (anime.averageScore ?: Int.MAX_VALUE) > maxScore
+                ) continue
+                val eps = anime.episodes
+                val lo = maxOf(
+                    minEpisodes ?: 1,
+                    if (longOnly) 24 else 1,
+                )
+                val hi = minOf(
+                    maxEpisodes ?: Int.MAX_VALUE,
+                    if (shortOnly) 14 else Int.MAX_VALUE,
+                )
+                if ((minEpisodes != null ||
+                        maxEpisodes != null ||
+                        longOnly || shortOnly) &&
+                    (eps == null || eps !in lo..hi)
+                ) continue
+                if (wanted.any { want ->
+                        anime.genres.none {
+                            it.equals(want, true)
+                        }
+                    }
+                ) continue
+                if (anime.genres.any { g ->
+                        avoidGenres.any { it.equals(g, true) }
+                    }
+                ) continue
+                out += ReiKitsuFallback.card(anime)
+                if (out.size >= cap) break
+            }
+        }
+        return out
     }
 
     // 10) AniList: parecidos com uma semente (recomendações da comunidade

@@ -483,4 +483,41 @@ class ReiAnixAniListClientTest {
         assertEquals(75_000, variables.getInt("popularityLesser"))
         assertEquals(1_000, variables.getInt("popularityGreater"))
     }
+
+    // Print 10779: romance+drama, sem filme, menos
+    // de 24 eps e pagina de repesquisa na consulta.
+    @Test
+    fun discoverAnimeSendsAllGenresExcludedFormatsAndPage() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200,
+            """{"data":{"Page":{"media":[]}}}"""))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Drama",
+            sort = AniListDiscoverSort.SCORE_DESC,
+            limit = 50,
+            maxEpisodes = 23,
+            extraGenres = listOf("Romance"),
+            excludedFormats = listOf("MOVIE"),
+            page = 2,
+        )
+        assertTrue(result is AniListResult.Success)
+        val body = transport.requestBody!!
+        val query = body.getString("query")
+        assertTrue(query.contains("format_not_in: \$excludedFormats"))
+        assertTrue(query.contains("episodes_lesser: \$episodesLesser"))
+        val variables = body.getJSONObject("variables")
+        assertEquals(2, variables.getInt("page"))
+        assertEquals(24, variables.getInt("episodesLesser"))
+        assertEquals(
+            listOf("Drama", "Romance"),
+            (0 until variables.getJSONArray("genres").length())
+                .map { variables.getJSONArray("genres").getString(it) },
+        )
+        assertTrue(
+            (0 until variables.getJSONArray("excludedFormats").length())
+                .map {
+                    variables.getJSONArray("excludedFormats")
+                        .getString(it)
+                }.containsAll(listOf("MUSIC", "MOVIE")),
+        )
+    }
 }

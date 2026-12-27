@@ -36,6 +36,7 @@ class ReiIaBrainHarnessTest {
     open class FakeGateway : ReiIaGateway {
         val calls = mutableListOf<String>()
         var failAni = false
+        var filtrarAniPorCriterios = false
         var throwNota = false
         // R11: nota configuravel + falha de
         // gateway pra opiniao sem veredito
@@ -194,7 +195,7 @@ class ReiIaBrainHarnessTest {
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
         tags: List<String>, avoidTags: List<String>, // seq42
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { it.statusLabel != "NOT_YET_RELEASED" && (it.aniListId ?: 0) !in excludeAniListIds }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; calls += "maxEpisodesAni:$maxEpisodes"; calls += "noMoviesAni:$noMovies"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { card -> !filtrarAniPorCriterios || ( card.statusLabel != "NOT_YET_RELEASED" && (card.aniListId ?: 0) !in excludeAniListIds && (!noMovies || card.detail?.contains("Filme", true) != true) && (maxEpisodes == null || (card.episodesOrDetail ?: Int.MAX_VALUE) <= maxEpisodes) && (genre.isNullOrBlank() || genre in card.genres) && (listOfNotNull(extraGenre) + extraGenres).all { it in card.genres } && card.genres.none { it in avoidGenres }) }.take(limit)) }
 
     override suspend fun parecidosAniList(
         seedAniListId: Int,
@@ -1732,9 +1733,32 @@ class ReiIaBrainHarnessTest {
         assertEquals(diretas.size, chamadasKilo)
 
         val gwRec = FakeGateway()
+        // Print build 10779: pool AniList com filmes e
+        // serie de 25 eps nao pode virar recomendacao;
+        // a busca tem que repesquisar/filtrar ate serie
+        // romance+drama com menos de 24 episodios.
+        gwRec.filtrarAniPorCriterios = true
+        gwRec.ani = listOf(
+            AiAnimeCard(0, "A Silent Voice", 2016,
+                listOf("Romance", "Drama"), "★ 8,8",
+                detail = "1 episódios · Filme · Fora da sua biblioteca",
+                aniListId = 201, episodes = 1),
+            AiAnimeCard(0, "Sword Art Online", 2012,
+                listOf("Romance", "Drama"), "★ 7,0",
+                detail = "25 episódios · Série · Fora da sua biblioteca",
+                aniListId = 202, episodes = 25),
+            AiAnimeCard(0, "Your Name.", 2016,
+                listOf("Romance", "Drama"), "★ 8,6",
+                detail = "1 episódios · Filme · Fora da sua biblioteca",
+                aniListId = 203, episodes = 1),
+            AiAnimeCard(0, "Romance Drama Certo", 2020,
+                listOf("Romance", "Drama"), "★ 8,4",
+                detail = "12 episódios · Série · Fora da sua biblioteca",
+                aniListId = 204, episodes = 12),
+        )
         val rec = ask(
             gwRec,
-            "Quero um anime de romance que faça chorar, " +
+            "1. Quero um anime de romance que faça chorar, " +
                 "mas não quero filme, não quero final " +
                 "triste demais e tem que ter menos de " +
                 "24 episódios. O que você indica e por quê?",
@@ -1743,6 +1767,28 @@ class ReiIaBrainHarnessTest {
         assertTrue(
             "recomendacao dificil cards: ${gwRec.calls}",
             rec.cards.isNotEmpty(),
+        )
+        assertTrue(
+            "sem incompatível do print: ${rec.cards}",
+            rec.cards.none {
+                it.title in setOf(
+                    "A Silent Voice", "Sword Art Online",
+                    "Your Name.",
+                )
+            } && rec.cards.all {
+                (it.episodesOrDetail ?: 99) < 24 &&
+                    "Romance" in it.genres &&
+                    "Drama" in it.genres &&
+                    it.detail?.contains("Filme", true) != true
+            },
+        )
+        assertTrue(
+            "filtros chegaram na busca: ${gwRec.calls}",
+            gwRec.calls.any { it == "noMoviesAni:true" } &&
+                gwRec.calls.any {
+                    it == "maxEpisodesAni:23" ||
+                        it == "maxEpisodesAni:24"
+                },
         )
         assertTrue(
             "recomendacao dificil dado pro kilo",
@@ -1816,6 +1862,57 @@ class ReiIaBrainHarnessTest {
         )
         assertEquals(diretas.size + 3, chamadasKilo)
         println("HARNESS kilo-responde-tudo PASS")
+    }
+
+    // Wikipedia/Wikidata como ferramenta do Kilo:
+    // fonte pronta entra no prompt, voz e do Kilo.
+    @Test
+    fun `wikipedia wikidata ferramenta kilo online`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val termos = mutableListOf<String>()
+        val prompts = mutableListOf<String>()
+        fun ask(q: String) = runBlocking {
+            ReiIaBrain(
+                FakeGateway(),
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { pergunta ->
+                    prompts += pergunta
+                    "Voz do Kilo como Rei"
+                },
+                kiloOnline = { true },
+                wikiAsk = { termo ->
+                    termos += termo
+                    "Segundo a Wikipedia: isekai é " +
+                        "gênero de fantasia."
+                },
+            ).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        for (q in listOf(
+            "pesquisa na wikipedia o que é isekai",
+            "o que é isekai?",
+            "pesquisa na internet sobre isekai",
+        )) {
+            val r = ask(q)
+            assertEquals(q, "Voz do Kilo como Rei", r.text)
+            assertTrue(
+                "fonte no prompt: $q ${prompts.last()}",
+                prompts.last().contains(
+                    "Segundo a Wikipedia",
+                ),
+            )
+        }
+        assertTrue(
+            "termos wiki: $termos",
+            termos.all { it.contains("isekai") },
+        )
+        println("HARNESS wikipedia-kilo PASS")
     }
 
     @Test

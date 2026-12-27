@@ -4639,6 +4639,18 @@ class ReiIaBrain(
             ?: Regex(
                 """^(?:na|no) (?:wikipedia|wikidata),? (?:o que e|quem e|quem foi) (.+)$""",
             ).find(q)?.groupValues?.get(1)?.trim()
+            ?: Regex(
+                """^(?:pesquisa|procura|busca)(?: ai| pra mim| para mim)? (?:na internet|na web|online) (?:sobre |o que e |quem e |quem foi )?(.+)$""",
+            ).find(q)?.groupValues?.get(1)?.trim()
+            ?: Regex(
+                """^(?:o que e|que e|quem foi) (?:um |uma |o |a )?(.+)$""",
+            ).find(q)?.groupValues?.get(1)?.trim()
+                ?.takeUnless {
+                    containsAny(
+                        it, "voce", "reianix", "esse anime",
+                        "essa anime", "ele", "ela", "isso",
+                    )
+                }
             ?: return null
         if (termo.length < 3 ||
             termo.split(" ").size > 8
@@ -4716,6 +4728,9 @@ class ReiIaBrain(
         ) return true
         if (containsAny(
                 q, "wikipedia", "wikidata",
+                "pesquisa na internet",
+                "procura na internet",
+                "busca na internet",
                 "como adiciono", "como adicionar",
                 "como coloco", "como importo",
                 "como configuro", "onde fica",
@@ -4745,6 +4760,11 @@ class ReiIaBrain(
                 "algo pra assistir",
                 "algo para assistir",
             )
+        ) return true
+        if (Regex(
+                """^(?:o que e|que e|quem foi) .+""",
+            ).containsMatchIn(q) &&
+            !containsAny(q, "voce", "reianix")
         ) return true
         return false
     }
@@ -4836,6 +4856,87 @@ class ReiIaBrain(
         }
     }.trim()
 
+    /** Card compativel com o pedido explicito?
+     * Print 10779: filme/25 eps apareceu numa
+     * recomendacao sem filme e com menos de 24.
+     * Incompativel nao aparece como recomendacao,
+     * mesmo se a ferramenta devolver. */
+    private fun cardCompativelPedido(
+        card: AiAnimeCard,
+        rawQuestion: String,
+    ): Boolean {
+        val q = normalizeInformal(rawQuestion)
+        val c = recConstraints(q)
+        val detail = normalizeInformal(card.detail.orEmpty())
+        if (c.noMovies && (
+                "filme" in detail || "movie" in detail
+            )
+        ) return false
+        if (c.movieOnly && !(
+                "filme" in detail || "movie" in detail
+            )
+        ) return false
+        val eps = card.episodesOrDetail
+        if (c.maxEpisodes != null &&
+            (eps == null || eps > c.maxEpisodes)
+        ) return false
+        if (c.minEpisodes != null &&
+            (eps == null || eps < c.minEpisodes)
+        ) return false
+        // Generos explicitos do pedido (romance +
+        // chorar=drama) tem que estar no card.
+        val wanted = mutableSetOf<String>()
+        if (containsAny(q, "romance", "romantico",
+                "romantica")) wanted += "Romance"
+        if (containsAny(q, "chorar", "drama",
+                "emocional")) wanted += "Drama"
+        if (wanted.isNotEmpty() &&
+            card.genres.isNotEmpty() &&
+            !wanted.all { it in card.genres }
+        ) return false
+        return true
+    }
+
+    private fun pedidoCanonicoRepesquisa(
+        rawQuestion: String,
+    ): String? {
+        val q = normalizeInformal(rawQuestion)
+        val c = recConstraints(q)
+        val generos = buildList {
+            if (containsAny(q, "romance", "romantico",
+                    "romantica")) add("romance")
+            if (containsAny(q, "chorar", "drama",
+                    "emocional")) add("drama")
+            if (isEmpty()) {
+                genreOf(q)?.let {
+                    add(genrePt(it).lowercase())
+                }
+            }
+        }.distinct()
+        if (generos.isEmpty() && !c.noMovies &&
+            c.maxEpisodes == null
+        ) return null
+        return buildString {
+            append("recomenda 3 animes")
+            if (generos.isNotEmpty()) {
+                append(" de ")
+                append(generos.joinToString(" "))
+            }
+            append(" de fora da biblioteca")
+            if (c.noMovies) append(" sem filme so serie")
+            c.maxEpisodes?.let {
+                append(" com menos de ")
+                append(it + 1)
+                append(" episodios")
+            }
+            c.minEpisodes?.let {
+                append(" com pelo menos ")
+                append(it)
+                append(" episodios")
+            }
+        }
+    }
+
     /** Voz unica online: Kilo como Rei. A ferramenta
      * local/AniList/Kitsu pode buscar dado e card,
      * mas quem escreve a resposta e sempre o Kilo.
@@ -4848,7 +4949,7 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply {
-        val tool = if (
+        var tool = if (
             kiloPrecisaFerramenta(rawQuestion, session)
         ) {
             kiloToolMode = true
@@ -4862,6 +4963,52 @@ class ReiIaBrain(
             }
         } else {
             null
+        }
+        // Print 10779: ferramenta devolveu card
+        // incompativel com o pedido. Repesquisa uma
+        // vez com o pedido canonico filtrado e, se
+        // ainda vier incompativel, tira o card em
+        // vez de mostrar recomendacao errada. Quem
+        // escreve continua sendo o Kilo.
+        if (tool != null && tool.cards.isNotEmpty() &&
+            tool.cards.any {
+                !cardCompativelPedido(it, rawQuestion)
+            }
+        ) {
+            val canonico = pedidoCanonicoRepesquisa(
+                rawQuestion,
+            )
+            if (canonico != null) {
+                kiloToolMode = true
+                val retry = try {
+                    reply(
+                        canonico, personality, session,
+                        memories, memoryEnabled,
+                    )
+                } finally {
+                    kiloToolMode = false
+                }
+                val bons = retry.cards.filter {
+                    cardCompativelPedido(it, rawQuestion)
+                }
+                tool = if (bons.isNotEmpty()) {
+                    retry.copy(cards = bons)
+                } else {
+                    tool.copy(
+                        cards = tool.cards.filter {
+                            cardCompativelPedido(
+                                it, rawQuestion,
+                            )
+                        },
+                    )
+                }
+            } else {
+                tool = tool.copy(
+                    cards = tool.cards.filter {
+                        cardCompativelPedido(it, rawQuestion)
+                    },
+                )
+            }
         }
         val resposta = kiloPerguntar(
             rawQuestion, session, tool,

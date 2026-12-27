@@ -22,7 +22,7 @@ import org.json.JSONObject
  */
 object ReiWikipediaClient {
 
-    private const val TIMEOUT_MS = 15_000L
+    private const val TIMEOUT_MS = 25_000L
     private const val MAX_CHARS = 700
 
     suspend fun summary(term: String): String? {
@@ -30,35 +30,82 @@ object ReiWikipediaClient {
         if (clean.isEmpty()) return null
         return withTimeoutOrNull(TIMEOUT_MS) {
             withContext(Dispatchers.IO) {
-                val wiki = try {
+                // 1) Titulo exato na Wikipedia pt.
+                val exato = seguro {
                     get(
                         "https://pt.wikipedia.org/api/" +
                             "rest_v1/page/summary/" +
-                            URLEncoder.encode(
-                                clean, "UTF-8",
-                            ).replace("+", "%20"),
+                            encode(clean),
                     )?.let { parseWikipedia(it) }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    null
                 }
-                wiki ?: try {
-                    get(
+                if (exato != null) return@withContext exato
+                // 2) Busca na Wikipedia pt e resumo do
+                // primeiro resultado (termo falado nem
+                // sempre e o titulo exato da pagina).
+                val buscado = seguro {
+                    val titulo = get(
+                        "https://pt.wikipedia.org/w/" +
+                            "api.php?action=query&list=search" +
+                            "&srsearch=" + encode(clean) +
+                            "&format=json&srlimit=1",
+                    )?.let { parseWikipediaSearch(it) }
+                    titulo?.let {
+                        get(
+                            "https://pt.wikipedia.org/api/" +
+                                "rest_v1/page/summary/" +
+                                encode(it),
+                        )?.let { body ->
+                            parseWikipedia(body)
+                        }
+                    }
+                }
+                if (buscado != null) {
+                    return@withContext buscado
+                }
+                // 3) Wikidata: busca + entidade, com
+                // rotulo/descricao em pt quando houver.
+                seguro {
+                    val busca = get(
                         "https://www.wikidata.org/w/" +
-                            "api.php?action=" +
-                            "wbsearchentities&search=" +
-                            URLEncoder.encode(clean, "UTF-8") +
-                            "&language=pt&format=json&limit=1",
-                    )?.let { parseWikidata(it) }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    null
+                            "api.php?action=wbsearchentities" +
+                            "&search=" + encode(clean) +
+                            "&language=pt&uselang=pt" +
+                            "&format=json&limit=1",
+                    )
+                    val id = busca?.let {
+                        parseWikidataId(it)
+                    }
+                    val entidade = id?.let {
+                        get(
+                            "https://www.wikidata.org/w/" +
+                                "api.php?action=wbgetentities" +
+                                "&ids=" + encode(it) +
+                                "&languages=pt%7Cen" +
+                                "&format=json",
+                        )?.let { body ->
+                            parseWikidataEntity(body, it)
+                        }
+                    }
+                    entidade ?: busca?.let {
+                        parseWikidata(it)
+                    }
                 }
             }
         }
     }
+
+    private fun <T> seguro(block: () -> T?): T? =
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            null
+        }
+
+    private fun encode(value: String): String =
+        URLEncoder.encode(value, "UTF-8")
+            .replace("+", "%20")
 
     private fun get(url: String): String? {
         val connection = URL(url)
@@ -111,6 +158,53 @@ object ReiWikipediaClient {
         if (label.isBlank() || description.isBlank()) {
             return null
         }
+        return "Segundo o Wikidata: $label — " +
+            description.take(MAX_CHARS).trim() + "."
+    }
+
+    /** Primeiro titulo da busca Wikipedia pt. */
+    fun parseWikipediaSearch(body: String): String? {
+        val root = runCatching { JSONObject(body) }
+            .getOrNull() ?: return null
+        return root.optJSONObject("query")
+            ?.optJSONArray("search")
+            ?.optJSONObject(0)
+            ?.optString("title")
+            ?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    fun parseWikidataId(body: String): String? {
+        val root = runCatching { JSONObject(body) }
+            .getOrNull() ?: return null
+        return root.optJSONArray("search")
+            ?.optJSONObject(0)
+            ?.optString("id")
+            ?.trim()
+            ?.takeIf { it.matches(Regex("Q\\d+")) }
+    }
+
+    /** Entidade Wikidata: pt primeiro, en depois. */
+    fun parseWikidataEntity(
+        body: String,
+        id: String,
+    ): String? {
+        val root = runCatching { JSONObject(body) }
+            .getOrNull() ?: return null
+        val entity = root.optJSONObject("entities")
+            ?.optJSONObject(id) ?: return null
+        fun campo(nome: String): String? {
+            val obj = entity.optJSONObject(nome)
+                ?: return null
+            return obj.optJSONObject("pt")
+                ?.optString("value")?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: obj.optJSONObject("en")
+                    ?.optString("value")?.trim()
+                    ?.takeIf { it.isNotBlank() }
+        }
+        val label = campo("labels") ?: return null
+        val description = campo("descriptions")
+            ?: return null
         return "Segundo o Wikidata: $label — " +
             description.take(MAX_CHARS).trim() + "."
     }

@@ -199,6 +199,8 @@ data class ReiAnixCatalogAnime(
     val bannerVariant: String? = null,
     /** Raw provider fields lacking enough evidence for a canonical artwork type. */
     val unclassifiedArtworkFields: List<ReiAnixCatalogArtworkSourceField> = emptyList(),
+    /** Generos/categorias declarados pelo provedor (Kitsu include=categories). */
+    val genres: List<String> = emptyList(),
 ) {
     init {
         require(!source.resolvesIdentifiers)

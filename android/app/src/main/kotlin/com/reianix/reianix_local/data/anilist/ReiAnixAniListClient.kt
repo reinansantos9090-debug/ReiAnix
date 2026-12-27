@@ -110,15 +110,23 @@ class ReiAnixAniListClient(
         // do cerebro, variavel GraphQL, nunca texto cru.
         tags: List<String> = emptyList(),
         avoidTags: List<String> = emptyList(),
+        // Print 10779: generos todos, formato excluido
+        // e pagina entram na consulta (docs AniList:
+        // genre_in/format_not_in/episodes_lesser), nao
+        // so no pos-filtro do pool popular.
+        extraGenres: List<String> = emptyList(),
+        excludedFormats: List<String> = emptyList(),
+        page: Int = 1,
     ): AniListResult<List<AniListAnime>> {
         require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
+        require(page in 1..20) { "AniList page out of range." }
         require(maxEpisodes == null || maxEpisodes in 1..500) { "Episode cap out of range." }
         require(popularityLesser == null || popularityLesser > 0) { "Popularity cap out of range." }
         require(popularityGreater == null || popularityGreater >= 0) { "Popularity floor out of range." }
         val gql = """
-            query DiscoverAnime(${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String]) {
-              Page(page: 1, perPage: ${'$'}perPage) {
-                media(type: ANIME, isAdult: false, format_not: MUSIC,
+            query DiscoverAnime(${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String], ${'$'}excludedFormats: [MediaFormat]) {
+              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+                media(type: ANIME, isAdult: false, format_not_in: ${'$'}excludedFormats,
                       status_not: NOT_YET_RELEASED,
                       genre_in: ${'$'}genres, tag_in: ${'$'}tags,
                       tag_not_in: ${'$'}avoidTags,
@@ -131,9 +139,18 @@ class ReiAnixAniListClient(
             }
         """.trimIndent()
         val variables = JSONObject()
+            .put("page", page)
             .put("perPage", limit)
             .put("sort", JSONArray(listOf(sort.name)))
-        genre?.trim()?.takeIf { it.isNotEmpty() }?.let { variables.put("genres", JSONArray(listOf(it))) }
+        val allGenres = (listOfNotNull(genre?.trim()?.takeIf { it.isNotEmpty() }) +
+            extraGenres.map { it.trim() }.filter { it.isNotEmpty() }).distinct()
+        if (allGenres.isNotEmpty()) {
+            variables.put("genres", JSONArray(allGenres))
+        }
+        val formats = (listOf("MUSIC") + excludedFormats.map {
+            it.trim().uppercase()
+        }).distinct()
+        variables.put("excludedFormats", JSONArray(formats))
         maxEpisodes?.let { variables.put("episodesLesser", it + 1) }
         popularityLesser?.let { variables.put("popularityLesser", it) }
         popularityGreater?.let { variables.put("popularityGreater", it) }

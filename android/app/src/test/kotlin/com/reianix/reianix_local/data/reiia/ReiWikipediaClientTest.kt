@@ -55,4 +55,35 @@ class ReiWikipediaClientTest {
         )
         assertTrue(texto.contains("Witch Hat Atelier"))
     }
+
+    @Test
+    fun buscaWikipediaEWikidataEntidadePt() {
+        assertEquals(
+            "Isekai",
+            ReiWikipediaClient.parseWikipediaSearch(
+                """{"query":{"search":[{"title":"Isekai"}]}}""",
+            ),
+        )
+        assertEquals(
+            "Q53911753",
+            ReiWikipediaClient.parseWikidataId(
+                """{"search":[{"id":"Q53911753"}]}""",
+            ),
+        )
+        val texto = ReiWikipediaClient.parseWikidataEntity(
+            """
+            {"entities":{"Q1":{
+              "labels":{"pt":{"value":"isekai"},
+                        "en":{"value":"isekai en"}},
+              "descriptions":{
+                "pt":{"value":"gênero de fantasia"},
+                "en":{"value":"fantasy genre"}}}}}
+            """.trimIndent(),
+            "Q1",
+        )
+        assertEquals(
+            "Segundo o Wikidata: isekai — gênero de fantasia.",
+            texto,
+        )
+    }
 }
