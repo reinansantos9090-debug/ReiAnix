@@ -744,11 +744,11 @@ class ReiIaBrain(
         // Fonte pronta pedida pelo nome: Wikipedia/
         // Wikidata responde com fonte nomeada, Kilo
         // nao inventa fato enciclopedico.
-        if (pR6Outer) {
+        if (pR6Outer && !kiloToolMode) {
             wikipediaReply(rawQuestion, sessionPt)
                 ?.let { return bordaFinal(it) }
         }
-        if (pR6Outer) {
+        if (pR6Outer && !kiloToolMode) {
             // Sem trava de resposta: online a fala do
             // Kilo como Rei sai natural, sem borda de
             // regras do cerebro local reescrever.
@@ -896,9 +896,12 @@ class ReiIaBrain(
                     // pergunta geral; resgate final nao
                     // repete chamada nem sequestra rota
                     // protegida de dados/cards.
-                    kiloRescue(
-                        rawQuestion, sessionPt, finalReply,
-                    )?.let { finalReply = it }
+                    if (!kiloToolMode) {
+                        kiloRescue(
+                            rawQuestion, sessionPt,
+                            finalReply,
+                        )?.let { finalReply = it }
+                    }
                     // Falha que manda tentar de novo
                     // arma a pendencia com o pedido
                     // original: "tenta de novo"
@@ -6542,7 +6545,13 @@ class ReiIaBrain(
                     }.take(quantidadeRot)
                     tool = tool.copy(
                         cards = trocados,
-                        text = "Achei esses: " +
+                        text = (if (
+                            extrasFontes.isBlank()
+                        ) {
+                            ""
+                        } else {
+                            extrasFontes + "\n"
+                        }) + "Achei esses: " +
                             trocados.joinToString(
                                 ", ",
                             ) { it.title } + ".",
@@ -6556,11 +6565,19 @@ class ReiIaBrain(
         // provedor, sem pergunta crua e sem texto
         // generico substituindo o dado. Proposta
         // de guardar tambem e local.
-        val privadaEfetiva = privadaTurno ||
-            tool?.memoryProposal != null ||
+        val acaoMemoria = tool?.memoryProposal != null ||
             tool?.memorySave != null ||
             tool?.memoryDismiss != null ||
             tool?.memoryForget != null
+        // Acao de memoria anexada a turno com
+        // pesquisa externa/wiki nao sequestra a
+        // resposta do provedor (build 10811: wiki
+        // lenta entrou mas prompt nunca saiu).
+        // Proposta continua no tool final p/ Guardar.
+        val privadaEfetiva = privadaTurno ||
+            (acaoMemoria && !precisaWiki &&
+                !pesquisaExterna &&
+                fonteUnica == null)
         if (privadaEfetiva) {
             val local = tool ?: run {
                 kiloToolMode = true
@@ -6618,8 +6635,19 @@ class ReiIaBrain(
                         ReiKiloClient.lastFailureAtMs <
                         120_000L
                 }
+            val fatoWiki = extrasFontes
+                .lineSequence()
+                .filter {
+                    "wikipedia" in it.lowercase() ||
+                        "wikidata" in it.lowercase()
+                }
+                .joinToString("\n")
             return base.copy(
-                text = "Não consegui responder agora" +
+                text = (if (fatoWiki.isBlank()) {
+                    ""
+                } else {
+                    fatoWiki + "\n"
+                }) + "Não consegui responder agora" +
                     if (motivoKilo.isNullOrBlank()) {
                         ". Tenta de novo que eu " +
                             "respondo."
@@ -6713,10 +6741,7 @@ class ReiIaBrain(
         // crua ("guarda que eu gosto de X").
         if (ReiFontes.rotaPrivada(
                 normalizeInformal(rawQuestion),
-            ) || tool?.memoryProposal != null ||
-            tool?.memorySave != null ||
-            tool?.memoryDismiss != null ||
-            tool?.memoryForget != null
+            )
         ) return null
         kiloTentado = true
         // Memoria de conversa online sem dado pessoal

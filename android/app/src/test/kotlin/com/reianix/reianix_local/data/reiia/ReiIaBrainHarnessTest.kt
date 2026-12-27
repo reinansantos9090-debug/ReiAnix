@@ -2403,6 +2403,7 @@ class ReiIaBrainHarnessTest {
         // dentro do deadline compartilhado entra.
         wikiDelayMs = 900L
         fontesWiki.clear()
+        val promptsAntesWiki = prompts.size
         val inicioWiki = System.currentTimeMillis()
         ask(
             FakeGateway(),
@@ -2418,7 +2419,15 @@ class ReiIaBrainHarnessTest {
                     "isekai" to "wikipedia",
                     "isekai" to "wikidata",
                 ),
-            ) && prompts.last().contains("isekai"),
+            ) && prompts.size ==
+                promptsAntesWiki + 1 &&
+                prompts.last().contains(
+                    "Segundo a wikipedia: " +
+                        "fato de isekai",
+                ) && prompts.last().contains(
+                    "Segundo a wikidata: " +
+                        "fato de isekai",
+                ),
         )
         assertTrue(
             "wiki sem somar sequencial: ${duracaoWiki}ms",
