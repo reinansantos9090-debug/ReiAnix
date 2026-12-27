@@ -4112,12 +4112,24 @@ class ReiIaBrain(
                 "personagem chamado", "protagonista",
             )
         ) return true
+        // Hibrido so protege quando a frase tambem
+        // pede dado/card/fonte de verdade. Humor ou
+        // conversa ("to triste, conversa comigo") e
+        // pergunta sobre o app nao viram recomendacao
+        // local so porque o classificador achou.
         val hybrid = hybridFirst
         if (hybrid != null && hybrid.isConfident &&
             hybrid.intent in setOf(
                 ReiIntent.RECOMENDACAO,
                 ReiIntent.COMUNIDADE,
                 ReiIntent.MEMORIA,
+            ) && containsAny(
+                q, "anime", "animes", "romance",
+                "comedia", "acao", "drama", "terror",
+                "fantasia", "ficcao", "slice",
+                "nota", "review", "forum", "feed",
+                "comunidade", "guarda", "lembra",
+                "esquece", "memoria",
             )
         ) return true
         return false
@@ -4310,6 +4322,12 @@ class ReiIaBrain(
                 "indica", "sugere", "onde assistir",
                 "onde assisto", "plataforma",
                 "crunchyroll", "netflix",
+                // Pergunta explicativa de arquitetura
+                // segue pro conhecimento local dela,
+                // nao vira sim/nao de streaming.
+                "por que", "porque", "preservar",
+                "proposta", "organizador offline",
+                "em vez de depender",
             )
         if (!familia) return null
         return ReiIaReply(
