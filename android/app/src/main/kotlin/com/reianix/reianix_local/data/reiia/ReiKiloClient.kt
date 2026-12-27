@@ -5,6 +5,8 @@ import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
@@ -213,9 +215,23 @@ object ReiKiloClient {
         }
     }
 
-    private fun post(model: String, question: String): String? {
+    private suspend fun post(
+        model: String,
+        question: String,
+    ): String? {
         val connection = URL(ENDPOINT)
             .openConnection() as HttpURLConnection
+        // Cancelar o perdedor da corrida desconecta
+        // de verdade; sem isso a leitura bloqueante
+        // segura o turno ate o readTimeout.
+        val registro = currentCoroutineContext().job
+            .invokeOnCompletion { cause ->
+                if (cause != null) {
+                    runCatching {
+                        connection.disconnect()
+                    }
+                }
+            }
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 5_000
@@ -240,6 +256,7 @@ object ReiKiloClient {
                 .take(64_000)
             return parseContent(text)
         } finally {
+            registro.dispose()
             connection.disconnect()
         }
     }

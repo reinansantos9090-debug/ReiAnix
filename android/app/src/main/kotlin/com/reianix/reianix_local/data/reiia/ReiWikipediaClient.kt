@@ -7,6 +7,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -123,7 +125,9 @@ object ReiWikipediaClient {
         }
     }
 
-    private fun <T> seguro(block: () -> T?): T? =
+    private suspend fun <T> seguro(
+        block: suspend () -> T?,
+    ): T? =
         try {
             block()
         } catch (cancelled: CancellationException) {
@@ -136,9 +140,17 @@ object ReiWikipediaClient {
         URLEncoder.encode(value, "UTF-8")
             .replace("+", "%20")
 
-    private fun get(url: String): String? {
+    private suspend fun get(url: String): String? {
         val connection = URL(url)
             .openConnection() as HttpURLConnection
+        val registro = currentCoroutineContext().job
+            .invokeOnCompletion { cause ->
+                if (cause != null) {
+                    runCatching {
+                        connection.disconnect()
+                    }
+                }
+            }
         try {
             connection.requestMethod = "GET"
             connection.connectTimeout = 8_000
@@ -158,6 +170,7 @@ object ReiWikipediaClient {
                 .use { it.readText() }
                 .take(64_000)
         } finally {
+            registro.dispose()
             connection.disconnect()
         }
     }

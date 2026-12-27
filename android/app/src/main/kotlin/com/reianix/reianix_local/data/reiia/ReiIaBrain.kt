@@ -4976,10 +4976,19 @@ class ReiIaBrain(
     ): String = buildString {
         tool.sourceLabel?.takeIf { it.isNotBlank() }
             ?.let { appendLine("Fonte: $it") }
-        appendLine(
-            "Resultado da ferramenta: " +
-                tool.text.trim().take(1600),
-        )
+        // Sem a frase-template de titulos ancorando
+        // o Kilo na lista; fatos dos cards vao abaixo.
+        val textoFerramenta = tool.text.trim()
+            .replace(
+                Regex("(?m)^Achei esses[^\n]*\n?"),
+                "",
+            ).trim()
+        if (textoFerramenta.isNotBlank()) {
+            appendLine(
+                "Resultado da ferramenta: " +
+                    textoFerramenta.take(1600),
+            )
+        }
         if (tool.cards.isNotEmpty()) {
             appendLine(
                 "Cards que ja serao anexados " +
