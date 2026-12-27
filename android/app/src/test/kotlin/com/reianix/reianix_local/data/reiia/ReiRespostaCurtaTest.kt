@@ -301,16 +301,25 @@ class ReiRespostaCurtaTest {
             "${i + 1}. $t porque é curtinho " +
                 "e dublado."
         }.joinToString("\n")
-        val resposta = """
-            2. Não indico pra ela, porque tem violência pesada.
-            3. Com uma hora por dia, pega um anime fechado primeiro.
-            4. Shounen é pra garotos, seinen pra adultos e shoujo pra garotas.
-            5. Não sempre: nota é média de quem assistiu.
-            6. Indico esses cinco:
-            $sublista
-            7. O segundo é Titulo Beta porque equilibra comédia e romance.
-            8. Não some não: o arquivo continua no celular.
-        """.trimIndent()
+        // Sem trimIndent: a sublista interpolada
+        // sem indentacao zeraria o trim e os
+        // itens ficariam indentados (sublista).
+        val resposta = listOf(
+            "2. Não indico pra ela, porque tem " +
+                "violência pesada.",
+            "3. Com uma hora por dia, pega um " +
+                "anime fechado primeiro.",
+            "4. Shounen é pra garotos, seinen " +
+                "pra adultos e shoujo pra garotas.",
+            "5. Não sempre: nota é média de " +
+                "quem assistiu.",
+            "6. Indico esses cinco:",
+            sublista,
+            "7. O segundo é Titulo Beta porque " +
+                "equilibra comédia e romance.",
+            "8. Não some não: o arquivo " +
+                "continua no celular.",
+        ).joinToString("\n")
         val completo = ReiRespostaCurta
             .completarNumeradas(resposta, itens)
         for (titulo in titulos) {
@@ -319,8 +328,17 @@ class ReiRespostaCurtaTest {
                 completo.contains(titulo),
             )
         }
-        val top = completo.lines().filter {
-            Regex("^[2-8]\\.\\s").containsMatchIn(it)
+        // Top-level na sequencia esperada 2-8:
+        // linhas 2-5 da sublista nao contam.
+        val top = mutableListOf<String>()
+        var esperado = 2
+        for (linha in completo.lines()) {
+            val numero = linha.substringBefore('.')
+                .toIntOrNull()
+            if (numero == esperado) {
+                top += linha
+                esperado++
+            }
         }
         assertEquals(
             listOf(2, 3, 4, 5, 6, 7, 8),

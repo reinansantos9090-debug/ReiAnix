@@ -2948,12 +2948,18 @@ class ReiIaBrainHarnessTest {
         // marcadores nem virar "Nao consegui";
         // sublista 1-5 do item 6 fica dentro
         // dele com os 5 titulos (bloqueante 2).
-        val linhas = r.text.lines()
-            .filter { it.isNotBlank() }
-            .filter {
-                Regex("^[2-8]\\.\\s")
-                    .containsMatchIn(it)
+        // Top-level na sequencia esperada 2-8:
+        // linhas 2-5 da sublista nao contam.
+        val linhas = mutableListOf<String>()
+        var esperado = 2
+        for (linha in r.text.lines()) {
+            val numero = linha.substringBefore('.')
+                .toIntOrNull()
+            if (numero == esperado) {
+                linhas += linha
+                esperado++
             }
+        }
         assertEquals(
             "sete blocos: ${r.text}",
             7, linhas.size,
