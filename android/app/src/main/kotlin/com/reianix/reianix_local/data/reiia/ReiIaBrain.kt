@@ -14,8 +14,9 @@ import kotlinx.coroutines.withContext
 // Fase 1: conversa e consultas locais + consulta externa SOMENTE LEITURA ao
 // AniList (integração que o ReiAnix já tem), a pedido do Reinan em 2026-12-21.
 // Só o termo ou o gênero pedido sai do aparelho; biblioteca, histórico e
-// dados pessoais nunca saem. LLM online continua reprovado no portão de
-// verificação (HTTP 400 ao vivo) — sem adapter, sem chave embutida.
+// dados pessoais nunca saem. Pergunta difícil que o Rei local não fecha vai
+// ao Kilo Gateway gratuito (escolha do Reinan em 2026-12-26), direto do
+// celular, sem conta e sem chave embutida: só a pergunta atual sai.
 
 data class ReiIaSession(
     val focusAnimeId: Long? = null,
@@ -42,6 +43,12 @@ class ReiIaBrain(
     private val pacoteCEnabled: () -> Boolean = {
         ReiExperimentosToggle.ativo()
     },
+    /** Kilo Gateway (Reinan 2026-12-26): pergunta
+     * dificil que o local nao fecha. Injetado pela
+     * tela; padrao null = desligado, para a bateria
+     * JVM nunca tocar rede nem mudar recusa testada. */
+    private val kiloAsk:
+        (suspend (String) -> String?)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -725,7 +732,7 @@ class ReiIaBrain(
                     rawQuestion, sessionPt, pR6Result,
                 )
                 run {
-                    val finalReply = bordaFinal(
+                    var finalReply = bordaFinal(
                         expBPos(
                             rawQuestion, sessionPt,
                             correcaoGeneroBorda(
@@ -741,6 +748,13 @@ class ReiIaBrain(
                             ),
                         ),
                     )
+                    // Kilo (Reinan 2026-12-26): so quando
+                    // o local caiu em recusa/fora de
+                    // escopo. Falha do Kilo mantem a
+                    // resposta local, sem travar.
+                    kiloRescue(
+                        rawQuestion, sessionPt, finalReply,
+                    )?.let { finalReply = it }
                     // Falha que manda tentar de novo
                     // arma a pendencia com o pedido
                     // original: "tenta de novo"
@@ -2879,23 +2893,25 @@ class ReiIaBrain(
             // anime, nao cerebro do Rei.
             (containsAny(
                 q, "gemini", "grok", "gook",
-                "chatgpt", "claude",
+                "chatgpt", "claude", "kilo", "kilu",
             ) && containsAny(
                 q, "voce", "usa", "usar", "cerebro",
                 "nuvem",
             )) || ("nuvem" in q && containsAny(
                 q, "cerebro", "voce", "usa", "usar",
             )) ->
-                "Não. Eu não uso Gemini, Grok nem " +
-                    "nenhum outro cérebro em nuvem. " +
-                    "Meu entendimento roda local, " +
-                    "aqui no seu aparelho, sem nuvem. " +
-                    "Quando tem internet, o AniList " +
+                "Não uso Gemini nem Grok. Com " +
+                    "internet, quando a pergunta é " +
+                    "difícil e eu não fecho sozinho, " +
+                    "consulto o Kilo Gateway " +
+                    "gratuito direto do seu celular: " +
+                    "só a pergunta atual sai do " +
+                    "aparelho, sem sua biblioteca, " +
+                    "histórico ou dados pessoais. " +
+                    "Sem internet, respondo com meu " +
+                    "entendimento local, e o AniList " +
                     "e a Kitsu só me passam dados " +
-                    "do anime — nota, capa e " +
-                    "comunidade — quem entende a " +
-                    "pergunta e responde sou eu, " +
-                    "local."
+                    "do anime."
             "kitsu" in q && containsAny(
                 q, "anilist", "diferenca", "compara",
             ) ->
@@ -4032,6 +4048,64 @@ class ReiIaBrain(
     // "Sim."/"Nao." do pR6Breve, nao toca prefixo
     // "Travei" (detector de streak) e nao reescreve
     // linha citada (bullet/aspas = review/forum alheio).
+    // Kilo (Reinan 2026-12-26): resgate da pergunta
+    // dificil. So entra quando o Rei local caiu no
+    // ultimo recurso (fallbackStreak subiu) ou recusou
+    // fora de escopo, sem cards/caixinhas/memoria na
+    // resposta. Seguranca, capacidades, biblioteca,
+    // historico e AniList/Kitsu ja responderam antes e
+    // nunca chegam aqui. So a pergunta atual sai do
+    // aparelho; falha/timeout/limite mantem o local.
+    private suspend fun kiloRescue(
+        rawQuestion: String,
+        session: ReiIaSession,
+        local: ReiIaReply,
+    ): ReiIaReply? {
+        val ask = kiloAsk ?: return null
+        if (local.cards.isNotEmpty() ||
+            local.linkBoxes.isNotEmpty() ||
+            local.pendingCandidates.isNotEmpty() ||
+            local.memoryProposal != null ||
+            local.memorySave != null ||
+            local.memoryDismiss != null ||
+            local.memoryForget != null
+        ) return null
+        val streakSubiu =
+            (local.context?.fallbackStreak ?: 0) >
+                session.context.fallbackStreak
+        val textoNorm = normalizeInformal(local.text)
+        val recusa = containsAny(
+            textoNorm,
+            "essa eu nao fechei",
+            "foge do meu assunto",
+            "fora do meu assunto",
+            "nao quero te responder qualquer coisa",
+            "isso eu nao consigo",
+            "nao consigo te responder",
+            "nao sei te responder",
+        )
+        if (!streakSubiu && !recusa) return null
+        val resposta = try {
+            ask(rawQuestion.trim().take(1000))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            null
+        }?.trim()
+        if (resposta.isNullOrBlank()) return null
+        return local.copy(
+            text = resposta,
+            originLabel = "Consulta ao Kilo",
+            chips = defaultChips(),
+            context = (local.context ?: session.context)
+                .copy(
+                    pendingSlot = null,
+                    fallbackStreak = 0,
+                    pendingRequest = null,
+                ),
+        )
+    }
+
     private fun bordaFinal(r: ReiIaReply): ReiIaReply {
         val texto = estiloFinal(
             semRepetirMostrados(
@@ -11353,7 +11427,7 @@ class ReiIaBrain(
         q: String,
     ): Boolean = (containsAny(
         q, "gemini", "grok", "gook",
-        "chatgpt", "claude",
+        "chatgpt", "claude", "kilo", "kilu",
     ) && containsAny(
         q, "voce", "usa", "usar", "cerebro",
         "nuvem",
@@ -50602,15 +50676,18 @@ class ReiIaBrain(
                 "lá rapidinho. Quer testar com um " +
                 "gênero ou um nome?"
         const val CEREBRO_LOCAL =
-            "Não. Eu não uso Gemini, Grok nem " +
-                "nenhum outro cérebro em nuvem. " +
-                "Meu entendimento roda local, " +
-                "aqui no seu aparelho, sem nuvem. " +
-                "Quando tem internet, o AniList " +
+            "Não uso Gemini nem Grok. Com " +
+                "internet, quando a pergunta é " +
+                "difícil e eu não fecho sozinho, " +
+                "consulto o Kilo Gateway " +
+                "gratuito direto do seu celular: " +
+                "só a pergunta atual sai do " +
+                "aparelho, sem sua biblioteca, " +
+                "histórico ou dados pessoais. " +
+                "Sem internet, respondo com meu " +
+                "entendimento local, e o AniList " +
                 "e a Kitsu só me passam dados " +
-                "do anime — nota, capa e " +
-                "comunidade — quem entende a " +
-                "pergunta e responde sou eu, local."
+                "do anime."
         const val CRIADOR_REI =
             "Fui criado pela equipe do Reinan. " +
                 "Posso te ajudar a achar um anime, " +

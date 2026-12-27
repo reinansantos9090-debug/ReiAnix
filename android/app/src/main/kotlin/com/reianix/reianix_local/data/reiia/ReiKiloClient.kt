@@ -1,0 +1,191 @@
+package com.reianix.reianix_local.data.reiia
+
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Kilo Gateway (escolha do Reinan, 2026-12-26): IA pronta
+ * gratuita chamada direto do celular do usuario, sem conta
+ * e sem chave no APK. O limite e por IP de cada aparelho
+ * (200/hora na pesquisa), entao mil usuarios nao dividem
+ * uma cota central unica.
+ *
+ * Privacidade: sai do aparelho SOMENTE a pergunta atual.
+ * Biblioteca, historico, memorias e dados pessoais nunca
+ * sao enviados. Os modelos gratis podem registrar o prompt
+ * no provedor; isso fica na politica do app.
+ *
+ * Armadilhas provadas ao vivo (2026-12-26): modelo de
+ * raciocinio gasta os tokens pensando e devolve content
+ * vazio com finish_reason=length se max_tokens for pequeno
+ * (por isso 2000); modelo promocional pode devolver 429
+ * pedindo cadastro; um modelo devolve 400 exigindo
+ * raciocinio. Vazio/429/400/404 = falha daquele modelo:
+ * tenta o proximo da lista e, se todos falharem, devolve
+ * null para o Rei local responder. Nunca mostra vazio,
+ * nunca mostra o raciocinio, nunca forca cadastro.
+ */
+object ReiKiloClient {
+
+    private const val ENDPOINT =
+        "https://ai-gateway.kilo.ai/api/v1/chat/completions"
+
+    /** Rotacao de modelos gratis testados em pt-BR. */
+    val MODELS: List<String> = listOf(
+        "kilo-auto/free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "liquid/lfm-3-1.7b:free",
+        "recursive/flint-v1.1:free",
+    )
+
+    const val SYSTEM_PROMPT: String =
+        "Você é o Rei, mascote e assistente virtual do " +
+            "ReiAnix, criado pela equipe do Reinan. " +
+            "Responda em português brasileiro, direto, " +
+            "curto e natural, na primeira pessoa, sem " +
+            "frases cortadas e sem markdown. Não invente " +
+            "nota, número de episódios, data nem título " +
+            "de anime: se não tiver certeza de um fato, " +
+            "diga que não consegue confirmar. Você não " +
+            "mexe no aplicativo nem na biblioteca da " +
+            "pessoa: nunca diga que favoritou, removeu, " +
+            "baixou ou deu play em algo. Se a pergunta " +
+            "for sobre você, responda como Rei."
+
+    private const val MAX_QUESTION_CHARS = 1000
+    private const val MAX_ANSWER_CHARS = 1500
+    private const val TOTAL_TIMEOUT_MS = 50_000L
+
+    /**
+     * Pergunta ao Kilo e devolve o texto pronto, ou null
+     * em qualquer falha (sem internet, limite, vazio).
+     * Cancelamento do usuario propaga na hora.
+     */
+    suspend fun ask(question: String): String? {
+        val clean = question.trim().take(MAX_QUESTION_CHARS)
+        if (clean.isEmpty()) return null
+        return withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) {
+                var answer: String? = null
+                for (model in MODELS) {
+                    answer = try {
+                        post(model, clean)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (!answer.isNullOrBlank()) break
+                }
+                answer?.takeIf { it.isNotBlank() }
+            }
+        }
+    }
+
+    private fun post(model: String, question: String): String? {
+        val connection = URL(ENDPOINT)
+            .openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 25_000
+            connection.doOutput = true
+            connection.setRequestProperty(
+                "Content-Type", "application/json",
+            )
+            connection.setRequestProperty(
+                "User-Agent", "ReiAnix/Rei",
+            )
+            val body = buildRequestJson(model, question)
+                .toByteArray(Charsets.UTF_8)
+            connection.outputStream.use { it.write(body) }
+            // 429/400/404 e qualquer nao-200: falha do
+            // modelo, rotacao assume. Sem repetir o erro
+            // para o usuario.
+            if (connection.responseCode != 200) return null
+            val text = connection.inputStream
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+                .take(64_000)
+            return parseContent(text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Corpo da chamada: so sistema + pergunta atual. */
+    fun buildRequestJson(
+        model: String,
+        question: String,
+    ): String {
+        val messages = JSONArray()
+            .put(
+                JSONObject()
+                    .put("role", "system")
+                    .put("content", SYSTEM_PROMPT),
+            )
+            .put(
+                JSONObject()
+                    .put("role", "user")
+                    .put(
+                        "content",
+                        question.trim()
+                            .take(MAX_QUESTION_CHARS),
+                    ),
+            )
+        return JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            // 2000: o raciocinio dos modelos gratis conta
+            // nos tokens; com teto pequeno a resposta
+            // volta vazia (provado ao vivo).
+            .put("max_tokens", 2000)
+            .toString()
+    }
+
+    /**
+     * Extrai o texto da resposta. Content vazio/nulo,
+     * finish_reason=length sem texto ou JSON quebrado
+     * devolvem null (falha do modelo, nao resposta).
+     */
+    fun parseContent(body: String): String? {
+        val root = runCatching { JSONObject(body) }
+            .getOrNull() ?: return null
+        val choices = root.optJSONArray("choices")
+            ?: return null
+        if (choices.length() == 0) return null
+        val first = choices.optJSONObject(0) ?: return null
+        val message = first.optJSONObject("message")
+            ?: return null
+        if (message.isNull("content")) return null
+        val content = message.optString("content")
+        if (content.isBlank()) return null
+        return sanitize(content)
+    }
+
+    /** Tira markdown cru; o Rei fala texto limpo. */
+    fun sanitize(text: String): String? {
+        val clean = text
+            .replace("**", "")
+            .replace("__", "")
+            .lineSequence()
+            .map { line ->
+                line.trim()
+                    .removePrefix("### ")
+                    .removePrefix("## ")
+                    .removePrefix("# ")
+            }
+            .joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+            .take(MAX_ANSWER_CHARS)
+            .trim()
+        return clean.takeIf { it.isNotBlank() }
+    }
+}

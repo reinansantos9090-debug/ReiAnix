@@ -925,7 +925,9 @@ class ReiIaBrainHarnessTest {
                 "não respondo por aqui", true,
             ),
         )
-        // Cerebro em nuvem: nao, local, sem nuvem.
+        // Cerebro em nuvem: sem Gemini/Grok; Kilo
+        // gratuito na pergunta dificil (Reinan
+        // 2026-12-26), local sem internet.
         for (q in listOf(
             "voce usar alguma cérebro em nuvem " +
                 "como gemini ou Gook ou outro?",
@@ -936,8 +938,8 @@ class ReiIaBrainHarnessTest {
             assertTrue(
                 "nuvem nao/local: $q -> ${r.text}",
                 r.text.startsWith("Não") &&
-                    r.text.contains("local", true) &&
-                    r.text.contains("sem nuvem", true),
+                    r.text.contains("Kilo", true) &&
+                    r.text.contains("local", true),
             )
             assertFalse(
                 "nuvem recusa: $q -> ${r.text}",

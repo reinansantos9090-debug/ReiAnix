@@ -108,6 +108,7 @@ import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.reiia.AiAnimeCard
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
+import com.reianix.reianix_local.data.reiia.ReiKiloClient
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
 import com.reianix.reianix_local.data.reiia.ReiNeural
@@ -250,6 +251,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 continueWatching = { viewModel.continueWatching.value },
             ),
             ReiIaKnowledge(context.applicationContext),
+            // Kilo (Reinan 2026-12-26): pergunta dificil
+            // direto do celular, sem chave; so a pergunta
+            // atual sai do aparelho.
+            kiloAsk = { pergunta ->
+                ReiKiloClient.ask(pergunta)
+            },
         )
     }
     val gatewayForCards = remember(context, viewModel) {
