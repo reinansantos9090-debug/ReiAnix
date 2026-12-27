@@ -377,6 +377,25 @@ class ReiIaBrain(
                 cardsReusoRetry = prevFalha?.cards
                     .orEmpty()
                 perguntaReusoRetry = originalRetry
+                // Online o retry tambem e voz do Kilo
+                // com os mesmos cards: reply() interno
+                // nao passa pela rota online externa e
+                // repesquisava/trocava os cards.
+                if (!kiloToolMode && kiloEstaOnline()) {
+                    return kiloRespondeTudoOnline(
+                        originalRetry, personality,
+                        sessionPt.copy(
+                            context = sessionPt.context
+                                .copy(
+                                    language = "pt",
+                                    pendingRequest = null,
+                                    pendingSlotRequest =
+                                        null,
+                                ),
+                        ),
+                        memories, memoryEnabled,
+                    )
+                }
                 return reply(
                     originalRetry, personality,
                     sessionPt.copy(
