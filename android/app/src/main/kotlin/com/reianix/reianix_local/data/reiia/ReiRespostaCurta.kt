@@ -247,9 +247,10 @@ object ReiRespostaCurta {
             "padrao, do seu jeito variado de " +
             "falar (eu sugiro, eu indico, eu " +
             "recomendo), sem template fixo e sem " +
-            "regra de tamanho engessando: curto " +
-            "quando e simples, maior quando a " +
-            "explicacao precisa. Responda tudo " +
+            "regra de tamanho engessando: o " +
+            "tamanho e curto ou grande " +
+            "dependendo da explicacao " +
+            "necessaria. Responda tudo " +
             "que foi perguntado e explique o " +
             "porque mesmo sem pedirem explicacao, " +
             "sem enrolar. Pergunta de sim ou nao, " +
