@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State as ComposeState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -122,6 +124,24 @@ internal fun BoxScope.ReiFloatingButtonOverlay(
     onClick: () -> Unit,
 ) {
     val animate = motionEnabled && ReiAnixMotionPolicy.systemAnimationsEnabled()
+    // Pre-aquecimento (video 2026-12-27): com o flutuante
+    // na tela, hibrido/neural/classificador carregam em
+    // background; tocar no Rei abre ja, sem trava. Uma
+    // vez so (guardas internas), sem mudar visual.
+    val prewarmContext = LocalContext.current
+    LaunchedEffect(visible) {
+        if (visible) {
+            com.reianix.reianix_local.data.reiia
+                .ReiParaphraseHybrid
+                .initAsync(prewarmContext.applicationContext)
+            com.reianix.reianix_local.data.reiia
+                .ReiNeural
+                .initAsync(prewarmContext.applicationContext)
+            com.reianix.reianix_local.data.reiia
+                .ReiIntentClassifier
+                .init(prewarmContext.applicationContext)
+        }
+    }
     // The overlay is a sibling of the Scaffold, outside the NavHost, so the
     // IME inset arrives unconsumed even on screens that imePadding().
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)

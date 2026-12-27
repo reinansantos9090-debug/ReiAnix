@@ -144,7 +144,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -254,12 +256,17 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
 
     val store = remember(context) { ReiIaStore(context) }
-    val brain = remember(context, viewModel) {
-        // Corpus do classificador treina em background; até ficar
-        // pronto (ou se falhar) o Rei usa o modelo embutido.
-        ReiNeural.init(context.applicationContext)
+    // Abertura sem trava (video 2026-12-27): nada pesado
+    // na main ao tocar no flutuante. Hibrido/neural/
+    // classificador carregam em background (pre-aquecidos
+    // pelo flutuante) e o cerebro e construido em
+    // Default; a tela pinta ja e o envio aguarda o
+    // Deferred se ele ainda nao estiver pronto.
+    val brainDeferred = remember(context, viewModel) {
+        ReiNeural.initAsync(context.applicationContext)
         ReiIntentClassifier.init(context.applicationContext)
-        ReiParaphraseHybrid.init(context.applicationContext)
+        ReiParaphraseHybrid.initAsync(context.applicationContext)
+        scope.async(Dispatchers.Default) {
         val deps = ReiAnixAppDependencies.from(context)
         ReiIaBrain(
             AiLibraryGateway(
@@ -288,13 +295,16 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 } else null
             },
         )
+        }
     }
-    val gatewayForCards = remember(context, viewModel) {
-        AiLibraryGateway(
-            ReiAnixAppDependencies.from(context),
-            presentation = { viewModel.libraryPresentationState.value },
-            continueWatching = { viewModel.continueWatching.value },
-        )
+    val gatewayForCardsDeferred = remember(context, viewModel) {
+        scope.async(Dispatchers.Default) {
+            AiLibraryGateway(
+                ReiAnixAppDependencies.from(context),
+                presentation = { viewModel.libraryPresentationState.value },
+                continueWatching = { viewModel.continueWatching.value },
+            )
+        }
     }
 
     var state by remember { mutableStateOf<ReiIaState?>(null) }
@@ -395,6 +405,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         fun coverKey(card: AiAnimeCard) =
             listOf<Any?>(card.animeId, card.aniListId, card.title)
         scope.launch {
+            val gatewayForCards = gatewayForCardsDeferred.await()
             // Protecao total: falha aqui nunca derruba o app;
             // cancelamento continua cancelamento.
             try {
@@ -636,9 +647,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         } else {
             ReiIaHistoryWindow.INITIAL
         }
-    val window = ReiIaHistoryWindow.window(
-        messages, visibleCount,
-    )
+    val window = remember(messages, visibleCount) {
+        ReiIaHistoryWindow.window(messages, visibleCount)
+    }
     var scrolledConversationId by remember {
         mutableStateOf<String?>(null)
     }
@@ -705,13 +716,18 @@ draft = ""
                 // "Rei está pensando…" visível por um tempo natural,
                 // como o Rei, antes da resposta aparecer.
                 val thinkingStarted = System.currentTimeMillis()
-                val reply = brain.reply(
-                    question,
-                    withUser.settings.personality,
-                    session.copy(history = current.messages.takeLast(60)),
-                    withUser.memories,
-                    true,
-                )
+                // Envio sem trava: classify do hibrido e as
+                // regex da borda rodam fora da main; o
+                // pensando anima enquanto isso.
+                val reply = withContext(Dispatchers.Default) {
+                    brainDeferred.await().reply(
+                        question,
+                        withUser.settings.personality,
+                        session.copy(history = current.messages.takeLast(60)),
+                        withUser.memories,
+                        true,
+                    )
+                }
                 if (myTurn != turnId) return@launch
                 val newFocusId = if (reply.clearFocus) null
                     else reply.focusAnimeId ?: session.focusAnimeId
@@ -766,7 +782,7 @@ draft = ""
                     // Card pelado de ordinal/pilha ganha capa aqui, num
                     // ponto so; card com capa nao paga consulta.
                     cards = withTimeoutOrNull(6_000L) {
-                        gatewayForCards.enrichCards(
+                        gatewayForCardsDeferred.await().enrichCards(
                             reply.cards.take(REI_MAX_CARDS),
                             session.context.language ?: "pt",
                         )
@@ -979,25 +995,29 @@ draft = ""
                     type = "text/html"
                     putExtra(Intent.EXTRA_SUBJECT, "Conversa com o Rei")
                 }
-                runCatching {
-                    val dir = java.io.File(context.cacheDir, "rei_export")
-                        .apply { mkdirs() }
-                    val file = java.io.File(dir, ReiExportConversa.fileNameHtml(now))
-                    file.writeText(html)
-                    val uri = androidx.core.content.FileProvider.getUriForFile(
-                        context,
-                        context.packageName + ".videoexports",
-                        file,
-                    )
-                    send.putExtra(Intent.EXTRA_STREAM, uri)
-                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }.onFailure {
-                    send.putExtra(Intent.EXTRA_TEXT, md)
-                }
-                runCatching {
-                    context.startActivity(
-                        Intent.createChooser(send, "Exportar conversa"),
-                    )
+                scope.launch {
+                    runCatching {
+                        val uri = withContext(Dispatchers.IO) {
+                            val dir = java.io.File(context.cacheDir, "rei_export")
+                                .apply { mkdirs() }
+                            val file = java.io.File(dir, ReiExportConversa.fileNameHtml(now))
+                            file.writeText(html)
+                            androidx.core.content.FileProvider.getUriForFile(
+                                context,
+                                context.packageName + ".videoexports",
+                                file,
+                            )
+                        }
+                        send.putExtra(Intent.EXTRA_STREAM, uri)
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }.onFailure {
+                        send.putExtra(Intent.EXTRA_TEXT, md)
+                    }
+                    runCatching {
+                        context.startActivity(
+                            Intent.createChooser(send, "Exportar conversa"),
+                        )
+                    }
                 }
             },
             onConfirmDeleteConversation = { confirmDeleteConversation = true },
@@ -1142,7 +1162,7 @@ private fun MessageBubble(
             ) {
                 SelectionContainer {
                     Text(
-                        boldText(message.text),
+                        remember(message.text) { boldText(message.text) },
                         style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
                     )
                 }
@@ -1955,6 +1975,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
     onSendChip: (String) -> Unit,
 ) {
     val linkBoxContext = LocalContext.current
+    val lastAssistantId = remember(messages) {
+        messages.lastOrNull { !it.fromUser }?.id
+    }
+    val lastMessageId = remember(messages) {
+        messages.lastOrNull()?.id
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -2024,15 +2050,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                 message = message,
                 // So a ultima bolha do Rei anima (1 video extra,
                 // sem pesar/bateria); as outras ficam na foto.
-                animateAvatar = message.id ==
-                    messages.lastOrNull { !it.fromUser }?.id,
+                animateAvatar = message.id == lastAssistantId,
                 avatarState = reiAvatarState(
                     busy = busy,
                     searching = searchShown,
                     celebrating = celebrating,
                 ),
                 showChips = !busy && !message.fromUser &&
-                    message.id == messages.lastOrNull()?.id,
+                    message.id == lastMessageId,
                 onSendChip = onSendChip,
                 onConfirmMemory = { fact ->
                     if (busy) return@MessageBubble

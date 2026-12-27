@@ -86,6 +86,25 @@ object ReiNeural {
     val modelMarker: String
         get() = if (loaded) "neural-int8-pronto" else "neural-sem-pesos"
 
+    private val initStarted =
+        java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Abertura sem trava: pesos fora da main. */
+    fun initAsync(context: Context) {
+        if (loaded ||
+            !initStarted.compareAndSet(false, true)
+        ) return
+        val appContext = context.applicationContext
+        Thread({
+            runCatching { init(appContext) }
+            if (!loaded) initStarted.set(false)
+        }, "rei-neural-init").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+            start()
+        }
+    }
+
     /** Carrega pesos do asset uma vez; falha = regras mandam. */
     fun init(context: Context) {
         if (loaded) return

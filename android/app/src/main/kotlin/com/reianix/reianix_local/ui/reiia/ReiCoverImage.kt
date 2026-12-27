@@ -36,9 +36,11 @@ internal fun ReiCoverImage(card: AiAnimeCard, modifier: Modifier = Modifier) {
             emptyList()
         } else {
             buildList<Any> {
+                // Sem stat de disco na main (rolagem sem
+                // trava): arquivo ausente/vazio cai no
+                // onError do Coil e avanca a cadeia.
                 card.coverPath?.takeIf { it.isNotBlank() }
                     ?.let { File(it) }
-                    ?.takeIf { it.isFile && it.length() > 0L }
                     ?.let(::add)
                 (card.coverUrls + listOfNotNull(card.coverUrl))
                     // Mata http:// de historico antigo sem derrubar os

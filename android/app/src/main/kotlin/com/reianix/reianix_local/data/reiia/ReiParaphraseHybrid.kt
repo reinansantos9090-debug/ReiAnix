@@ -69,6 +69,29 @@ object ReiParaphraseHybrid {
         "poderes" to "capacidades", "gostando" to "nota",
     )
 
+    private val initStarted =
+        java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Abertura sem trava (video 2026-12-27): ler lições e
+     * montar vetores fora da main. Ate ficar pronto,
+     * classify devolve null e as regras respondem.
+     */
+    fun initAsync(context: Context) {
+        if (examples.isNotEmpty() ||
+            !initStarted.compareAndSet(false, true)
+        ) return
+        val appContext = context.applicationContext
+        Thread({
+            runCatching { init(appContext) }
+            if (examples.isEmpty()) initStarted.set(false)
+        }, "rei-hibrido-init").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+            start()
+        }
+    }
+
     fun init(context: Context) {
         if (examples.isNotEmpty()) return
         val lines = mutableListOf<String>()
