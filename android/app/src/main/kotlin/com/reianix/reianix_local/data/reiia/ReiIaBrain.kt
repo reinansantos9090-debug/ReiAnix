@@ -177,6 +177,66 @@ class ReiIaBrain(
             // pergunta precisa dele, nunca como autor
             // da resposta nem com template local.
             if (!kiloToolMode && kiloEstaOnline()) {
+                // Retry verdadeiro online: "tenta de
+                // novo" reexecuta o pedido original
+                // reusando os cards da falha, sem
+                // repesquisar nem trocar os titulos.
+                if (normalizeInformal(rawQuestion) in
+                    setOf(
+                        "tenta de novo",
+                        "tenta de novo ai",
+                        "tentar de novo",
+                        "tenta outra vez",
+                        "tenta novamente",
+                        "vai de novo", "de novo",
+                        "outra vez", "novamente",
+                    )
+                ) {
+                    val prevFalha = session.history
+                        .asReversed()
+                        .firstOrNull { !it.fromUser }
+                    val original = if (
+                        prevFalha != null &&
+                        asksRetry(prevFalha.text)
+                    ) {
+                        session.context
+                            .pendingSlotRequest
+                            ?.takeUnless {
+                                "__titulo__" in it
+                            }
+                            ?: session.context
+                                .pendingRequest
+                            ?: session.context
+                                .suspendedRequest
+                                ?.takeUnless {
+                                    "__titulo__" in it
+                                }
+                    } else {
+                        null
+                    }
+                    if (original != null &&
+                        normalizeInformal(original) !=
+                        normalizeInformal(rawQuestion)
+                    ) {
+                        cardsReusoRetry =
+                            prevFalha?.cards.orEmpty()
+                        perguntaReusoRetry = original
+                        return kiloRespondeTudoOnline(
+                            original, personality,
+                            session.copy(
+                                context = session.context
+                                    .copy(
+                                        language = "pt",
+                                        pendingRequest =
+                                            null,
+                                        pendingSlotRequest =
+                                            null,
+                                    ),
+                            ),
+                            memories, memoryEnabled,
+                        )
+                    }
+                }
                 return kiloRespondeTudoOnline(
                     rawQuestion, personality,
                     session.copy(
