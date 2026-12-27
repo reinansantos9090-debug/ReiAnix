@@ -202,6 +202,10 @@ class ReiIaBrainHarnessTest {
         limit: Int, avoidGenres: Set<String>,
         maxEpisodes: Int?, minEpisodes: Int?,
         noMovies: Boolean, movieOnly: Boolean,
+        yearFrom: Int?, yearTo: Int?,
+        minScore: Int?, maxScore: Int?,
+        finishedOnly: Boolean,
+        releasingOnly: Boolean,
     ): AiResult<List<AiAnimeCard>> {
         calls += "recomendarKitsu:$limit:$genre"
         return AiResult.Ok(
