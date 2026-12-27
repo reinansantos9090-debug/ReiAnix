@@ -462,6 +462,237 @@ class ReiRespostaCurtaTest {
         )
     }
 
+    // QA/Juiz bloqueante A: frase unica do
+    // item citando fonte nao pedida apagava o
+    // item inteiro ("2. Segundo o AniList,
+    // Made in Abyss tem violencia pesada,
+    // entao nao indico pra ela.") e o
+    // completar punha "Nao consegui". Sai so
+    // a clausula da fonte; pipeline
+    // limpar -> completar guarda o item.
+    @Test
+    fun limparFonteFraseUnicaNaoApagaItem() {
+        val itens = ReiRespostaCurta
+            .segmentarNumeradas(exatas28)
+        val resposta = listOf(
+            "2. Segundo o AniList, Made in Abyss " +
+                "tem violência pesada, então não " +
+                "indico pra ela.",
+            "3. Com uma hora por dia, pega um " +
+                "anime fechado primeiro.",
+            "4. Shounen é pra garotos, seinen " +
+                "pra adultos e shoujo pra garotas.",
+            "5. Não sempre: nota é média de " +
+                "quem assistiu.",
+            "6. Indico cinco curtinhos de " +
+                "comédia romântica dublados.",
+            "7. O segundo equilibra comédia e " +
+                "romance curtinho.",
+            "8. Não some não: o arquivo " +
+                "continua no celular.",
+        ).joinToString("\n")
+        val limpa = ReiRespostaCurta
+            .limparFonteNaoPedida(
+                resposta, exatas28,
+            )
+        assertFalse(limpa.contains("AniList"))
+        assertFalse(limpa.contains("Segundo"))
+        assertEquals(7, limpa.lines().size)
+        assertTrue(
+            limpa.lines()[0].contains(
+                "Made in Abyss tem violência " +
+                    "pesada",
+            ),
+        )
+        assertTrue(
+            limpa.lines()[0].contains(
+                "não indico pra ela",
+            ),
+        )
+        val completo = ReiRespostaCurta
+            .completarNumeradas(limpa, itens)
+        assertFalse(completo.contains("Não consegui"))
+        assertTrue(
+            completo.lines()[0].startsWith("2. "),
+        )
+        assertTrue(
+            completo.lines()[0].contains(
+                "não indico pra ela",
+            ),
+        )
+        // Held-outs da mesma forma: de acordo
+        // com, pesquisei e adjunto no meio, em
+        // frase unica, nunca esvaziam o item.
+        for (frase in listOf(
+            "2. De acordo com o Kitsu, Frieren " +
+                "é leve e bonito, então indico " +
+                "pra ela.",
+            "2. Pesquisei no AniList e Made in " +
+                "Abyss tem violência pesada.",
+            "2. Made in Abyss tem violência " +
+                "pesada, segundo o AniList, " +
+                "então não indico pra ela.",
+        )) {
+            val limpaVariante = ReiRespostaCurta
+                .limparFonteNaoPedida(
+                    frase, exatas28,
+                )
+            assertFalse(
+                "$frase -> $limpaVariante",
+                limpaVariante.contains("AniList") ||
+                    limpaVariante.contains("Kitsu"),
+            )
+            assertTrue(
+                "$frase -> $limpaVariante",
+                limpaVariante.startsWith("2. ") &&
+                    limpaVariante.length > 12,
+            )
+        }
+    }
+
+    // QA/Juiz bloqueante B: teto de 3 frases
+    // cortava a explicacao do item 4 (6
+    // frases com exemplo de cada). Explicacao
+    // fica inteira, curta ou grande conforme
+    // o necessario, mesmo sem pedirem
+    // explicacao; o teto da multi ja limita
+    // o total.
+    @Test
+    fun explicacaoItem4SeisFrasesSemCorte() {
+        val itens = ReiRespostaCurta
+            .segmentarNumeradas(exatas28)
+        val explicacao = listOf(
+            "Shounen é voltado pra garotos, com " +
+                "ação e superação.",
+            "Um exemplo é Naruto, que cresce " +
+                "treinando e lutando.",
+            "Seinen é pra adultos, com temas " +
+                "mais pesados.",
+            "Um exemplo é Berserk, bem mais " +
+                "sombrio.",
+            "Shoujo é voltado pra garotas, com " +
+                "foco em sentimentos.",
+            "Um exemplo é Fruits Basket, " +
+                "delicado e emocional.",
+        )
+        val resposta = listOf(
+            "2. Não indico pra ela, porque tem " +
+                "violência pesada.",
+            "3. Com uma hora por dia, pega um " +
+                "anime fechado primeiro.",
+            "4. " + explicacao.joinToString(" "),
+            "5. Não sempre: nota é média de " +
+                "quem assistiu.",
+            "6. Indico cinco curtinhos de " +
+                "comédia romântica dublados.",
+            "7. O segundo equilibra comédia e " +
+                "romance curtinho.",
+            "8. Não some não: o arquivo " +
+                "continua no celular.",
+        ).joinToString("\n")
+        val completo = ReiRespostaCurta
+            .completarNumeradas(resposta, itens)
+        for (frase in explicacao) {
+            assertTrue(
+                "frase da explicacao: $frase",
+                completo.contains(frase),
+            )
+        }
+        assertFalse(completo.contains("Não consegui"))
+    }
+
+    // QA/Juiz bloqueante B held-out: "Me
+    // passa 5..." (e quais/me da) com lista
+    // inline depois de dois-pontos. Os 5
+    // titulos ficam, sem corte de frases, e
+    // o item seguinte (6 = 5 + 1) nao e
+    // engolido como titulo da sublista.
+    @Test
+    fun listaMePassaInlineSemCorteNemColisao() {
+        val titulos = listOf(
+            "Titulo Alfa", "Titulo Beta",
+            "Titulo Gama", "Titulo Delta",
+            "Titulo Epsilon",
+        )
+        val inline = titulos.mapIndexed { i, t ->
+            "${i + 1}. $t porque é curtinho " +
+                "e dublado."
+        }.joinToString(" ")
+        for (pedido in listOf(
+            "Me passa 5 animes de comédia " +
+                "romântica dublados curtinhos.",
+            "Quais 5 animes de comédia " +
+                "romântica dublados curtinhos?",
+            "Me dá 5 animes de comédia " +
+                "romântica dublados curtinhos.",
+        )) {
+            assertTrue(
+                "pedeLista: $pedido",
+                ReiRespostaCurta.pedeLista(pedido),
+            )
+            assertEquals(
+                5,
+                ReiRespostaCurta
+                    .quantidadeLista(pedido),
+            )
+            val pergunta = listOf(
+                "4. Qual a diferença entre " +
+                    "shounen, seinen e shoujo?",
+                "5. $pedido",
+                "6. Depois me fala só o segundo " +
+                    "da lista e por quê.",
+                "7. Se eu apagar um anime da " +
+                    "biblioteca, o arquivo some?",
+            ).joinToString("\n")
+            val itens = ReiRespostaCurta
+                .segmentarNumeradas(pergunta)
+            assertEquals(
+                listOf(4, 5, 6, 7),
+                itens.map { it.numero },
+            )
+            val resposta = listOf(
+                "4. Shounen é pra garotos, " +
+                    "seinen pra adultos e " +
+                    "shoujo pra garotas.",
+                "5. Indico esses: $inline",
+                "6. O segundo é Titulo Beta " +
+                    "porque equilibra comédia " +
+                    "e romance.",
+                "7. Não some não: o arquivo " +
+                    "continua no celular.",
+            ).joinToString("\n")
+            val completo = ReiRespostaCurta
+                .completarNumeradas(resposta, itens)
+            for (titulo in titulos) {
+                assertTrue(
+                    "$pedido titulo $titulo: " +
+                        completo,
+                    completo.contains(titulo),
+                )
+            }
+            assertTrue(
+                "$pedido item 6: $completo",
+                completo.contains(
+                    "6. O segundo é Titulo Beta",
+                ),
+            )
+            assertTrue(
+                completo.contains(
+                    "7. Não some não",
+                ),
+            )
+            assertFalse(
+                completo.contains("Não consegui"),
+            )
+        }
+        // "se passa" nao e pedido de lista.
+        assertFalse(
+            ReiRespostaCurta.pedeLista(
+                "o que se passa em Frieren?",
+            ),
+        )
+    }
+
     @Test
     fun promptCurtoPreservaNumeradas() {
         val longo = "Pergunta atual: perguntas " +

@@ -355,8 +355,10 @@ object ReiRespostaCurta {
     }
 
     /**
-     * Tira frase que cita fonte/pesquisa
-     * paralela quando a fonte nao foi pedida.
+     * Tira a clausula que cita fonte/pesquisa
+     * paralela quando a fonte nao foi pedida,
+     * sem apagar o conteudo da frase nem
+     * esvaziar item com resposta.
      * Fonte pedida fica intacta. Limpa por
      * linha/bloco preservando as quebras e os
      * marcadores numerados (QA/Juiz
@@ -369,6 +371,8 @@ object ReiRespostaCurta {
         pergunta: String,
     ): String {
         if (pedeFonte(pergunta)) return texto
+        val fontes =
+            "(?:anilist|kitsu|wikipedia|wikidata)"
         fun citaFonte(frase: String): Boolean {
             val f = norm(frase)
             return "pesquisa paralela" in f ||
@@ -381,6 +385,129 @@ object ReiRespostaCurta {
                         "wikipedia|wikidata)\\b",
                 ).containsMatchIn(f)
         }
+        // Tira SO a clausula/mencao da fonte e
+        // guarda o resto da frase (QA/Juiz
+        // bloqueante A): "Segundo o AniList,
+        // Made in Abyss tem violencia pesada,
+        // entao nao indico pra ela." e frase
+        // unica do item; apagar a frase inteira
+        // apagava o item e o completar punha
+        // "Nao consegui" no lugar da resposta.
+        fun semClausulaFonte(frase: String): String {
+            var t = frase.trim()
+            // Parentese "(fonte: AniList)".
+            t = t.replace(
+                Regex(
+                    "(?i)\\s*\\(\\s*(?:fonte\\s*:" +
+                        "\\s*)?$fontes\\b[^)]*\\)",
+                ),
+                "",
+            )
+            // Prefixo adjunto "Segundo o AniList, "
+            // / "De acordo com o Kitsu: ".
+            t = t.replace(
+                Regex(
+                    "(?i)^(segundo|de acordo com|" +
+                        "conforme)\\s+(o\\s+|a\\s+)?" +
+                        "$fontes\\b\\s*[,;:\\-–—]\\s*",
+                ),
+                "",
+            )
+            // "Pesquisa paralela no Kitsu achou X"
+            // vira "X" (resgate de item unico).
+            t = t.replace(
+                Regex(
+                    "(?i)^pesquisa paralela\\s+" +
+                        "(no\\s+|na\\s+)?$fontes\\b" +
+                        "\\s+(achou|trouxe|mostrou|" +
+                        "indicou)\\s+",
+                ),
+                "",
+            )
+            // Prefixo de pesquisa "Pesquisei no
+            // AniList e/que/: ...".
+            t = t.replace(
+                Regex(
+                    "(?i)^(pesquisa paralela|" +
+                        "pesquisei|achei|busquei|" +
+                        "consultei|vi|olhei)\\s+" +
+                        "(no\\s+|na\\s+|em\\s+|" +
+                        "pelo\\s+|pela\\s+)?" +
+                        "$fontes\\b\\s*" +
+                        "(e\\s+|que\\s+|[,;:]\\s*)?",
+                ),
+                "",
+            )
+            // Adjunto no meio ", segundo o
+            // AniList, " e no fim " segundo o
+            // AniList.".
+            t = t.replace(
+                Regex(
+                    "(?i),\\s*(segundo|de acordo " +
+                        "com|conforme)\\s+" +
+                        "(o\\s+|a\\s+)?$fontes\\b\\s*,",
+                ),
+                ",",
+            )
+            t = t.replace(
+                Regex(
+                    "(?i)\\s*,?\\s*(segundo|de " +
+                        "acordo com|conforme)\\s+" +
+                        "(o\\s+|a\\s+)?$fontes\\b" +
+                        "\\s*(?=[.!?]|$)",
+                ),
+                "",
+            )
+            // Prefixo "Na fonte AniList, " /
+            // "Fonte: AniList, ".
+            t = t.replace(
+                Regex(
+                    "(?i)^(na\\s+fonte|fonte)\\s*:?" +
+                        "\\s*$fontes\\b\\s*[,;:]\\s*",
+                ),
+                "",
+            )
+            // Ultimo recurso ("segundo os dados
+            // do AniList, ..."): sai o trecho da
+            // fonte, fica o conteudo.
+            if (Regex("(?i)\\b$fontes\\b")
+                    .containsMatchIn(t)
+            ) {
+                t = t.replace(
+                    Regex(
+                        "(?i)\\b(segundo|de acordo " +
+                            "com|conforme|pesquisa " +
+                            "paralela|pesquisei|" +
+                            "achei|busquei|" +
+                            "consultei)\\b" +
+                            "[^.!?]{0,30}?" +
+                            "\\b$fontes\\b\\s*[,;:]?\\s*",
+                    ),
+                    "",
+                )
+                t = t.replace(
+                    Regex("(?i)\\b$fontes\\b"), "",
+                )
+            }
+            t = t.replace(Regex("\\s+"), " ")
+                .replace(
+                    Regex("\\s+([,.;!?])"), "$1",
+                )
+                .replace(Regex("^[,;:]\\s*"), "")
+                .trim()
+            if (t.isNotEmpty() &&
+                t.first().isLowerCase()
+            ) {
+                t = t.first().uppercaseChar() +
+                    t.drop(1)
+            }
+            return t
+        }
+        fun palavras(frase: String): Int =
+            frase.split(Regex("\\s+")).count {
+                palavra ->
+                palavra.any { it.isLetterOrDigit() }
+            }
         // Marcador da linha ("2. ", "- 1. ",
         // "- ") fica fora da limpeza de frases:
         // "2." nao e frase e nao pode sumir.
@@ -397,10 +524,46 @@ object ReiRespostaCurta {
                     .find(linha)?.value.orEmpty()
                 val resto = linha
                     .substring(prefixo.length)
-                val frases = resto.split(
+                val frasesBrutas = resto.split(
                     Regex("(?<=[.!?])\\s+"),
                 ).map { it.trim() }.filter {
-                    it.isNotBlank() && !citaFonte(it)
+                    it.isNotBlank()
+                }
+                val frases = mutableListOf<String>()
+                for (frase in frasesBrutas) {
+                    if (!citaFonte(frase)) {
+                        frases += frase
+                        continue
+                    }
+                    val sem = semClausulaFonte(frase)
+                    val adjunto = Regex(
+                        "(?i)(^|,\\s*)(segundo|de " +
+                            "acordo com|conforme)\\b",
+                    ).containsMatchIn(frase) ||
+                        frase.contains("(")
+                    // Conteudo de verdade fica sem a
+                    // clausula da fonte; anuncio de
+                    // pesquisa sem conteudo ("achou
+                    // isso/outro titulo") sai quando
+                    // a linha ja tem outra frase.
+                    if (palavras(sem) >= 2 &&
+                        (adjunto || palavras(sem) >= 3)
+                    ) {
+                        frases += sem
+                    }
+                }
+                if (frases.isEmpty() &&
+                    resto.isNotBlank()
+                ) {
+                    // Nunca esvaziar item/linha com
+                    // conteudo: resgata o resto sem
+                    // a mencao da fonte.
+                    frases += frasesBrutas.map {
+                        semClausulaFonte(it)
+                    }.filter { it.isNotBlank() }
+                        .ifEmpty {
+                            listOf(resto.trim())
+                        }
                 }
                 if (frases.isEmpty()) {
                     null
@@ -423,36 +586,62 @@ object ReiRespostaCurta {
 
     /** Item que pede lista/recomendacao: a
      * resposta dele e a lista de titulos com
-     * motivo, nao 1-3 frases. */
+     * motivo, nao 1-3 frases. Redacoes reais
+     * (held-out QA/Juiz): "me passa 5...",
+     * "quais 5 animes...?", "me da 5...". */
     fun pedeLista(texto: String): Boolean {
         val q = norm(texto)
         return Regex(
             "\\b(recomenda|recomende|indica|" +
                 "indique|sugere|sugira|lista|" +
-                "listar|top)\\b",
-        ).containsMatchIn(q)
+                "listar|top|quais)\\b",
+        ).containsMatchIn(q) ||
+            Regex(
+                "\\bme\\s+(passa|passar|da|dar|" +
+                    "manda|mandar|traz|trazer|" +
+                    "mostra|mostrar)\\b",
+            ).containsMatchIn(q) ||
+            Regex("\\b(passa|manda)\\s+ai\\b")
+                .containsMatchIn(q)
     }
 
     /** Quantidade pedida no item de lista
-     * (digito ou extenso, 1-8); null sem
-     * quantidade clara. */
+     * (digito ou extenso, 2-8); null sem
+     * quantidade clara. Um/uma nao abre
+     * sublista: quantidade 1 marcaria a
+     * sublista completa no primeiro titulo e
+     * o numero seguinte colidiria com o item
+     * vizinho. */
     fun quantidadeLista(texto: String): Int? {
         val q = norm(texto)
-        Regex("\\b([1-8])\\b").find(q)?.let {
+        // Quantidade colada no pedido de lista
+        // ("me passa 5") vence digito solto
+        // anterior ("nota 8, me passa 5").
+        Regex(
+            "\\b(me\\s+(passa|passar|da|dar|" +
+                "manda|mandar|traz|trazer|" +
+                "mostra|mostrar)|recomenda|" +
+                "recomende|indica|indique|" +
+                "sugere|sugira|quais|top|lista)" +
+                "\\b[^.?!]{0,20}\\b([2-8])\\b",
+        ).find(q)?.let {
+            return it.groupValues[3].toInt()
+        }
+        Regex("\\b([2-8])\\b").find(q)?.let {
             return it.groupValues[1].toInt()
         }
         val extensos = mapOf(
-            "um" to 1, "uma" to 1, "dois" to 2,
-            "duas" to 2, "tres" to 3,
+            "dois" to 2, "duas" to 2, "tres" to 3,
             "quatro" to 4, "cinco" to 5,
             "seis" to 6, "sete" to 7, "oito" to 8,
         )
-        for ((palavra, valor) in extensos) {
-            if (Regex("\\b$palavra\\b")
-                    .containsMatchIn(q)
-            ) return valor
-        }
-        return null
+        // Extenso que aparece primeiro no
+        // pedido ("cinco, nao dois" e cinco).
+        return extensos.entries.mapNotNull {
+            (palavra, valor) ->
+            Regex("\\b$palavra\\b").find(q)
+                ?.let { it.range.first to valor }
+        }.minByOrNull { it.first }?.second
     }
 
     /**
@@ -463,9 +652,10 @@ object ReiRespostaCurta {
      * Sublista do item de recomendacao (1.-5.
      * titulos, com ou sem indentacao/bullet)
      * fica DENTRO do item dela: nao colide com
-     * os numeros dos itens nem e cortada pelo
+     * os numeros dos itens nem e cortada por
      * limite de frases (QA/Juiz 2026-12-27:
-     * limitarFrases 3 apagava titulo 4-5).
+     * limitarFrases 3 apagava titulo 4-5 e a
+     * explicacao de 6 frases do item 4).
      */
     fun completarNumeradas(
         resposta: String?,
@@ -482,9 +672,15 @@ object ReiRespostaCurta {
         // Marcador no inicio da linha ou colado
         // depois de fim de frase (saida numa
         // linha so tambem segmenta).
+        // Lista inline depois de dois-pontos
+        // ("Indico: 1. Alfa... 2. Beta...")
+        // tambem e sublista: sem o ":" no
+        // lookbehind o titulo 1 nao contava e
+        // o item seguinte (quantidade + 1)
+        // era engolido como titulo da lista.
         val marcador = Regex(
             "(?m)(?:^|\\n)([ \\t]*)(\\d{1,2})[.)]" +
-                "\\s+|(?<=[.!?])\\s+(\\d{1,2})[.)]" +
+                "\\s+|(?<=[.!?:;])\\s+(\\d{1,2})[.)]" +
                 "\\s+",
         )
         // Fronteiras de bloco top-level:
@@ -624,28 +820,26 @@ object ReiRespostaCurta {
         }
         return itens.joinToString("\n") { item ->
             val bruto = blocos[item.numero]
-            val corpo = when {
-                bruto.isNullOrBlank() ->
-                    falhas[item.numero]
-                        ?: "Não consegui responder " +
-                        "esse item agora."
-                // Excecao lista/recomendacao: os
-                // titulos com motivo ficam todos,
-                // sem corte de frases.
-                pedeLista(item.texto) ||
-                    bruto.lineSequence().count {
-                        linha ->
-                        linha.startsWith("-") ||
-                            linha.startsWith("•") ||
-                            Regex("^\\d{1,2}[.)]\\s+")
-                                .containsMatchIn(linha)
-                    } >= 3 -> bruto
-                else -> limitarFrases(
-                    bruto.replace(
-                        Regex("\\s+"), " ",
-                    ),
-                    3,
-                )
+            // Sem teto de 3 frases (bloqueante B
+            // QA/Juiz + ordem do Reinan: regra
+            // nao pode engessar modelo
+            // inteligente): explicacao do item 4
+            // precisa de 6 frases e lista inline
+            // tem uma frase por titulo; cortar
+            // em 3 apagava explicacao/titulo e
+            // fazia o Rei parecer burro. O
+            // tamanho total ja e limitado pelo
+            // teto da multi (tokens/caracteres)
+            // e pela instrucao curta natural;
+            // curto ou grande conforme a
+            // explicacao necessaria, mesmo sem
+            // pedirem explicacao.
+            val corpo = if (bruto.isNullOrBlank()) {
+                falhas[item.numero]
+                    ?: "Não consegui responder " +
+                    "esse item agora."
+            } else {
+                bruto
             }
             "${item.numero}. $corpo"
         }
