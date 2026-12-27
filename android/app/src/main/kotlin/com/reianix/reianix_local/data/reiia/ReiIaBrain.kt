@@ -4428,7 +4428,13 @@ class ReiIaBrain(
         // local errada: pede internet, porque
         // online quem responde e o Kilo.
         val simplesProprio =
-            isCapabilityListQuestion(q) ||
+            (containsAny(
+                q, "reianix", "aqui", "no app",
+                "pelo app", "nesse app", "neste app",
+            ) && containsAny(
+                q, "assistir", "streaming",
+            )) ||
+                isCapabilityListQuestion(q) ||
                 isCapabilityAllFollowUp(
                     q, session ?: ReiIaSession(),
                 ) ||
