@@ -2685,28 +2685,28 @@ class ReiIaBrain(
                     ),
                 )
             }
-            val termos = citado.split(" ")
-                .filter { it.length >= 4 }
-            val hits = if (termos.isEmpty()) {
-                emptyList()
-            } else {
-                memories.filter { fato ->
-                    val nf = normalizeInformal(fato)
-                    termos.any { it in nf }
-                }
-            }
+            // Relevancia BM25 (ReiMemorySearch), nao
+            // mais "qualquer termo aparece": fato citado
+            // com varias palavras casa no fato certo, e
+            // empate de relevancia continua ambiguo.
+            val ranked = ReiMemorySearch.rank(
+                citado, memories,
+            )
+            val winner = ReiMemorySearch.clearWinner(
+                citado, memories,
+            )
             return when {
-                hits.size == 1 -> ReiIaReply(
+                winner != null -> ReiIaReply(
                     text = "Pronto, apaguei esse fato: " +
-                        "“${hits[0]}”. Os outros " +
+                        "“${winner.text}”. Os outros " +
                         "continuam guardados.",
                     chips = listOf(
                         "O que você lembra de mim?",
                     ),
-                    memoryForget = hits[0],
+                    memoryForget = winner.text,
                 )
-                hits.size > 1 -> resp(
-                    "Achei ${hits.size} fatos parecidos " +
+                ranked.size > 1 -> resp(
+                    "Achei ${ranked.size} fatos parecidos " +
                         "e não vou apagar no chute. " +
                         "Fala “o que você lembra de " +
                         "mim?” e me diz o número do " +
@@ -2817,13 +2817,10 @@ class ReiIaBrain(
                 .replace("comedia", "comédia")
                 .replace("misterio", "mistério")
                 .replace("ficcao", "ficção")
-            val guardado = memories.any {
-                gosto.isNotBlank() &&
-                    gosto.split(" ").firstOrNull()
-                        ?.let { t ->
-                            t in normalizeInformal(it)
-                        } == true
-            }
+            val guardado = gosto.isNotBlank() &&
+                ReiMemorySearch.rank(
+                    gosto, memories, limit = 1,
+                ).isNotEmpty()
             return if (guardado) {
                 resp(
                     "Lembro sim — tá guardado aqui " +
