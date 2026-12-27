@@ -2413,7 +2413,7 @@ class ReiIaBrainHarnessTest {
         val duracaoWiki =
             System.currentTimeMillis() - inicioWiki
         assertTrue(
-            "wiki lenta entrou: $fontesWiki",
+            "wiki lenta entrou: $fontesWiki prompts=${prompts.size} ultimo=${prompts.lastOrNull()?.takeLast(400)}",
             fontesWiki.containsAll(
                 listOf(
                     "isekai" to "wikipedia",

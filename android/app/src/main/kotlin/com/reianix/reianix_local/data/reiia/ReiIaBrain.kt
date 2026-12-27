@@ -744,7 +744,7 @@ class ReiIaBrain(
         // Fonte pronta pedida pelo nome: Wikipedia/
         // Wikidata responde com fonte nomeada, Kilo
         // nao inventa fato enciclopedico.
-        if (pR6Outer && !kiloToolMode) {
+        if (pR6Outer) {
             wikipediaReply(rawQuestion, sessionPt)
                 ?.let { return bordaFinal(it) }
         }
@@ -5250,7 +5250,19 @@ class ReiIaBrain(
                 }
         }
         val textoFerramenta = if (privada) {
-            ""
+            // Barreira privada nao apaga fato
+            // publico de fonte (wiki/wikidata/
+            // pesquisa paralela) ja fundido no
+            // texto: so essas linhas saem, resto
+            // local continua no aparelho.
+            tool.text.lineSequence()
+                .filter {
+                    val l = it.lowercase()
+                    "wikipedia" in l ||
+                        "wikidata" in l ||
+                        "pesquisa paralela" in l
+                }
+                .joinToString("\n").trim()
         } else {
             tool.text.trim()
                 .replace(
