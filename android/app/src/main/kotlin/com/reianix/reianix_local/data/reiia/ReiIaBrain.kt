@@ -522,7 +522,9 @@ class ReiIaBrain(
                 """^como (?:eu )?(?:adiciono|adicionar|coloco|ponho|importo)\b""",
             ).containsMatchIn(normalizeInformal(rawQuestion))
         ) {
-            knowledge.bestFor(normalizeInformal(rawQuestion))
+            knowledge.entries().firstOrNull {
+                    it.id == "biblioteca.adicionar"
+                }
                 ?.let { entrada ->
                     return bordaFinal(
                         ReiIaReply(
