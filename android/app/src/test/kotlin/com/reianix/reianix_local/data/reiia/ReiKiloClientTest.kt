@@ -177,6 +177,30 @@ class ReiKiloClientTest {
     }
 
     @Test
+    fun sseDeltaViraTexto() {
+        val linha = "data: {\"choices\":[{\"delta\":" +
+            "{\"content\":\"Charlotte emociona\"}}]}"
+        assertEquals(
+            "Charlotte emociona",
+            ReiKiloClient.parseSseDelta(linha),
+        )
+        assertNull(ReiKiloClient.parseSseDelta("data: [DONE]"))
+        assertNull(ReiKiloClient.parseSseDelta(""))
+        assertNull(
+            ReiKiloClient.parseSseDelta(
+                "data: {\"choices\":[{\"delta\":{}}]}",
+            ),
+        )
+        val json = JSONObject(
+            ReiKiloClient.buildRequestJson(
+                "liquid/lfm-3-1.7b:free", "oi",
+                stream = true,
+            ),
+        )
+        assertTrue(json.getBoolean("stream"))
+    }
+
+    @Test
     fun rotacaoTemReservaSemChave() {
         assertTrue(ReiKiloClient.MODELS.size >= 3)
         assertTrue(

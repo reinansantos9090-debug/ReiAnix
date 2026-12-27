@@ -68,6 +68,11 @@ class ReiIaBrain(
      * AniList/Kitsu seguem fonte de anime. */
     private val wikiAsk:
         (suspend (String, String) -> String?)? = null,
+    /** Streaming do Kilo (autorizado 2026-12-27):
+     * parcial enquanto escreve; sem ele, ask normal. */
+    private val kiloStreamAsk:
+        (suspend (String, (String) -> Unit) ->
+            String?)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -122,6 +127,10 @@ class ReiIaBrain(
     private var cardsReusoRetry: List<AiAnimeCard> =
         emptyList()
     private var perguntaReusoRetry: String? = null
+    // Callback do parcial em streaming do turno
+    // externo atual (tela mostra escrevendo).
+    private var onKiloPartialAtual:
+        ((String) -> Unit)? = null
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
     // nao reseta o filtro); turno novo reseta.
@@ -131,7 +140,11 @@ class ReiIaBrain(
         session: ReiIaSession,
         memories: List<String>,
         memoryEnabled: Boolean,
+        onKiloPartial: ((String) -> Unit)? = null,
     ): ReiIaReply {
+        if (onKiloPartial != null) {
+            onKiloPartialAtual = onKiloPartial
+        }
         val detectado = Regex(
             // pBA juiz4': parafrase comum da
             // negacao (nada em ingles / nao quero
@@ -5785,7 +5798,7 @@ class ReiIaBrain(
                         gateway.recomendarAniList(
                             genre =
                                 generosRot.firstOrNull(),
-                            limit = quantidadeRot + 8,
+                            limit = 30,
                             excludeAniListIds =
                                 excluirIds,
                             avoidGenres =
@@ -5816,11 +5829,42 @@ class ReiIaBrain(
                     is AiResult.Ok -> r.value
                     else -> emptyList()
                 }
-                val novos = pool.filter {
+                val compativeis = pool.filter {
                     cardCompativelPedido(
                         it, rawQuestion,
                     ) && it.title.lowercase() !in
                         titulosMostrados
+                }
+                // Diversidade local (MMR simples):
+                // pool grande, escolha variando
+                // genero/ano em vez de tres clones
+                // do topo da lista.
+                val novos = mutableListOf<AiAnimeCard>()
+                val restantesPool =
+                    compativeis.toMutableList()
+                while (novos.size < quantidadeRot &&
+                    restantesPool.isNotEmpty()
+                ) {
+                    val escolhido = restantesPool
+                        .maxByOrNull { card ->
+                            val nota = card.scoreLabel
+                                ?.replace(",", ".")
+                                ?.filter {
+                                    it.isDigit() ||
+                                        it == '.'
+                                }
+                                ?.toDoubleOrNull()
+                                ?: 7.0
+                            val repetido = novos.count {
+                                it.genres.intersect(
+                                    card.genres.toSet(),
+                                ).size >= 2 &&
+                                    it.year == card.year
+                            }
+                            nota - repetido * 0.5
+                        } ?: break
+                    novos += escolhido
+                    restantesPool.remove(escolhido)
                 }
                 if (novos.isNotEmpty()) {
                     val naoMostrados = tool.cards
@@ -6014,8 +6058,17 @@ class ReiIaBrain(
                 append(resumoFerramentaKilo(tool))
             }
         }
+        val parcial = onKiloPartialAtual
+        val streamAsk = kiloStreamAsk
         return try {
-            ask(enxugarPromptKilo(pergunta))
+            if (parcial != null && streamAsk != null) {
+                streamAsk(
+                    enxugarPromptKilo(pergunta),
+                    parcial,
+                )
+            } else {
+                ask(enxugarPromptKilo(pergunta))
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {

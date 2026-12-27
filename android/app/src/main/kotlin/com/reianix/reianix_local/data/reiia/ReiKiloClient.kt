@@ -264,6 +264,350 @@ object ReiKiloClient {
         return null
     }
 
+    private sealed interface EventoStream {
+        data class Parcial(
+            val model: String,
+            val texto: String,
+        ) : EventoStream
+        data class Fim(
+            val model: String,
+            val texto: String?,
+            val motivo: String,
+        ) : EventoStream
+    }
+
+    /**
+     * Streaming SSE autorizado pelo Reinan
+     * (2026-12-27): a resposta aparece enquanto o
+     * modelo escreve, em vez de "pensando" ate o
+     * fim. Mesma corrida com largada de 2s; o
+     * primeiro modelo que entrega token de verdade
+     * vence, os outros sao cancelados. Sem token
+     * em FIRST_RACE_MS ou falha total, cai no
+     * retry curto sem streaming dentro do mesmo
+     * orcamento de 28s. Parcial bom nunca e
+     * descartado. TTFT medido ao vivo: 0,76s.
+     */
+    suspend fun askStreaming(
+        question: String,
+        onPartial: (String) -> Unit,
+    ): String? {
+        val clean = question.trim()
+            .take(MAX_QUESTION_CHARS)
+        if (clean.isEmpty()) return null
+        val inicio = System.currentTimeMillis()
+        val canal = Channel<EventoStream>(
+            Channel.UNLIMITED,
+        )
+        val jobs = MODELS.mapIndexed { index, model ->
+            val job = SupervisorJob(
+                currentCoroutineContext().job,
+            )
+            CoroutineScope(job + Dispatchers.IO).launch {
+                if (index > 0) delay(HEDGE_MS * index)
+                val fim = try {
+                    postStreaming(
+                        model, clean, SYSTEM_PROMPT,
+                        maxTokens = 1600,
+                    ) { parcial ->
+                        canal.trySend(
+                            EventoStream.Parcial(
+                                model, parcial,
+                            ),
+                        )
+                    }
+                } catch (
+                    cancelled: CancellationException
+                ) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    Tentativa(
+                        model, null,
+                        "rede (${e.javaClass.simpleName})",
+                    )
+                }
+                canal.trySend(
+                    EventoStream.Fim(
+                        model, fim.texto, fim.motivo,
+                    ),
+                )
+            }
+            model to job
+        }
+        var vencedor: String? = null
+        var parcialVencedor = ""
+        var fins = 0
+        val motivos = mutableListOf<String>()
+        try {
+            val resultado = withTimeoutOrNull(
+                TOTAL_TIMEOUT_MS,
+            ) {
+                var final: String? = null
+                while (final == null &&
+                    fins < MODELS.size
+                ) {
+                    // Deadline do primeiro token:
+                    // sem vencedor em FIRST_RACE_MS,
+                    // streaming nao vai salvar; sai
+                    // pro retry curto.
+                    val espera = if (vencedor == null) {
+                        val decorrido =
+                            System.currentTimeMillis() -
+                                inicio
+                        (FIRST_RACE_MS - decorrido)
+                            .coerceAtLeast(1L)
+                    } else {
+                        TOTAL_TIMEOUT_MS
+                    }
+                    val evento = withTimeoutOrNull(
+                        espera,
+                    ) { canal.receive() }
+                        ?: break
+                    when (evento) {
+                        is EventoStream.Parcial -> {
+                            if (vencedor == null) {
+                                vencedor = evento.model
+                                Log.i(
+                                    "ReiKilo",
+                                    "stream vencedor=" +
+                                        evento.model +
+                                        " ttftMs=" +
+                                        (System
+                                            .currentTimeMillis() -
+                                            inicio),
+                                )
+                                jobs.forEach {
+                                    (m, j) ->
+                                    if (m != vencedor) {
+                                        j.cancel()
+                                    }
+                                }
+                            }
+                            if (evento.model ==
+                                vencedor
+                            ) {
+                                parcialVencedor =
+                                    evento.texto
+                                runCatching {
+                                    onPartial(
+                                        evento.texto,
+                                    )
+                                }
+                            }
+                        }
+                        is EventoStream.Fim -> {
+                            fins++
+                            if (evento.model ==
+                                vencedor
+                            ) {
+                                final = evento.texto
+                                    ?: parcialVencedor
+                                        .takeIf {
+                                            it.length >= 40
+                                        }
+                                        ?.let {
+                                            sanitize(it)
+                                        }
+                                if (final == null) {
+                                    motivos +=
+                                        evento.model +
+                                        ": " +
+                                        evento.motivo
+                                }
+                            } else if (
+                                vencedor == null
+                            ) {
+                                motivos += evento.model +
+                                    ": " + evento.motivo
+                            }
+                        }
+                    }
+                }
+                final
+            }
+            if (!resultado.isNullOrBlank()) {
+                lastFailureReason = null
+                return resultado
+            }
+            if (parcialVencedor.length >= 40) {
+                sanitize(parcialVencedor)?.let {
+                    lastFailureReason = null
+                    return it
+                }
+            }
+        } finally {
+            jobs.forEach { it.second.cancel() }
+            canal.close()
+        }
+        // Fallback sem streaming, prompt curto,
+        // dentro do orcamento que sobrou.
+        val restante = TOTAL_TIMEOUT_MS -
+            (System.currentTimeMillis() - inicio)
+        if (restante < 3_000L) {
+            registrarFalha(
+                motivos.distinct()
+                    .joinToString(", ")
+                    .ifBlank {
+                        "streaming sem token no prazo"
+                    },
+            )
+            return null
+        }
+        val retry = corrida(
+            MODELS.drop(1) + MODELS.take(1),
+            promptCurto(clean),
+            SYSTEM_PROMPT_CURTO,
+            maxTokens = 1200,
+            budgetMs = restante,
+        )
+        if (!retry.texto.isNullOrBlank()) {
+            lastFailureReason = null
+            return retry.texto
+        }
+        registrarFalha(
+            (motivos + retry.motivo)
+                .filter { it.isNotBlank() }
+                .distinct().joinToString(", "),
+        )
+        return null
+    }
+
+    private suspend fun postStreaming(
+        model: String,
+        question: String,
+        system: String,
+        maxTokens: Int,
+        onPartial: (String) -> Unit,
+    ): Tentativa {
+        val inicio = System.currentTimeMillis()
+        val connection = URL(ENDPOINT)
+            .openConnection() as HttpURLConnection
+        val registro = currentCoroutineContext().job
+            .invokeOnCompletion { cause ->
+                if (cause != null) {
+                    runCatching {
+                        connection.disconnect()
+                    }
+                }
+            }
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 5_000
+            // Entre chunks: modelo que trava no meio
+            // nao segura o turno.
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty(
+                "Content-Type", "application/json",
+            )
+            connection.setRequestProperty(
+                "User-Agent", "ReiAnix/Rei",
+            )
+            connection.setRequestProperty(
+                "Accept", "text/event-stream",
+            )
+            connection.setRequestProperty(
+                "Accept-Encoding", "identity",
+            )
+            val body = buildRequestJson(
+                model, question, system, maxTokens,
+                stream = true,
+            ).toByteArray(Charsets.UTF_8)
+            connection.outputStream.use { it.write(body) }
+            val code = connection.responseCode
+            if (code != 200) {
+                Log.i(
+                    "ReiKilo",
+                    "stream model=$model status=$code",
+                )
+                return Tentativa(
+                    model, null,
+                    if (code == 429) {
+                        "limite 429"
+                    } else {
+                        "HTTP $code"
+                    },
+                )
+            }
+            val acumulado = StringBuilder()
+            var ultimoEnvio = 0L
+            try {
+                connection.inputStream
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { reader ->
+                        while (true) {
+                            val linha = reader.readLine()
+                                ?: break
+                            val delta =
+                                parseSseDelta(linha)
+                                    ?: continue
+                            if (delta.isEmpty()) {
+                                continue
+                            }
+                            acumulado.append(delta)
+                            val agora =
+                                System.currentTimeMillis()
+                            if (agora - ultimoEnvio >=
+                                60L
+                            ) {
+                                ultimoEnvio = agora
+                                onPartial(
+                                    acumulado.toString(),
+                                )
+                            }
+                            if (acumulado.length >=
+                                MAX_ANSWER_CHARS * 2
+                            ) break
+                        }
+                    }
+            } catch (e: Exception) {
+                // Corte no meio: parcial preservado.
+                Log.i(
+                    "ReiKilo",
+                    "stream cortado model=$model " +
+                        "parcial=${acumulado.length}",
+                )
+            }
+            val texto = sanitize(acumulado.toString())
+            Log.i(
+                "ReiKilo",
+                "stream model=$model ms=" +
+                    (System.currentTimeMillis() -
+                        inicio) +
+                    " ok=${texto != null}",
+            )
+            return Tentativa(
+                model, texto,
+                if (texto == null) {
+                    "stream vazio"
+                } else {
+                    ""
+                },
+            )
+        } finally {
+            registro.dispose()
+            connection.disconnect()
+        }
+    }
+
+    /** Delta de uma linha SSE "data: {...}". */
+    fun parseSseDelta(linha: String): String? {
+        val limpa = linha.trim()
+        if (!limpa.startsWith("data:")) return null
+        val dados = limpa.removePrefix("data:").trim()
+        if (dados.isEmpty() || dados == "[DONE]") {
+            return null
+        }
+        val root = runCatching { JSONObject(dados) }
+            .getOrNull() ?: return null
+        val delta = root.optJSONArray("choices")
+            ?.optJSONObject(0)
+            ?.optJSONObject("delta")
+            ?: return null
+        if (delta.isNull("content")) return null
+        return delta.optString("content")
+    }
+
     private fun registrarFalha(motivo: String) {
         lastFailureReason = motivo.takeIf {
             it.isNotBlank()
@@ -490,6 +834,7 @@ object ReiKiloClient {
         question: String,
         system: String = SYSTEM_PROMPT,
         maxTokens: Int = 2000,
+        stream: Boolean = false,
     ): String {
         val messages = JSONArray()
             .put(
@@ -520,7 +865,7 @@ object ReiKiloClient {
             .put("max_tokens", maxTokens)
             .put("temperature", 0.7)
             .put("top_p", 0.9)
-            .put("stream", false)
+            .put("stream", stream)
             .toString()
     }
 

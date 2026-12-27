@@ -283,6 +283,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             kiloAsk = { pergunta ->
                 ReiKiloClient.ask(pergunta)
             },
+            kiloStreamAsk = { pergunta, parcial ->
+                ReiKiloClient.askStreaming(
+                    pergunta, parcial,
+                )
+            },
             kiloOnline = {
                 reiEstaOnline(context.applicationContext)
             },
@@ -312,6 +317,11 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var thinkingLong by remember { mutableStateOf(false) }
+    // Streaming (autorizado 2026-12-27): texto do
+    // Rei aparecendo enquanto o Kilo escreve.
+    var streamingText by remember {
+        mutableStateOf("")
+    }
     LaunchedEffect(busy) {
         thinkingLong = false
         if (busy) {
@@ -709,6 +719,7 @@ draft = ""
         searching = reiQuestionLooksLikeSearch(question)
         celebrating = false
         busy = true
+        streamingText = ""
         turnId += 1
         val myTurn = turnId
         job = scope.launch {
@@ -726,6 +737,14 @@ draft = ""
                         session.copy(history = current.messages.takeLast(60)),
                         withUser.memories,
                         true,
+                        onKiloPartial = { parcial ->
+                            scope.launch {
+                                if (myTurn == turnId) {
+                                    streamingText =
+                                        parcial
+                                }
+                            }
+                        },
                     )
                 }
                 if (myTurn != turnId) return@launch
@@ -958,6 +977,7 @@ draft = ""
                 // Turno cancelado/antigo nao apaga o estado do novo.
                 if (myTurn == turnId) {
                     busy = false
+                    streamingText = ""
                     thinkingLong = false
                     searching = false
                     job = null
@@ -974,6 +994,7 @@ draft = ""
             navController = navController,
             busy = busy,
             thinkingLong = thinkingLong,
+            streamingText = streamingText,
             searchShown = searchShown,
             celebrating = celebrating,
             showMenu = showMenu,
@@ -1324,6 +1345,7 @@ private fun ReiIaHeader(
     navController: NavHostController,
     busy: Boolean,
     thinkingLong: Boolean,
+    streamingText: String = "",
     searchShown: Boolean,
     celebrating: Boolean,
     showMenu: Boolean,
@@ -2137,6 +2159,20 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                     }
                 },
             )
+        }
+        if (busy && streamingText.isNotBlank()) {
+            item(key = "rei-streaming") {
+                // Resposta escrevendo ao vivo; a
+                // mensagem final substitui este texto.
+                Text(
+                    streamingText,
+                    style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(
+                        horizontal = 14.dp,
+                    ),
+                )
+            }
         }
         if (busy) {
             item {

@@ -29,6 +29,13 @@ object ReiWikipediaClient {
     private const val TIMEOUT_MS = 8_000L
     private const val MAX_CHARS = 700
 
+    // Cache em memoria da sessao: mesmo termo nao
+    // paga rede de novo (velocidade, 2026-12-27).
+    private val cache =
+        java.util.concurrent.ConcurrentHashMap<
+            String, String,
+            >()
+
     suspend fun summary(
         term: String,
         fonte: String = "wikipedia",
@@ -50,7 +57,8 @@ object ReiWikipediaClient {
                     .takeIf { it.isNotBlank() }
             }
         }
-        return withTimeoutOrNull(TIMEOUT_MS) {
+        cache["$fonte:$clean"]?.let { return it }
+        val resultado = withTimeoutOrNull(TIMEOUT_MS) {
             withContext(Dispatchers.IO) {
                 // Fonte pedida e ordem: wikidata
                 // nao consulta Wikipedia e vice-versa.
@@ -123,6 +131,11 @@ object ReiWikipediaClient {
                 }
             }
         }
+        if (!resultado.isNullOrBlank()) {
+            if (cache.size > 64) cache.clear()
+            cache["$fonte:$clean"] = resultado
+        }
+        return resultado
     }
 
     private suspend fun <T> seguro(
