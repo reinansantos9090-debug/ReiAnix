@@ -1507,7 +1507,7 @@ class ReiIaBrainHarnessTest {
                 "Resposta Kilo para: $pergunta"
             },
             kiloOnline = { true },
-            wikiAsk = { termo ->
+            wikiAsk = { termo, fonte ->
                 termoWiki = termo
                 "Segundo a Wikipedia: isekai é " +
                     "outro mundo."
@@ -1904,8 +1904,8 @@ class ReiIaBrainHarnessTest {
                     "Voz do Kilo como Rei"
                 },
                 kiloOnline = { true },
-                wikiAsk = { termo ->
-                    termos += termo
+                wikiAsk = { termo, fonte ->
+                    termos += "$fonte:$termo"
                     "Segundo a Wikipedia: isekai é " +
                         "gênero de fantasia."
                 },
@@ -1930,7 +1930,7 @@ class ReiIaBrainHarnessTest {
         }
         assertTrue(
             "termos wiki: $termos",
-            termos.all { it.contains("isekai") },
+            termos.all { it.contains("isekai") } && termos.any { it.startsWith("wikipedia:") },
         )
         println("HARNESS wikipedia-kilo PASS")
     }
@@ -1975,10 +1975,20 @@ class ReiIaBrainHarnessTest {
             "prompt curto: ${prompts.last()}",
             prompts.last().contains("curto e direto"),
         )
+        val antes = gw.calls.size
         val r2 = ask(
             "voce consegue fazer pesquisa no kitsu ne?",
         )
         assertTrue(r2.text.length < 120)
+        assertTrue(
+            "frase1 sem pesquisar: ${gw.calls}",
+            gw.calls.size == antes,
+        )
+        assertTrue(r2.cards.isEmpty())
+        assertTrue(
+            "frase1 prompt curto",
+            prompts.last().contains("curto e direto"),
+        )
         println("HARNESS kitsu-pedido PASS")
     }
 

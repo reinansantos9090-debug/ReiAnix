@@ -64,7 +64,7 @@ class ReiIaBrain(
      * enciclopedico direto do celular, sem chave.
      * AniList/Kitsu seguem fonte de anime. */
     private val wikiAsk:
-        (suspend (String) -> String?)? = null,
+        (suspend (String, String) -> String?)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -4385,7 +4385,7 @@ class ReiIaBrain(
                     "episódios sem confirmação."
             else -> {
                 val wiki = runCatching {
-                    wikiAsk?.invoke(titulo)
+                    wikiAsk?.invoke(titulo, "wikipedia")
                 }.getOrNull()?.takeIf { it.isNotBlank() }
                 "Foi mal pela confusão — eu estava " +
                     "falando de $titulo. Tentei " +
@@ -4656,18 +4656,43 @@ class ReiIaBrain(
         if (termo.length < 3 ||
             termo.split(" ").size > 8
         ) return null
+        val fonte = when {
+            "wikidata" in q && "wikipedia" in q ->
+                "ambas"
+            "wikidata" in q -> "wikidata"
+            else -> "wikipedia"
+        }
         val resposta = try {
-            ask(termo)
+            ask(termo, fonte)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
             null
         }?.trim()?.takeIf { it.isNotBlank() }
-            ?: return null
+            ?: return ReiIaReply(
+                text = "Pesquisei " +
+                    if (fonte == "wikidata") {
+                        "no Wikidata"
+                    } else "na Wikipedia" +
+                    " e nao achei isso la. " +
+                    "Responda curto e direto, " +
+                    "sem inventar.",
+                chips = defaultChips(),
+                originLabel = if (
+                    fonte == "wikidata"
+                ) "Consulta ao Wikidata"
+                else "Consulta à Wikipedia",
+                context = session.context.copy(
+                    fallbackStreak = 0,
+                    pendingRequest = null,
+                ),
+            )
         return ReiIaReply(
             text = resposta,
             chips = defaultChips(),
-            originLabel = "Consulta à Wikipedia",
+            originLabel = if (fonte == "wikidata") {
+                "Consulta ao Wikidata"
+            } else "Consulta à Wikipedia",
             context = session.context.copy(
                 fallbackStreak = 0,
                 pendingRequest = null,
@@ -4687,23 +4712,78 @@ class ReiIaBrain(
      * "pesquisar no kitsu e me recomenda um
      * anime de la" e pedido de recomendacao
      * DO Kitsu, nao pergunta sobre o Kitsu. */
-    private fun pedidoKitsu(q: String): Boolean =
-        "kitsu" in q && containsAny(
+    private fun pedidoKitsu(q: String): Boolean {
+        if ("kitsu" !in q) return false
+        if (containsAny(
+                q, "nao pesquisa no kitsu",
+                "nao pesquisar no kitsu",
+                "nao recomenda do kitsu",
+                "nao busca no kitsu",
+                "sem kitsu", "nada de kitsu",
+            )
+        ) return false
+        return containsAny(
             q, "recomenda", "recomendar", "indica",
             "indicar", "sugere", "sugerir",
             "pesquisa", "pesquisar", "procura",
             "procurar", "busca", "buscar",
             "de la", "do kitsu", "no kitsu",
-        ) && containsAny(
-            q, "anime", "recomenda", "indica",
-            "sugere", "de la",
+            "sobre", "nota",
         )
+    }
+
+    private fun tituloKitsu(q: String): String? {
+        val m = Regex(
+            """(?:pesquisa|procura|busca)(?:r)? (?:no kitsu )?(?:sobre |um anime chamado |o anime )?(.+?)(?: no kitsu)?$""",
+        ).find(q) ?: return null
+        val termo = m.groupValues[1].trim()
+            .removeSuffix("no kitsu").trim()
+        if (termo.length < 3 ||
+            containsAny(
+                termo, "recomenda", "indica",
+                "um anime de", "anime de la",
+                "voce consegue",
+            ) || generosPedidos(termo).isNotEmpty()
+        ) return null
+        return termo.takeIf {
+            it.split(" ").size <= 6
+        }
+    }
 
     private suspend fun kitsuToolReply(
         rawQuestion: String,
     ): ReiIaReply {
         val q = normalizeInformal(rawQuestion)
         val c = recConstraints(q)
+        tituloKitsu(q)?.let { titulo ->
+            val r = gateway.buscarKitsu(titulo, 4)
+            return when (r) {
+                is AiResult.Ok -> ReiIaReply(
+                    text = "Pesquisei no Kitsu e " +
+                        "achei: " + r.value
+                        .joinToString(", ") {
+                            it.title
+                        } + ". Responda curto " +
+                        "e direto.",
+                    cards = r.value,
+                    chips = defaultChips(),
+                    originLabel = "Consulta ao Kitsu",
+                )
+                is AiResult.Empty -> ReiIaReply(
+                    text = r.message +
+                        " Responda curto e direto.",
+                    chips = defaultChips(),
+                    originLabel = "Consulta ao Kitsu",
+                )
+                is AiResult.Failure -> ReiIaReply(
+                    text = "Nao consegui consultar " +
+                        "o Kitsu agora. Responda " +
+                        "curto e direto, sem inventar.",
+                    chips = defaultChips(),
+                    originLabel = "Consulta ao Kitsu",
+                )
+            }
+        }
         val generos = generosPedidos(q).toList()
         val quantidade = parseQuantity(q)
             ?.coerceIn(1, REI_MAX_CARDS) ?: 1
@@ -4923,7 +5003,7 @@ class ReiIaBrain(
      * mesmo mapa de aliases do resto do cerebro. */
     private fun generosPedidos(q: String): Set<String> {
         val avoid = avoidedGenres(q)
-        return genreAliases.entries
+        val base = genreAliases.entries
             .filter { (alias, genre) ->
                 genre !in avoid &&
                     Regex(
@@ -4931,7 +5011,22 @@ class ReiIaBrain(
                     ).findAll(q).any { m ->
                         !negatedBefore(q, m.range.first)
                     }
-            }.map { it.value }.toSet()
+            }.map { it.value }.toMutableSet()
+        // "que faca chorar" pede Drama; "sem final
+        // triste" NAO pede Drama.
+        val semFinalTriste = containsAny(
+            q, "sem final triste",
+            "final triste demais",
+            "nao quero final triste",
+        )
+        if (!semFinalTriste && containsAny(
+                q, "chorar", "emocional",
+            ) && "Drama" !in avoid
+        ) base += "Drama"
+        if (semFinalTriste &&
+            !containsAny(q, "chorar", "drama")
+        ) base -= "Drama"
+        return base
     }
 
     /** Card compativel com o pedido explicito?
@@ -4966,12 +5061,49 @@ class ReiIaBrain(
         // caso do print); card sem genero declarado
         // nao passa em pedido com genero.
         val wanted = generosPedidos(q)
-        if (wanted.isNotEmpty() &&
-            !wanted.all { it in card.genres }
-        ) return false
-        if (card.genres.any { it in avoidedGenres(q) }) {
-            return false
+        fun mesmoGenero(a: String, b: String): Boolean {
+            fun norm(x: String) = x.lowercase()
+                .replace("-", "").replace(" ", "")
+                .replace("scifi", "sciencefiction")
+            return norm(a) == norm(b)
         }
+        if (wanted.isNotEmpty() &&
+            !wanted.all { want ->
+                card.genres.any { mesmoGenero(want, it) }
+            }
+        ) return false
+        if (card.genres.any { g ->
+                avoidedGenres(q).any {
+                    mesmoGenero(it, g)
+                }
+            }
+        ) return false
+        if (c.yearFrom != null &&
+            (card.year ?: 0) < c.yearFrom
+        ) return false
+        if (c.yearTo != null &&
+            (card.year ?: Int.MAX_VALUE) > c.yearTo
+        ) return false
+        val nota = card.scoreLabel?.let {
+            Regex("""(\d+)[.,](\d)""").find(it)
+                ?.let { m ->
+                    m.groupValues[1].toInt() * 10 +
+                        m.groupValues[2].toInt()
+                }
+        }
+        if (c.minScore != null &&
+            (nota == null || nota < c.minScore)
+        ) return false
+        if (c.maxScore != null &&
+            (nota == null || nota > c.maxScore)
+        ) return false
+        val status = card.statusLabel?.uppercase()
+        if (c.finishedOnly && status != null &&
+            status !in setOf("FINISHED", "FINALIZADO")
+        ) return false
+        if (c.releasingOnly && status != null &&
+            status !in setOf("RELEASING", "EM LANCAMENTO")
+        ) return false
         return true
     }
 
@@ -4983,7 +5115,13 @@ class ReiIaBrain(
         val generos = generosPedidos(q)
             .map { genrePt(it).lowercase() }
         if (generos.isEmpty() && !c.noMovies &&
-            c.maxEpisodes == null
+            c.maxEpisodes == null &&
+            c.minEpisodes == null &&
+            c.yearFrom == null && c.yearTo == null &&
+            c.minScore == null && c.maxScore == null &&
+            !c.finishedOnly && !c.releasingOnly &&
+            !c.movieOnly &&
+            avoidedGenres(q).isEmpty()
         ) return null
         val quantidade = parseQuantity(q)
             ?.coerceIn(1, REI_MAX_CARDS) ?: 3
@@ -5030,6 +5168,25 @@ class ReiIaBrain(
         ) {
             kitsuToolReply(rawQuestion)
         } else if (
+            "kitsu" in normalizeInformal(rawQuestion) &&
+            containsAny(
+                normalizeInformal(rawQuestion),
+                "consegue", "pode", "da pra",
+                "funcao", "diferenca",
+            )
+        ) {
+            ReiIaReply(
+                text = "Consigo pesquisar no Kitsu " +
+                    "sim. O AniList e minha fonte " +
+                    "principal; se voce mandar " +
+                    "pesquisar no Kitsu, pesquiso " +
+                    "la e recomendo de la. " +
+                    "Responda curto e direto, " +
+                    "sem explicar demais.",
+                chips = defaultChips(),
+                originLabel = "Consulta ao Kitsu",
+            )
+        } else if (
             kiloPrecisaFerramenta(rawQuestion, session)
         ) {
             kiloToolMode = true
@@ -5051,6 +5208,9 @@ class ReiIaBrain(
         // vez de mostrar recomendacao errada. Quem
         // escreve continua sendo o Kilo.
         if (tool != null &&
+            !pedidoKitsu(
+                normalizeInformal(rawQuestion),
+            ) &&
             (tool.cards.isEmpty() ||
                 tool.cards.any {
                     !cardCompativelPedido(it, rawQuestion)
@@ -5103,7 +5263,13 @@ class ReiIaBrain(
                     cardCompativelPedido(it, rawQuestion)
                 }
                 tool = if (bons.isNotEmpty()) {
-                    tool.copy(cards = bons)
+                    tool.copy(
+                        cards = bons,
+                        text = "Achei esses: " +
+                            bons.joinToString(", ") {
+                                it.title
+                            } + ".",
+                    )
                 } else {
                     tool.copy(
                         cards = tool.cards.filter {
@@ -5121,9 +5287,49 @@ class ReiIaBrain(
                 )
             }
         }
-        val resposta = kiloPerguntar(
+        // Card incompatível sai e o texto da
+        // ferramenta e regenerado sem o titulo
+        // removido (Kilo nao cita o errado).
+        if (tool != null && tool.cards.any {
+                !cardCompativelPedido(it, rawQuestion)
+            }
+        ) {
+            val bons = tool.cards.filter {
+                cardCompativelPedido(it, rawQuestion)
+            }
+            tool = tool.copy(
+                cards = bons,
+                text = if (bons.isEmpty()) {
+                    "Nao achei anime que caiba " +
+                        "exatamente nesses filtros " +
+                        "na fonte pesquisada. " +
+                        "Responda curto e direto."
+                } else {
+                    "Achei esses: " +
+                        bons.joinToString(", ") {
+                            it.title
+                        } + "."
+                },
+            )
+        }
+        var resposta = kiloPerguntar(
             rawQuestion, session, tool,
         )
+        // Fonte nomeada: resposta curta de verdade,
+        // teto pos-Kilo em frases completas.
+        if (resposta != null && tool?.originLabel in
+            setOf(
+                "Consulta ao Kitsu",
+                "Consulta à Wikipedia",
+                "Consulta ao Wikidata",
+            )
+        ) {
+            val frases = resposta.split(
+                Regex("(?<=[.!?])\\s+"),
+            ).filter { it.isNotBlank() }
+            resposta = frases.take(3)
+                .joinToString(" ").take(420)
+        }
         val titulo = tool?.focusTitle
             ?: tituloVivoConversa(session)
         if (resposta == null) {
@@ -5152,7 +5358,12 @@ class ReiIaBrain(
         if (tool != null) {
             return tool.copy(
                 text = resposta,
-                originLabel = "Consulta ao Kilo",
+                originLabel = tool.originLabel
+                    ?.takeIf {
+                        it.contains("Kitsu") ||
+                            it.contains("Wikipedia") ||
+                            it.contains("Wikidata")
+                    } ?: "Consulta ao Kilo",
                 cards = tool.cards.distinctBy {
                     it.aniListId ?: it.title.lowercase()
                 },

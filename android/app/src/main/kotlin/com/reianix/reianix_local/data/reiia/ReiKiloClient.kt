@@ -68,7 +68,16 @@ object ReiKiloClient {
             "Reinan, ofereça ajuda e termine perguntando " +
             "como pode ajudar hoje. Capacidades: você " +
             "acha e recomenda anime da biblioteca local " +
-            "ou de fora dela no AniList, explica nota, " +
+            "ou de fora dela: o AniList e a fonte " +
+            "principal de pesquisa; se a pessoa " +
+            "mandar pesquisar no Kitsu, pesquisa no " +
+            "Kitsu e recomenda de la, sem dizer que " +
+            "o Kitsu e so complemento; Wikipedia e " +
+            "Wikidata funcionam para fato geral, " +
+            "cada uma quando pedida pelo nome. " +
+            "Responda so o que foi perguntado, " +
+            "curto e direto, nomeando a fonte " +
+            "consultada. Explica nota, " +
             "episódios, gêneros e sinopse com capa, lê " +
             "nota, reviews, fórum e feed da comunidade " +
             "do AniList, olha a biblioteca, favoritos, " +

@@ -48,7 +48,7 @@ object ReiKitsuFallback {
         return AiAnimeCard(
             animeId = 0,
             title = anime.title.take(120),
-            genres = anime.genres.take(4),
+            genres = anime.genres.take(8),
             year = anime.releaseYear,
             scoreLabel = anime.averageScore?.takeIf { it > 0 }?.let {
                 String.format(

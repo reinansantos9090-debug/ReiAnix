@@ -242,6 +242,11 @@ interface ReiIaGateway {
     ): AiResult<List<AiAnimeCard>> =
         AiResult.Empty("Kitsu indisponivel.")
 
+    suspend fun buscarKitsu(
+        term: String, limit: Int,
+    ): AiResult<List<AiAnimeCard>> =
+        AiResult.Empty("Kitsu indisponivel.")
+
     suspend fun parecidosAniList(
         seedAniListId: Int,
         shortOnly: Boolean = false,
@@ -362,6 +367,7 @@ class AiLibraryGateway(
     private val presentation: () -> ReiAnixLibraryPresentationUiState,
     private val continueWatching: () -> List<ReiAnixContinueWatchingUiModel>,
 ) : ReiIaGateway {
+    private var kitsuFalhou = false
     // 1) contagens
     override suspend fun contagens(): AiResult<AiCounts> = guard {
         val p = presentation()
@@ -1167,7 +1173,7 @@ class AiLibraryGateway(
         // falhou ou voltou vazio com os filtros, o
         // Kitsu pesquisa por categoria/formato e o
         // mesmo pos-filtro vale. Fonte no card.
-        if (delivered.size < cap &&
+        if (delivered.isEmpty() &&
             ReiKitsuFallback.deveConsultarKitsu(
                 aniListTemResultado = false,
                 toggleAtivo = ReiKitsuToggle.ativo(),
@@ -1235,12 +1241,39 @@ class AiLibraryGateway(
             movieOnly = movieOnly, noMovies = noMovies,
             finishedOnly = false, releasingOnly = false,
         )
-        if (cards.isEmpty()) {
+        if (cards.isEmpty() && kitsuFalhou) {
+            AiResult.Failure(
+                "Nao consegui consultar o Kitsu agora.",
+            )
+        } else if (cards.isEmpty()) {
             AiResult.Empty(
                 "Pesquisei no Kitsu e nao achei " +
                     "anime que caiba nesses filtros.",
             )
         } else AiResult.Ok(cards)
+    }
+
+    override suspend fun buscarKitsu(
+        term: String, limit: Int,
+    ): AiResult<List<AiAnimeCard>> = guard {
+        val result = ReiAnixKitsuCatalogProvider()
+            .searchAnime(term, limit.coerceIn(1, 8))
+        when (result) {
+            is ReiAnixCatalogResult.Success ->
+                if (result.value.isEmpty()) {
+                    AiResult.Empty(
+                        "Pesquisei no Kitsu e nao " +
+                            "achei esse anime la.",
+                    )
+                } else AiResult.Ok(
+                    result.value.map {
+                        ReiKitsuFallback.card(it)
+                    },
+                )
+            else -> AiResult.Failure(
+                "Nao consegui consultar o Kitsu agora.",
+            )
+        }
     }
 
     private fun genreSame(a: String, b: String): Boolean {
@@ -1264,6 +1297,7 @@ class AiLibraryGateway(
         val wanted = (listOfNotNull(genre, extraGenre) +
             extraGenres).map { it.trim() }
             .filter { it.isNotBlank() }.distinct()
+        kitsuFalhou = false
         val provider = ReiAnixKitsuCatalogProvider()
         val out = mutableListOf<AiAnimeCard>()
         val seen = mutableSetOf<String>()
@@ -1278,9 +1312,13 @@ class AiLibraryGateway(
                 limit = 20,
                 offset = offset,
             )
-            val animes = (result as?
-                ReiAnixCatalogResult.Success)?.value
-                ?: break
+            if (result !is
+                ReiAnixCatalogResult.Success
+            ) {
+                kitsuFalhou = true
+                break
+            }
+            val animes = result.value
             if (animes.isEmpty()) break
             for (anime in animes) {
                 if (!seen.add(anime.title.lowercase())) {
@@ -1347,7 +1385,7 @@ class AiLibraryGateway(
                     }
                 ) continue
                 if (anime.genres.any { g ->
-                        avoidGenres.any { it.equals(g, true) }
+                        avoidGenres.any { genreSame(it, g) }
                     }
                 ) continue
                 // Fora da biblioteca de verdade.
@@ -2571,7 +2609,7 @@ class AiLibraryGateway(
             }.take(120),
             year = anime.seasonYear,
             // Gêneros do AniList já vêm em inglês (Romance, Comedy...).
-            genres = anime.genres.take(3),
+            genres = anime.genres.take(8),
             scoreLabel = anime.averageScore?.takeIf { it > 0 }?.let {
                 String.format(
                     Locale(if (en) "en" else "pt", if (en) "US" else "BR"),

@@ -286,12 +286,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             kiloOnline = {
                 reiEstaOnline(context.applicationContext)
             },
-            wikiAsk = { termo ->
+            wikiAsk = { termo, fonte ->
                 if (reiEstaOnline(
                         context.applicationContext,
                     )
                 ) {
-                    ReiWikipediaClient.summary(termo)
+                    ReiWikipediaClient.summary(termo, fonte)
                 } else null
             },
         )

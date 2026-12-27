@@ -25,13 +25,20 @@ object ReiWikipediaClient {
     private const val TIMEOUT_MS = 25_000L
     private const val MAX_CHARS = 700
 
-    suspend fun summary(term: String): String? {
+    suspend fun summary(
+        term: String,
+        fonte: String = "wikipedia",
+    ): String? {
         val clean = term.trim().take(120)
         if (clean.isEmpty()) return null
         return withTimeoutOrNull(TIMEOUT_MS) {
             withContext(Dispatchers.IO) {
+                // Fonte pedida e ordem: wikidata
+                // nao consulta Wikipedia e vice-versa.
                 // 1) Titulo exato na Wikipedia pt.
-                val exato = seguro {
+                val exato = if (fonte == "wikidata") {
+                    null
+                } else seguro {
                     get(
                         "https://pt.wikipedia.org/api/" +
                             "rest_v1/page/summary/" +
@@ -42,7 +49,9 @@ object ReiWikipediaClient {
                 // 2) Busca na Wikipedia pt e resumo do
                 // primeiro resultado (termo falado nem
                 // sempre e o titulo exato da pagina).
-                val buscado = seguro {
+                val buscado = if (
+                    fonte == "wikidata"
+                ) null else seguro {
                     val titulo = get(
                         "https://pt.wikipedia.org/w/" +
                             "api.php?action=query&list=search" +
@@ -61,6 +70,9 @@ object ReiWikipediaClient {
                 }
                 if (buscado != null) {
                     return@withContext buscado
+                }
+                if (fonte == "wikipedia") {
+                    return@withContext null
                 }
                 // 3) Wikidata: busca + entidade, com
                 // rotulo/descricao em pt quando houver.
