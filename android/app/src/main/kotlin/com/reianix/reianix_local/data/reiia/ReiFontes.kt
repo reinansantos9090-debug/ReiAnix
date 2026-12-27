@@ -480,6 +480,7 @@ object ReiFontes {
         if (contem(
                 q, "de fora da biblioteca",
                 "fora da biblioteca",
+                "fora da minha biblioteca",
             ) && !contem(
                 q, "minha biblioteca",
                 "meus favoritos", "meu historico",

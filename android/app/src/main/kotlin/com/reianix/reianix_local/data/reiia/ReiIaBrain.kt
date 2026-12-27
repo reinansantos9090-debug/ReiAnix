@@ -6541,15 +6541,26 @@ class ReiIaBrain(
                     // lista falavel de titulos nem
                     // citacao de fonte/pesquisa
                     // paralela sem pedido.
-                    if (kc.isNotEmpty() ||
-                        aniExtraCards.isNotEmpty()
-                    ) {
+                    if (kc.isNotEmpty()) {
                         appendLine(
-                            "Dado extra interno: ha " +
-                                "card compativel " +
-                                "anexado; nao cite " +
-                                "fonte nem pesquisa " +
-                                "paralela e nao liste " +
+                            "Dado extra interno do " +
+                                "Kitsu: ha card " +
+                                "compativel anexado; " +
+                                "nao cite fonte nem " +
+                                "pesquisa paralela e " +
+                                "nao liste titulo fora " +
+                                "dos cards.",
+                        )
+                    }
+                    if (aniExtraCards.isNotEmpty()) {
+                        appendLine(
+                            "Dado extra interno do " +
+                                "AniList: nao " +
+                                "substitui os cards " +
+                                "do Kitsu pedidos; " +
+                                "recomende dos cards " +
+                                "do Kitsu, sem citar " +
+                                "fonte nem listar " +
                                 "titulo fora dos cards.",
                         )
                     }
