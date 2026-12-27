@@ -59,6 +59,7 @@ data class ReiIaState(
  * confirmação do usuário (Guardar/Não guardar).
  */
 class ReiIaStore(context: Context) {
+    private val appContext = context.applicationContext
     private val file = File(context.applicationContext.filesDir, "reiia/rei_ia_state_v1.json")
     private val mutex = sharedMutex
 
@@ -667,6 +668,16 @@ class ReiIaStore(context: Context) {
                 }
             }
         }
+        // Snapshot estruturado no DataStore (Serialization
+        // + JTokkit), sem mudar o arquivo principal.
+        runCatching {
+            ReiIntelligenceLibraries.saveSnapshot(
+                appContext,
+                ReiIntelligenceLibraries.snapshot(
+                    state.memories,
+                ),
+            )
+        }
     }
 
     private fun saveLocked(state: ReiIaState) {
@@ -1083,3 +1094,4 @@ class ReiIaStore(context: Context) {
         }
     }
 }
+

@@ -6,6 +6,7 @@ plugins {
     id("com.google.android.gms.oss-licenses-plugin")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 val reianixEnableR8 = providers.gradleProperty("reianixEnableR8")
@@ -294,6 +295,12 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test")
     androidTestImplementation("androidx.navigation:navigation-testing:2.9.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Bibliotecas do Rei pedidas pelo Reinan (2026-12-26):
+    // SQLite FTS5, JTokkit, DataStore e Kotlinx Serialization.
+    implementation("androidx.sqlite:sqlite-ktx:2.5.0")
+    implementation("com.knuddels:jtokkit:1.1.0")
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.work:work-runtime-ktx:2.11.1")

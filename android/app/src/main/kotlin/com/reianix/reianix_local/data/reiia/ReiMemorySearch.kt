@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.data.reiia
 
+import android.content.Context
 import java.text.Normalizer
 import kotlin.math.ln
 
@@ -113,6 +114,25 @@ object ReiMemorySearch {
     }
 
     /**
+     * Busca com SQLite FTS5 quando o aparelho tem o
+     * modulo; sem modulo, ranking local assume.
+     */
+    fun rankFts5(
+        context: Context,
+        query: String,
+        docs: List<String>,
+        limit: Int = 5,
+    ): List<Hit> {
+        val indices = ReiIntelligenceLibraries.fts5Search(
+            context, query, docs, limit,
+        )
+        if (indices.isEmpty()) return rank(query, docs, limit)
+        return indices.mapIndexed { order, index ->
+            Hit(docs[index], index, (limit - order).toDouble())
+        }
+    }
+
+    /**
      * Melhor fato para apagar pelo conteudo citado, ou
      * null se nao achou / ficou ambiguo. Ambiguidade nao
      * apaga nada: so apaga quando o primeiro e claramente
@@ -163,3 +183,4 @@ object ReiMemorySearch {
     private const val B = 0.75
     private const val PHRASE_BONUS = 2.0
 }
+
