@@ -5306,7 +5306,19 @@ class ReiIaBrain(
                         generosPedidos(qNormFontes).toList()
                     val tituloFontes =
                         tituloVivoConversa(session)
+                    // Termo wiki: o termo explicito da
+                    // pergunta manda (ex.: "o que e
+                    // isekai"), nunca o genero por cima.
+                    val termoExplicito = Regex(
+                        "o que e (.+)$",
+                    ).find(qNormFontes)
+                        ?.groupValues?.get(1)?.trim()
+                        ?.takeIf {
+                            it.length in 3..60 &&
+                                it.split(" ").size <= 6
+                        }
                     val termoWiki = tituloFontes
+                        ?: termoExplicito
                         ?: generosFontes.firstOrNull()
                             ?.let { genrePt(it) + " anime" }
                         ?: rawQuestion.trim().take(60)

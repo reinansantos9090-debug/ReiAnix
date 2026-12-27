@@ -1917,7 +1917,10 @@ class ReiIaBrainHarnessTest {
                 "parte, nomeando a fonte consultada " +
                 "e ligando romance, drama, episodios " +
                 "e final nao triste demais em cada " +
-                "indicacao que aparece nos cards."
+                "indicacao que aparece nos cards, " +
+                "com o motivo de cada uma e sem " +
+                "deixar nenhuma parte da pergunta " +
+                "sem resposta."
         fun ask(gw: FakeGateway, q: String) =
             runBlocking {
                 ReiIaBrain(
