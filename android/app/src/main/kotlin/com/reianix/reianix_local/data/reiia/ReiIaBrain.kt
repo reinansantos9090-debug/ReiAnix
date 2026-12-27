@@ -5407,6 +5407,15 @@ class ReiIaBrain(
                 }
             }
         ) return false
+        // Sem violencia pedido e filtro real
+        // (print Made in Abyss): card de acao/
+        // horror ou com gore/sangue no detalhe
+        // nao entra como recomendacao.
+        if (ReiRespostaCurta.pedeSemViolencia(q) &&
+            ReiRespostaCurta.cardViolento(
+                card.genres, card.detail,
+            )
+        ) return false
         if (c.yearFrom != null &&
             (card.year ?: 0) < c.yearFrom
         ) return false
@@ -5637,6 +5646,381 @@ class ReiIaBrain(
         )
     }
 
+    /**
+     * Multi-pergunta numerada online: segmenta
+     * antes do turno preservando numero/ordem,
+     * ferramenta por item onde precisar (cards
+     * do item de recomendacao, segundo da lista
+     * pelo item anterior, fato do app) e UMA
+     * chamada ao provedor respondendo TODAS
+     * numeradas, curto e natural, explicando o
+     * porque mesmo sem pedirem. Item falho ou
+     * faltante vira aviso curto no numero dele;
+     * item privado responde local, sem a
+     * pergunta crua sair do aparelho.
+     */
+    private suspend fun multiNumeradaOnline(
+        itens: List<ReiRespostaCurta.ItemNumerado>,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply {
+        if (kiloEstaOnline()) {
+            ReiKiloClient.warmUpAsync()
+        }
+        val cardsTodos = mutableListOf<AiAnimeCard>()
+        val dadosPorItem = mutableListOf<String>()
+        val falhas = mutableMapOf<Int, String>()
+        val itensParaProvedor =
+            mutableListOf<ReiRespostaCurta.ItemNumerado>()
+        var listaAnterior: List<AiAnimeCard> =
+            session.history.asReversed()
+                .firstOrNull {
+                    !it.fromUser &&
+                        it.cards.isNotEmpty()
+                }?.cards.orEmpty()
+        for (item in itens) {
+            val q = normalizeInformal(item.texto)
+            val fatoApagarBiblioteca =
+                containsAny(
+                    q,
+                    "apagar um anime da biblioteca",
+                    "remover da biblioteca",
+                    "apagar da biblioteca",
+                    "arquivo some do celular",
+                    "some do celular",
+                )
+            val segundoDaLista = containsAny(
+                q,
+                "segundo da lista",
+                "segunda da lista",
+                "segundo anime da lista",
+            )
+            when {
+                fatoApagarBiblioteca -> {
+                    // Fato verificado do app: nao
+                    // depende do provedor inventar.
+                    dadosPorItem +=
+                        "[${item.numero}] Fato do " +
+                        "ReiAnix: remover/apagar um " +
+                        "anime da biblioteca NAO " +
+                        "apaga o arquivo do celular; " +
+                        "o arquivo continua no " +
+                        "aparelho, so sai da " +
+                        "biblioteca."
+                    falhas[item.numero] =
+                        "Não some não: remover da " +
+                        "biblioteca não apaga o " +
+                        "arquivo do celular, ele " +
+                        "continua no aparelho."
+                    itensParaProvedor += item
+                }
+                segundoDaLista &&
+                    listaAnterior.size >= 2 -> {
+                    val segundo = listaAnterior[1]
+                    dadosPorItem +=
+                        "[${item.numero}] O segundo " +
+                        "da lista do item anterior " +
+                        "é ${segundo.title}" +
+                        (segundo.year?.let {
+                            " ($it)"
+                        } ?: "") +
+                        (segundo.episodesOrDetail
+                            ?.let {
+                                ", $it episodios"
+                            } ?: "") +
+                        (segundo.scoreLabel?.let {
+                            ", nota $it"
+                        } ?: "") +
+                        (if (segundo.genres
+                                .isNotEmpty()
+                        ) {
+                            ", generos " +
+                                segundo.genres
+                                    .take(4)
+                                    .joinToString("/")
+                        } else {
+                            ""
+                        }) +
+                        ". Fale so dele e por que " +
+                        "ficou em segundo, ligando " +
+                        "aos criterios pedidos."
+                    falhas[item.numero] =
+                        "O segundo é " +
+                        "${segundo.title}."
+                    itensParaProvedor += item
+                }
+                ReiFontes.rotaPrivada(q) -> {
+                    // Privado responde local; a
+                    // pergunta crua nao vai ao
+                    // provedor nem no multi.
+                    val local = runCatching {
+                        kiloToolMode = true
+                        try {
+                            reply(
+                                item.texto,
+                                personality, session,
+                                memories,
+                                memoryEnabled,
+                            )
+                        } finally {
+                            kiloToolMode = false
+                        }
+                    }.getOrNull()
+                    falhas[item.numero] =
+                        local?.text?.trim()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Esse item é da sua " +
+                            "biblioteca e eu não " +
+                            "consegui responder ele " +
+                            "agora."
+                }
+                kiloPrecisaFerramenta(
+                    item.texto, session,
+                ) -> {
+                    itensParaProvedor += item
+                    val tool = runCatching {
+                        kiloToolMode = true
+                        try {
+                            reply(
+                                item.texto,
+                                personality, session,
+                                memories,
+                                memoryEnabled,
+                            )
+                        } finally {
+                            kiloToolMode = false
+                        }
+                    }.getOrNull()
+                    var cards = tool?.cards.orEmpty()
+                        .filter {
+                            cardCompativelPedido(
+                                it, item.texto,
+                            )
+                        }
+                    // Item de recomendacao com
+                    // quantidade: completa os
+                    // cards pelos mesmos filtros
+                    // se a ferramenta trouxe menos.
+                    val quantidade =
+                        parseQuantity(q)
+                            ?.coerceIn(
+                                1, REI_MAX_CARDS,
+                            )
+                    val generos =
+                        generosPedidos(q).toList()
+                    if (quantidade != null &&
+                        cards.size < quantidade &&
+                        generos.isNotEmpty() &&
+                        !ReiFontes.rotaPrivada(q)
+                    ) {
+                        val c = recConstraints(q)
+                        val extras = when (
+                            val r = runCatching {
+                                gateway
+                                    .recomendarAniList(
+                                        genre = generos
+                                            .first(),
+                                        limit =
+                                            quantidade,
+                                        avoidGenres =
+                                            avoidedGenres(
+                                                q,
+                                            ),
+                                        extraGenres =
+                                            generos
+                                                .drop(1),
+                                        yearFrom =
+                                            c.yearFrom,
+                                        yearTo =
+                                            c.yearTo,
+                                        minScore =
+                                            c.minScore,
+                                        maxScore =
+                                            c.maxScore,
+                                        minEpisodes =
+                                            c.minEpisodes,
+                                        maxEpisodes =
+                                            c.maxEpisodes,
+                                        movieOnly =
+                                            c.movieOnly,
+                                        noMovies =
+                                            c.noMovies,
+                                        finishedOnly =
+                                            c.finishedOnly,
+                                        releasingOnly =
+                                            c.releasingOnly,
+                                        poucoConhecido =
+                                            c.poucoConhecido,
+                                    )
+                            }.getOrNull()
+                        ) {
+                            is AiResult.Ok -> r.value
+                            else -> emptyList()
+                        }
+                        cards = (
+                            cards + extras.filter {
+                                cardCompativelPedido(
+                                    it, item.texto,
+                                )
+                            }
+                            ).distinctBy {
+                                it.aniListId
+                                    ?: it.title
+                                        .lowercase()
+                            }.take(quantidade)
+                    }
+                    if (cards.isNotEmpty()) {
+                        listaAnterior = cards
+                        cardsTodos += cards
+                        dadosPorItem +=
+                            "[${item.numero}] Cards " +
+                            "deste item, nesta " +
+                            "ordem:\n" +
+                            cards.mapIndexed {
+                                i, card ->
+                                "- ${i + 1}. " +
+                                    card.title +
+                                    (card.year?.let {
+                                        " ($it)"
+                                    } ?: "") +
+                                    (card
+                                        .episodesOrDetail
+                                        ?.let {
+                                            ", $it " +
+                                                "episodios"
+                                        } ?: "") +
+                                    (card.scoreLabel
+                                        ?.let {
+                                            ", nota $it"
+                                        } ?: "") +
+                                    (if (card.genres
+                                            .isNotEmpty()
+                                    ) {
+                                        ", generos " +
+                                            card.genres
+                                                .take(4)
+                                                .joinToString(
+                                                    "/",
+                                                )
+                                    } else {
+                                        ""
+                                    })
+                            }.joinToString("\n")
+                    } else if (tool != null &&
+                        tool.text.isNotBlank() &&
+                        !tool.text.startsWith(
+                            "Achei esses",
+                        )
+                    ) {
+                        dadosPorItem +=
+                            "[${item.numero}] Dado da " +
+                            "ferramenta: " +
+                            tool.text.trim()
+                                .take(350)
+                    }
+                }
+                else -> itensParaProvedor += item
+            }
+        }
+        val perguntaJunta = itensParaProvedor
+            .joinToString(" ") { it.texto }
+        val prompt = buildString {
+            appendLine(
+                "Pergunta atual: são " +
+                    "${itensParaProvedor.size} " +
+                    "perguntas numeradas numa " +
+                    "mensagem so. Responda TODAS, " +
+                    "na mesma ordem e com os " +
+                    "mesmos numeros, cada item no " +
+                    "seu numero sem misturar com " +
+                    "o vizinho:",
+            )
+            itensParaProvedor.forEach {
+                appendLine(
+                    "${it.numero}. ${it.texto}",
+                )
+            }
+            if (dadosPorItem.isNotEmpty()) {
+                appendLine()
+                appendLine(
+                    "Dados por item (uso interno; " +
+                        "nao cite fonte nem " +
+                        "pesquisa paralela):",
+                )
+                dadosPorItem.forEach {
+                    appendLine(it)
+                }
+            }
+            appendLine()
+            append(
+                ReiRespostaCurta.instrucaoCurta(
+                    perguntaJunta,
+                ),
+            )
+            append(
+                " Item de recomendacao: liste " +
+                    "os titulos dos cards dele " +
+                    "com motivo curto de cada um. " +
+                    "Nao pule nenhum numero.",
+            )
+        }
+        val resposta = if (
+            itensParaProvedor.isEmpty() ||
+            kiloTentado || !kiloEstaOnline()
+        ) {
+            null
+        } else {
+            kiloTentado = true
+            val parcial = onKiloPartialAtual
+            val streamAsk = kiloStreamAsk
+            val ask = kiloAsk
+            try {
+                when {
+                    parcial != null &&
+                        streamAsk != null ->
+                        streamAsk(
+                            enxugarPromptKilo(prompt),
+                            parcial,
+                        )
+                    ask != null -> ask(
+                        enxugarPromptKilo(prompt),
+                    )
+                    else -> null
+                }
+            } catch (
+                cancelled: CancellationException
+            ) {
+                throw cancelled
+            } catch (e: Exception) {
+                null
+            }?.trim()?.takeIf { it.isNotBlank() }
+        }
+        val limpa = resposta?.let {
+            ReiRespostaCurta.limparFonteNaoPedida(
+                it, perguntaJunta,
+            )
+        }
+        return ReiIaReply(
+            text = ReiRespostaCurta
+                .completarNumeradas(
+                    limpa, itens, falhas,
+                ),
+            chips = defaultChips(),
+            originLabel =
+                "Consulta aos provedores gratuitos",
+            cards = cardsTodos.distinctBy {
+                it.aniListId ?: it.title.lowercase()
+            }.take(REI_MAX_CARDS),
+            context = session.context.copy(
+                pendingSlot = null,
+                fallbackStreak = 0,
+                pendingRequest = null,
+            ),
+        )
+    }
+
     /** Voz unica online: Kilo como Rei. A ferramenta
      * local/AniList/Kitsu pode buscar dado e card,
      * mas quem escreve a resposta e sempre o Kilo.
@@ -5649,6 +6033,19 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
     ): ReiIaReply {
+        // Multi-pergunta numerada: segmenta
+        // antes do turno, ferramenta por item
+        // e UMA chamada ao provedor respondendo
+        // todas na ordem (print: respondeu so
+        // seinen e nada a ver).
+        val itensNumerados = ReiRespostaCurta
+            .segmentarNumeradas(rawQuestion)
+        if (itensNumerados.size >= 2) {
+            return multiNumeradaOnline(
+                itensNumerados, personality,
+                session, memories, memoryEnabled,
+            )
+        }
         val inicioTurnoMs = System.currentTimeMillis()
         // Velocidade: aquece a conexao com o Kilo
         // enquanto a pesquisa roda, sem gastar cota.
@@ -5891,6 +6288,19 @@ class ReiIaBrain(
                 // Kitsu extra (B5): so pesquisa
                 // externa de anime, nunca biblioteca/
                 // memoria/ajuda local/definicao pura.
+                // Titulo citado em vale-a-pena/
+                // indicar: extra por genero vira
+                // alternativa nao pedida (print
+                // Made in Abyss); extra so pelo
+                // titulo citado, como card.
+                val tituloCitadoValeAPena =
+                    containsAny(
+                        qNormFontes,
+                        "vale a pena", "vale indicar",
+                        "vale a pena indicar",
+                        "compensa indicar",
+                        "indicar pra", "indicar para",
+                    ) && tituloExtra != null
                 val kitsuExtra = async {
                     if (fonteUnica != null ||
                         privadaTurno ||
@@ -5907,7 +6317,8 @@ class ReiIaBrain(
                             )
                             when {
                                 generosFontes
-                                    .isNotEmpty() ->
+                                    .isNotEmpty() &&
+                                    !tituloCitadoValeAPena ->
                                     gateway
                                         .recomendarKitsu(
                                         genre =
@@ -5968,7 +6379,8 @@ class ReiIaBrain(
                             )
                             when {
                                 generosFontes
-                                    .isNotEmpty() ->
+                                    .isNotEmpty() &&
+                                    !tituloCitadoValeAPena ->
                                     gateway
                                         .recomendarAniList(
                                         genre =
@@ -6124,29 +6536,21 @@ class ReiIaBrain(
                 wikiExtra.cancel()
                 wikidataExtra.cancel()
                 extrasFontes = buildString {
-                    if (kc.isNotEmpty()) {
+                    // Extra so entra como card
+                    // compativel anexado, nunca
+                    // lista falavel de titulos nem
+                    // citacao de fonte/pesquisa
+                    // paralela sem pedido.
+                    if (kc.isNotEmpty() ||
+                        aniExtraCards.isNotEmpty()
+                    ) {
                         appendLine(
-                            "Pesquisa paralela " +
-                                "no Kitsu achou: " +
-                                kc.joinToString(
-                                    ", ",
-                                ) { it.title } +
-                                ".",
-                        )
-                    }
-                    if (aniExtraCards.isNotEmpty()) {
-                        appendLine(
-                            "Pesquisa paralela " +
-                                "no AniList achou: " +
-                                aniExtraCards
-                                    .joinToString(
-                                        ", ",
-                                    ) { it.title } +
-                                ". Extra paralelo: " +
-                                "nao substitui os " +
-                                "cards do Kitsu " +
-                                "pedidos; recomende " +
-                                "dos cards do Kitsu.",
+                            "Dado extra interno: ha " +
+                                "card compativel " +
+                                "anexado; nao cite " +
+                                "fonte nem pesquisa " +
+                                "paralela e nao liste " +
+                                "titulo fora dos cards.",
                         )
                     }
                     wikiTxt?.takeIf {
@@ -6620,7 +7024,11 @@ class ReiIaBrain(
         }
         val resposta = kiloPerguntar(
             rawQuestion, session, tool,
-        )
+        )?.let {
+            ReiRespostaCurta.limparFonteNaoPedida(
+                it, rawQuestion,
+            )
+        }
         Log.i(
             "ReiTurno",
             "turnoMs=" +
@@ -6825,19 +7233,15 @@ class ReiIaBrain(
                         "Rei. Use estes fatos, nao copie " +
                         "o resultado como template e nao " +
                         "invente titulo, nota, episodio, " +
-                        "data ou status alem deles. Se " +
-                        "houver cards, responda completo " +
-                        "como Rei, variando o jeito de " +
-                        "falar (sugiro, indico, " +
-                        "recomendo) sem frase fixa: " +
-                        "ligue os criterios da pergunta " +
-                        "ao motivo " +
-                        "de cada anime indicado com os " +
-                        "fatos do card, sem resumir a " +
-                        "lista de titulos; se " +
-                        "a ferramenta nao achou ou " +
-                        "falhou, diga o motivo exato e " +
-                        "ofereca o proximo passo.",
+                        "data ou status alem deles. " +
+                        ReiRespostaCurta
+                            .instrucaoCurta(
+                                rawQuestion,
+                            ) +
+                        " Se a ferramenta nao achou " +
+                        "ou falhou, diga o motivo " +
+                        "exato e ofereca o proximo " +
+                        "passo.",
                 )
                 append(
                     resumoFerramentaKilo(
@@ -6898,6 +7302,12 @@ class ReiIaBrain(
         val cardsBrutos = linhas.filter {
             it.trimStart().startsWith("- ")
         }.take(8)
+        val numeradasBrutas = linhas.filter {
+            Regex("^\\d{1,2}[.)]\\s+")
+                .containsMatchIn(it) ||
+                Regex("^\\[\\d{1,2}]")
+                    .containsMatchIn(it)
+        }.distinct().take(24)
         val restoBruto = linhas.filter {
             it != perguntaLinha && it != contexto &&
                 !linhaFonte(it) &&
@@ -6954,6 +7364,9 @@ class ReiIaBrain(
             partes += contextoCurto
         }
         partes += perguntaCurta
+        if (numeradasBrutas.isNotEmpty()) {
+            partes += numeradasBrutas
+        }
         if (fontes.isNotEmpty()) {
             partes += fontes
         }
@@ -52601,7 +53014,14 @@ class ReiIaBrain(
                         pValue == value && pKey != key
                     })
             }
-            .map { it.value }.toSet() + naoSejam
+            .map { it.value }.toSet() + naoSejam +
+            if (ReiRespostaCurta
+                    .pedeSemViolencia(q)
+            ) {
+                ReiRespostaCurta.GENEROS_VIOLENTOS
+            } else {
+                emptySet()
+            }
     }
 
     private fun avoidedGenre(q: String): String? = avoidedGenres(q).firstOrNull()

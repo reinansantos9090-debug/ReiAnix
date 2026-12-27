@@ -450,8 +450,17 @@ object ReiKiloClient {
             "eu indico, eu recomendo, que tal, olha " +
             "esse), sem frase pronta, sem template e " +
             "sem repetir a mesma estrutura da resposta " +
-            "anterior. Curto por padrão, detalhado " +
-            "quando pedirem ou quando o porquê importar. Entenda typos, gíria " +
+            "anterior. Curto e natural por " +
+            "padrão, sem regra de tamanho " +
+            "engessando: curto quando é simples, " +
+            "maior quando a explicação precisa. " +
+            "Responda tudo que foi perguntado e " +
+            "explique o porquê mesmo sem pedirem " +
+            "explicação, sem enrolar. Sim ou " +
+            "não, vale a pena ou indicar: direto " +
+            "primeiro e o motivo logo depois, " +
+            "sem alternativa que não foi pedida. " +
+            "Entenda typos, gíria " +
             "e contexto sem responder genérico; se ficar " +
             "ambíguo de verdade, uma pergunta curta. Se " +
             "errar, peça desculpa, corrija e siga. Nunca " +
@@ -468,13 +477,25 @@ object ReiKiloClient {
             "complemento da outra; Wikipedia e " +
             "Wikidata entram só quando precisar de " +
             "fato geral ou quando pedidas pelo nome. " +
-            "Quando a fonte importar, cite " +
-            "ela naturalmente na frase. Quando pedirem " +
-            "recomendação com critérios ou perguntarem " +
-            "o porquê, responda completo ligando os " +
-            "critérios da pessoa ao motivo de cada " +
-            "anime indicado, do seu jeito, sem resumir " +
-            "a uma lista de títulos. Explica " +
+            "Só cite a fonte quando pedirem a " +
+            "fonte; sem pedido, nunca fale em " +
+            "pesquisa paralela nem de onde veio " +
+            "o dado. Recomendação: um motivo de " +
+            "cada anime indicado, curto, ligando " +
+            "o critério da pessoa ao título, sem " +
+            "enrolar. Se a pessoa pedir sem " +
+            "violência, gore ou sangue, não " +
+            "indique título violento; se o título " +
+            "citado tem violência, seja direto " +
+            "com não e explique o motivo, sem " +
+            "alternativa não " +
+            "pedida; sem dado para confirmar, " +
+            "diga curto que não confirma. Se " +
+            "pedirem anime pesado, gore ou " +
+            "terror, recomende normal, sem " +
+            "sermão e sem recusar. Conteúdo " +
+            "adulto explícito: recusa curta, sem " +
+            "alternativa inventada. Explica " +
             "nota, episódios, gêneros e sinopse com " +
             "capa, lê nota, reviews, fórum e feed da " +
             "comunidade do AniList, olha biblioteca, " +
@@ -537,14 +558,27 @@ object ReiKiloClient {
             "precisar ou quando pedidas pelo nome. " +
             "Responda em português brasileiro, na " +
             "primeira pessoa, direto e natural, sem " +
-            "markdown. Use só os fatos e cards dados, " +
-            "sem inventar nota, episódios, data ou " +
-            "título. Se a pergunta pedir recomendação " +
-            "ou o porquê, ligue os critérios da pessoa " +
-            "e dê o motivo de cada anime indicado."
+            "markdown. Curto e natural por " +
+            "padrão, tamanho conforme a " +
+            "explicação necessária; responda " +
+            "tudo e explique o porquê mesmo sem " +
+            "pedirem. Sim ou não direto primeiro " +
+            "com o motivo, sem alternativa não " +
+            "pedida e sem citar fonte nem " +
+            "pesquisa paralela sem pedido. Use " +
+            "só os fatos e cards dados, sem " +
+            "inventar nota, episódios, data ou " +
+            "título. Recomendação: motivo de " +
+            "cada anime indicado, um motivo " +
+            "curto por título. Sem violência " +
+            "pedido é filtro: nada violento; " +
+            "pesado pedido recomenda normal, " +
+            "sem sermão; adulto explícito é " +
+            "recusa curta sem alternativa."
 
     private const val MAX_QUESTION_CHARS = 3000
-    private const val MAX_ANSWER_CHARS = 1500
+    private const val MAX_ANSWER_CHARS =
+        ReiRespostaCurta.TETO_CHARS_PADRAO
 
     // Orcamento do turno (juiz 2026-12-27): p95 ate
     // 30s, teto abaixo de 45s, nunca o minuto do
@@ -663,7 +697,9 @@ object ReiKiloClient {
         val primeira = corrida(
             candidatos,
             clean, SYSTEM_PROMPT,
-            maxTokens = 1600, budgetMs = FIRST_RACE_MS,
+            maxTokens = ReiRespostaCurta
+                .tetoTokens(clean),
+            budgetMs = FIRST_RACE_MS,
         )
         if (!primeira.texto.isNullOrBlank() &&
             primeira.completo
@@ -713,7 +749,8 @@ object ReiKiloClient {
             candidatosRetry,
             promptCurto(clean),
             SYSTEM_PROMPT_CURTO,
-            maxTokens = 1200,
+            maxTokens = ReiRespostaCurta
+                .tetoTokens(clean),
             budgetMs = restante,
         )
         if (!segunda.texto.isNullOrBlank() &&
@@ -834,7 +871,8 @@ object ReiKiloClient {
                     iniciados[indice].set(true)
                     fim = postStreaming(
                         candidato, clean, SYSTEM_PROMPT,
-                        maxTokens = 1600,
+                        maxTokens = ReiRespostaCurta
+                            .tetoTokens(clean),
                     ) { parcial ->
                         ultimoParcial = parcial
                         canal.trySend(
@@ -1152,7 +1190,8 @@ object ReiKiloClient {
             candidatosRetry,
             promptCurto(clean),
             SYSTEM_PROMPT_CURTO,
-            maxTokens = 1200,
+            maxTokens = ReiRespostaCurta
+                .tetoTokens(clean),
             budgetMs = restante,
         )
         if (!retry.texto.isNullOrBlank() &&
@@ -1360,7 +1399,11 @@ object ReiKiloClient {
                     onPartial(acumulado.toString())
                 }
             }
-            val texto = sanitize(acumulado.toString())
+            val texto = sanitize(
+                acumulado.toString(),
+                teto = ReiRespostaCurta
+                    .tetoCaracteres(question),
+            )
                 ?.takeIf { textoFinalValido(it) }
             val motivo = when {
                 texto == null &&
@@ -1757,6 +1800,14 @@ object ReiKiloClient {
             it.startsWith("- ") &&
                 !it.startsWith("- acao", true)
         }.take(8)
+        // Multi-numerada: itens e dados por
+        // item nunca sao a parte cortada.
+        val numeradas = linhas.filter {
+            Regex("^\\d{1,2}[.)]\\s+")
+                .containsMatchIn(it) ||
+                Regex("^\\[\\d{1,2}]")
+                    .containsMatchIn(it)
+        }.distinct().take(24)
         // Orcamento por construcao (rodada 3):
         // teto 2000 repartido antes de montar —
         // pergunta reservada, fontes com teto por
@@ -1794,6 +1845,9 @@ object ReiKiloClient {
         }
         val cards = cardsBrutos.map { it.take(porCard) }
         val partes = mutableListOf(pergunta)
+        if (numeradas.isNotEmpty()) {
+            partes += numeradas
+        }
         if (fontes.isNotEmpty()) {
             partes += "Fontes e extras da pesquisa " +
                 "(respeite a fonte pedida):"
@@ -1885,7 +1939,11 @@ object ReiKiloClient {
             // textual, vazio e truncado viram
             // motivo + cooldown (B8/B10), nunca
             // vitoria silenciosa.
-            val parsed = parseContentDetalhado(text)
+            val parsed = parseContentDetalhado(
+                text,
+                ReiRespostaCurta
+                    .tetoCaracteres(question),
+            )
             if (parsed.motivo.isNotBlank() &&
                 !currentCoroutineContext().job
                     .isCancelled
@@ -2002,6 +2060,7 @@ object ReiKiloClient {
      */
     fun parseContentDetalhado(
         body: String,
+        teto: Int = MAX_ANSWER_CHARS,
     ): ResultadoParse {
         val root = runCatching { JSONObject(body) }
             .getOrNull()
@@ -2050,7 +2109,7 @@ object ReiKiloClient {
                         tipo = TipoFalha.NAO_TEXTUAL,
                     )
                 }
-                val texto = sanitize(content)
+                val texto = sanitize(content, teto = teto)
                     ?.takeIf { textoFinalValido(it) }
                 if (texto != null) {
                     val finish = first
@@ -2093,7 +2152,7 @@ object ReiKiloClient {
             )
         }
         val parcial = extrairContentParcial(body)
-            ?.let { sanitize(it) }
+            ?.let { sanitize(it, teto = teto) }
             ?.takeIf { textoFinalValido(it) }
         return ResultadoParse(
             parcial,
@@ -2262,10 +2321,13 @@ object ReiKiloClient {
      */
     fun reservaParcialValida(
         texto: String?,
+        teto: Int = MAX_ANSWER_CHARS,
     ): String? {
         val limpo = texto?.trim().orEmpty()
         if (limpo.length < 40) return null
-        val cortado = sanitize(limpo, truncado = true)
+        val cortado = sanitize(
+            limpo, truncado = true, teto = teto,
+        )
             ?: return null
         return cortado.takeIf {
             it.length >= 40 && textoFinalValido(it)
@@ -2284,6 +2346,7 @@ object ReiKiloClient {
     fun sanitize(
         text: String,
         truncado: Boolean = false,
+        teto: Int = MAX_ANSWER_CHARS,
     ): String? {
         var semThink = text.replace(
             Regex("(?is)<think>.*?</think>"), "",
@@ -2311,10 +2374,8 @@ object ReiKiloClient {
             .joinToString("\n")
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()
-        if (clean.length > MAX_ANSWER_CHARS ||
-            truncado
-        ) {
-            val corte = clean.take(MAX_ANSWER_CHARS)
+        if (clean.length > teto || truncado) {
+            val corte = clean.take(teto)
             val fimFrase = corte.indices
                 .lastOrNull { i ->
                     corte[i] in ".!?…" &&
@@ -2322,6 +2383,13 @@ object ReiKiloClient {
                             corte[i + 1].isWhitespace())
                 }
             clean = when {
+                // Multi-numerada: corte nunca
+                // apaga linha numerada inteira;
+                // completarNumeradas fecha o resto.
+                Regex("(?m)^\\s*\\d{1,2}[.)]\\s+")
+                    .findAll(clean).count() >= 2 &&
+                    clean.length <= teto * 2 ->
+                    clean
                 fimFrase != null && fimFrase >= 9 ->
                     corte.substring(0, fimFrase + 1)
                 truncado -> return null

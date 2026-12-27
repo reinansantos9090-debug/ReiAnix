@@ -2831,6 +2831,144 @@ class ReiIaBrainHarnessTest {
         println("HARNESS bloqueantes-rodada4 PASS")
     }
 
+    // Prints 2026-12-27: multi-numerada 2-8
+    // respondia so seinen; sem-violencia virava
+    // alternativa violenta; resposta longa
+    // citando fonte. Uma chamada, sete blocos.
+    @Test
+    fun `multi numerada exatas 2 a 8 curta`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val gw = FakeGateway()
+        gw.ani = (1..8).map {
+            AiAnimeCard(
+                0, "Comedia Romantica Curta $it",
+                2020 + it,
+                listOf("Comedy", "Romance"),
+                "8.$it", aniListId = 900 + it,
+                episodes = 12,
+            )
+        }
+        val prompts = mutableListOf<String>()
+        val brain = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = { pergunta ->
+                prompts += pergunta
+                val segundo = Regex(
+                    "O segundo da lista do item " +
+                        "anterior é ([^,(]+)",
+                ).find(pergunta)?.groupValues
+                    ?.get(1)?.trim()
+                    ?: "segundo"
+                "2. Não indico pra ela: o desenho " +
+                    "é bonito, mas tem violência " +
+                    "pesada pra quem não gosta.\n" +
+                    "3. Com uma hora por dia, eu " +
+                    "pegaria um anime fechado " +
+                    "primeiro, porque One Piece " +
+                    "tomaria meses do seu tempo.\n" +
+                    "4. Shounen é pra garotos " +
+                    "(Naruto), seinen pra adultos " +
+                    "(Vinland Saga) e shoujo pra " +
+                    "garotas (Fruits Basket).\n" +
+                    "5. Não sempre: nota é média " +
+                    "de quem assistiu, e um 7,8 " +
+                    "pode combinar mais com você.\n" +
+                    "6. Indico os cinco dos cards, " +
+                    "curtinhos de comédia " +
+                    "romântica, cada um com seu " +
+                    "motivo curto.\n" +
+                    "7. O segundo é $segundo, " +
+                    "porque equilibra comédia e " +
+                    "romance curtinho.\n" +
+                    "8. Não some não: remover da " +
+                    "biblioteca mantém o arquivo " +
+                    "no celular."
+            },
+            kiloOnline = { true },
+        )
+        val pergunta = """
+            2. Minha irmã gosta de magia e desenho bonito, mas não gosta de violência. Vale a pena indicar Made in Abyss pra ela?
+            3. Se eu só tenho uma hora por dia, compensa começar One Piece ou melhor pegar um anime fechado? Me responde pensando no meu tempo.
+            4. Qual a diferença entre shounen, seinen e shoujo? Me dá um exemplo de cada sem enrolar.
+            5. Um anime com nota 8,5 é sempre melhor que um com nota 7,8? Por quê?
+            6. Me recomenda 5 animes de comédia romântica dublados, curtinhos, fora da minha biblioteca.
+            7. Depois me fala só o segundo da lista e por que você colocou ele em segundo.
+            8. Se eu apagar um anime da biblioteca, o arquivo some do celular também?
+        """.trimIndent()
+        val r = runBlocking {
+            brain.reply(
+                pergunta, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(
+            "uma chamada so: $prompts",
+            1, prompts.size,
+        )
+        val prompt = prompts.single()
+        for (n in 2..8) {
+            assertTrue(
+                "item $n no prompt",
+                prompt.contains("$n."),
+            )
+        }
+        assertTrue(
+            "instrucao curta natural",
+            prompt.contains("curto e natural") &&
+                prompt.contains(
+                    "Responda tudo que foi " +
+                        "perguntado",
+                ),
+        )
+        assertFalse(
+            "sem lista falavel de extra",
+            prompt.contains("Pesquisa paralela"),
+        )
+        val linhas = r.text.lines()
+            .filter { it.isNotBlank() }
+        assertEquals(
+            "sete blocos: ${r.text}",
+            7, linhas.size,
+        )
+        assertEquals(
+            listOf(2, 3, 4, 5, 6, 7, 8),
+            linhas.map {
+                it.substringBefore('.').toInt()
+            },
+        )
+        assertTrue(linhas[0].contains("Não indico"))
+        assertTrue(
+            linhas[6].contains("mantém o arquivo") ||
+                linhas[6].contains("continua"),
+        )
+        assertFalse(r.text.contains("Kitsu"))
+        assertFalse(
+            r.text.contains("Pesquisa paralela"),
+        )
+        val comedias = r.cards.filter {
+            "Comedy" in it.genres &&
+                "Romance" in it.genres
+        }
+        assertTrue(
+            "5 cards comedia romantica: " +
+                "${r.cards}",
+            comedias.size >= 5,
+        )
+        assertTrue(
+            "segundo da lista no item 7: " +
+                linhas[5],
+            linhas[5].contains(
+                comedias[1].title,
+            ),
+        )
+        println("HARNESS multi-numerada-2a8 PASS")
+    }
+
     // Print 10800 + Nyx varia e Rei repete
     // (2026-12-27): mesma pergunta de romance
     // nao devolve os mesmos titulos, retry reusa
