@@ -554,6 +554,17 @@ class ReiIaBrain(
             correcaoLancamentoReply(rawQuestion, sessionPt)
                 ?.let { return bordaFinal(it) }
         }
+        // Verdade do app antes do Kilo (print build
+        // 10765): assistir online pelo ReiAnix e
+        // conhecimento do Rei, nao pergunta geral.
+        // Sem isso a frase caia no Kilo, cujo prompt
+        // nao sabia que o ReiAnix e biblioteca/player
+        // local, e ele respondia sem certeza.
+        if (pR6Outer) {
+            assistirOnlineReiAnixReply(
+                rawQuestion, sessionPt,
+            )?.let { return bordaFinal(it) }
+        }
         // Fonte pronta pedida pelo nome: Wikipedia/
         // Wikidata responde com fonte nomeada, Kilo
         // nao inventa fato enciclopedico.
@@ -4071,6 +4082,12 @@ class ReiIaBrain(
                 "como uso o reianix", "como uso o app",
                 "configuracao do app", "baixar episodio",
                 "adicionar uma pasta", "adiciono uma pasta",
+                "assistir online", "anime online",
+                "animes online", "streaming",
+                "pelo reianix", "no reianix",
+                "ajuda assistir", "ajudar assistir",
+                "da pra assistir", "consigo assistir",
+                "posso assistir",
                 // recomendacao/cards
                 "recomenda", "recomendacao", "indica",
                 "sugere", "sugestao", "separa uns",
@@ -4260,6 +4277,67 @@ class ReiIaBrain(
                 pendingRequest = if (card == null) {
                     rawQuestion.trim().take(300)
                 } else null,
+            ),
+        )
+    }
+
+    /** Assistir online pelo ReiAnix: verdade do app
+     * em rota local protegida, online e offline.
+     * ReiAnix e biblioteca/player dos arquivos que
+     * ja estao no aparelho; nao e streaming nem
+     * catalogo online de episodios. Estilo direto:
+     * nao na primeira frase, explicacao curta e uma
+     * oferta concreta, sem copiar texto da Nyx. */
+    private fun assistirOnlineReiAnixReply(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val q = normalizeInformal(rawQuestion)
+        val contextoApp = containsAny(
+            q, "reianix", "aqui", "no app",
+            "pelo app", "nesse app", "neste app",
+            "por voce", "com voce",
+        )
+        val assistir = containsAny(
+            q, "assistir", "assisti", "ver anime",
+            "ver animes", "streaming",
+        )
+        val online = containsAny(
+            q, "online", "streaming", "catalogo",
+        )
+        val perguntaApp = containsAny(
+            q, "da pra", "consigo", "posso",
+            "consegue", "significa", "tem como",
+            "ajuda assistir", "ajudar assistir",
+            "e pra assistir", "nao pra assistir",
+        )
+        val familia = contextoApp && assistir &&
+            (online || perguntaApp) &&
+            !containsAny(
+                q, "recomenda", "recomendacao",
+                "indica", "sugere", "onde assistir",
+                "onde assisto", "plataforma",
+                "crunchyroll", "netflix",
+            )
+        if (!familia) return null
+        return ReiIaReply(
+            text = "Não é streaming online não. " +
+                "O ReiAnix organiza os animes que " +
+                "já estão no teu aparelho e " +
+                "reproduz esses arquivos no player " +
+                "dele; ele não tem catálogo online " +
+                "de episódios para assistir. Eu te " +
+                "ajudo a achar anime na tua " +
+                "biblioteca ou no AniList e a " +
+                "lembrar onde você parou. Quer que " +
+                "eu ache um da tua biblioteca?",
+            chips = listOf(
+                "Recomenda um anime da minha biblioteca",
+                "O que eu estava assistindo?",
+            ),
+            context = session.context.copy(
+                fallbackStreak = 0,
+                pendingRequest = null,
             ),
         )
     }

@@ -1505,6 +1505,75 @@ class ReiIaBrainHarnessTest {
         println("HARNESS wikipedia-fonte PASS")
     }
 
+    // Print build 10765: pergunta sobre assistir
+    // online pelo ReiAnix caiu no Kilo e voltou
+    // sem certeza. Verdade do app e rota local
+    // protegida online e offline; Kilo nao chama.
+    @Test
+    fun `assistir online pelo reianix responde verdade local`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        var chamadasKilo = 0
+        fun brain(online: Boolean) = ReiIaBrain(
+            FakeGateway(),
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = {
+                chamadasKilo++
+                "Resposta Kilo sem certeza"
+            },
+            kiloOnline = { online },
+        )
+        val frases = listOf(
+            "você consegue me ajuda assistir então? " +
+                "significa que aqui pelo ReiAnix dar " +
+                "pra assistir animes online?",
+            "aqui da pra assistir animes?",
+            "entendi aqui nao pra assistir animes online?",
+            "o ReiAnix tem streaming de anime?",
+            "consigo assistir anime online no app?",
+        )
+        for (online in listOf(true, false)) {
+            for (q in frases) {
+                val r = runBlocking {
+                    brain(online).reply(
+                        q, ReiIaPersonality.AMIGAVEL,
+                        ReiIaSession(), emptyList(), true,
+                    )
+                }
+                assertTrue(
+                    "assistir online direto: $q -> ${r.text}",
+                    r.text.startsWith(
+                        "Não é streaming online não.",
+                    ),
+                )
+                assertTrue(
+                    "assistir online biblioteca local: ${r.text}",
+                    r.text.contains(
+                        "já estão no teu aparelho",
+                        true,
+                    ) && r.text.contains(
+                        "player dele", true,
+                    ),
+                )
+                assertFalse(
+                    "assistir online sem incerteza: ${r.text}",
+                    r.text.contains(
+                        "não posso confirmar", true,
+                    ) || r.text.contains(
+                        "não tenho certeza", true,
+                    ) || r.text.startsWith(
+                        "Resposta Kilo",
+                    ),
+                )
+            }
+        }
+        assertEquals(0, chamadasKilo)
+        println("HARNESS assistir-online-reianix PASS")
+    }
+
     @Test
     fun `correcao sem internet responde direto sem virar pendencia`() {
         val q = "naoo era isso, eu perguntei se voce consegue " +

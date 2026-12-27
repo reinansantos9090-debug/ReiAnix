@@ -48,6 +48,21 @@ class ReiKiloClientTest {
     }
 
     @Test
+    fun promptSabeQueReiAnixNaoEStreaming() {
+        val prompt = ReiKiloClient.SYSTEM_PROMPT
+        assertTrue(prompt.contains("biblioteca e player local"))
+        assertTrue(prompt.contains("não é streaming"))
+        assertTrue(
+            prompt.contains(
+                "não tem catálogo online de episódios",
+            ),
+        )
+        assertTrue(
+            prompt.contains("sem dizer que não tem certeza"),
+        )
+    }
+
+    @Test
     fun respostaBoaViraTextoLimpo() {
         val body = """
             {"choices":[{"finish_reason":"stop","message":
