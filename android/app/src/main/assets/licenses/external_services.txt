@@ -4,7 +4,7 @@ AniList — catálogo, capas, personagens, lançamentos e sincronização de con
 https://anilist.co/
 Termos: https://docs.anilist.co/guide/terms-of-use
 
-Kitsu — metadados e imagens complementares.
+Kitsu — pesquisa de animes quando o usuário pede, metadados e imagens.
 https://kitsu.io/
 Documentação: https://hummingbird-me.github.io/api-docs/
 

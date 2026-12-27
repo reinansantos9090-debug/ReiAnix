@@ -4631,7 +4631,14 @@ class ReiIaBrain(
     ): ReiIaReply? {
         val ask = wikiAsk ?: return null
         val q = normalizeInformal(rawQuestion)
+            .replace("wikimedia", "wikipedia")
+            .replace("wiki midia", "wikipedia")
+            .replace("wiki pedia", "wikipedia")
         val termo = Regex(
+            """^(?:pesquisa|procura|busca) (.+?) (?:na|no) (?:wikipedia|wikidata)$""",
+        ).find(q)?.groupValues?.get(1)?.trim()
+            ?.removePrefix("sobre ")?.trim()
+            ?: Regex(
             """^(?:pesquisa|procura|busca|ve|olha)(?: ai| pra mim| para mim)? (?:na|no) (?:wikipedia|wikidata) (?:sobre |o que e |quem e )?(.+)$""",
         ).find(q)?.groupValues?.get(1)?.trim()
             ?: Regex(
@@ -4730,9 +4737,11 @@ class ReiIaBrain(
         if (Regex(
                 """\b(nao|nada de|nunca)\b[^.]{0,24}\bkitsu\b""",
             ).containsMatchIn(q) ||
-            Regex(
-                """\bkitsu\b[^.]{0,12}\bnao\b""",
-            ).containsMatchIn(q)
+            containsAny(
+                q, "kitsu nao", "no kitsu nao quero",
+            ) && containsAny(
+                q, "kitsu nao quero", "kitsu nao pesquisa",
+            )
         ) return false
         if (containsAny(
                 q, "nao pesquisa no kitsu",
@@ -4757,6 +4766,18 @@ class ReiIaBrain(
     }
 
     private fun tituloKitsu(q: String): String? {
+        val fato = Regex(
+            """(?:nota|sinopse|episodios|generos|fala sobre|me fala sobre|sobre) (?:de |do |da )?(.+?)(?: no kitsu| do kitsu)?$""",
+        ).find(q)?.groupValues?.get(1)?.trim()
+            ?.takeIf {
+                it.length >= 3 &&
+                    !containsAny(
+                        it, "recomenda", "um anime",
+                    )
+            }
+        if (fato != null &&
+            generosPedidos(fato).isEmpty()
+        ) return fato
         val m = Regex(
             """(?:pesquisa|procura|busca)(?:r)? (?:no kitsu )?(?:sobre |um anime chamado |o anime )?(.+?)(?: no kitsu)?$""",
         ).find(q) ?: return null
@@ -4770,7 +4791,7 @@ class ReiIaBrain(
             ) || generosPedidos(termo).isNotEmpty()
         ) return null
         return termo.takeIf {
-            it.split(" ").size <= 6
+            it.split(" ").size <= 10
         }
     }
 
@@ -4899,7 +4920,8 @@ class ReiIaBrain(
         ) return true
         if (pedidoKitsu(q)) return true
         if (containsAny(
-                q, "wikipedia", "wikidata",
+                q, "wikipedia", "wikidata", "wikimedia",
+                "wiki midia", "wiki pedia",
                 "pesquisa na internet",
                 "procura na internet",
                 "busca na internet",
