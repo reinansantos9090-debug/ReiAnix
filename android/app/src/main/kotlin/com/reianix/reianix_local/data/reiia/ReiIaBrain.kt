@@ -4856,6 +4856,21 @@ class ReiIaBrain(
         }
     }.trim()
 
+    /** Todos os generos positivos do pedido, pelo
+     * mesmo mapa de aliases do resto do cerebro. */
+    private fun generosPedidos(q: String): Set<String> {
+        val avoid = avoidedGenres(q)
+        return genreAliases.entries
+            .filter { (alias, genre) ->
+                genre !in avoid &&
+                    Regex(
+                        "\\b" + Regex.escape(alias) + "\\b",
+                    ).findAll(q).any { m ->
+                        !negatedBefore(q, m.range.first)
+                    }
+            }.map { it.value }.toSet()
+    }
+
     /** Card compativel com o pedido explicito?
      * Print 10779: filme/25 eps apareceu numa
      * recomendacao sem filme e com menos de 24.
@@ -4883,17 +4898,17 @@ class ReiIaBrain(
         if (c.minEpisodes != null &&
             (eps == null || eps < c.minEpisodes)
         ) return false
-        // Generos explicitos do pedido (romance +
-        // chorar=drama) tem que estar no card.
-        val wanted = mutableSetOf<String>()
-        if (containsAny(q, "romance", "romantico",
-                "romantica")) wanted += "Romance"
-        if (containsAny(q, "chorar", "drama",
-                "emocional")) wanted += "Drama"
+        // Generos explicitos do pedido tem que estar
+        // todos no card (qualquer genero, nao so o
+        // caso do print); card sem genero declarado
+        // nao passa em pedido com genero.
+        val wanted = generosPedidos(q)
         if (wanted.isNotEmpty() &&
-            card.genres.isNotEmpty() &&
             !wanted.all { it in card.genres }
         ) return false
+        if (card.genres.any { it in avoidedGenres(q) }) {
+            return false
+        }
         return true
     }
 
@@ -4902,38 +4917,36 @@ class ReiIaBrain(
     ): String? {
         val q = normalizeInformal(rawQuestion)
         val c = recConstraints(q)
-        val generos = buildList {
-            if (containsAny(q, "romance", "romantico",
-                    "romantica")) add("romance")
-            if (containsAny(q, "chorar", "drama",
-                    "emocional")) add("drama")
-            if (isEmpty()) {
-                genreOf(q)?.let {
-                    add(genrePt(it).lowercase())
-                }
-            }
-        }.distinct()
+        val generos = generosPedidos(q)
+            .map { genrePt(it).lowercase() }
         if (generos.isEmpty() && !c.noMovies &&
             c.maxEpisodes == null
         ) return null
+        val quantidade = parseQuantity(q)
+            ?.coerceIn(1, REI_MAX_CARDS) ?: 3
         return buildString {
-            append("recomenda 3 animes")
+            append("recomenda ")
+            append(quantidade)
+            append(" animes")
             if (generos.isNotEmpty()) {
                 append(" de ")
                 append(generos.joinToString(" "))
             }
             append(" de fora da biblioteca")
-            if (c.noMovies) append(" sem filme so serie")
-            c.maxEpisodes?.let {
-                append(" com menos de ")
-                append(it + 1)
-                append(" episodios")
+            // Restricoes todas do pedido original
+            // (ano/nota/formato/status/evitados),
+            // no texto canonico que re-parseia igual.
+            append(constraintText(q))
+            avoidedGenres(q).forEach {
+                append(" sem ")
+                append(genrePt(it).lowercase())
             }
-            c.minEpisodes?.let {
-                append(" com pelo menos ")
-                append(it)
-                append(" episodios")
-            }
+            if (containsAny(
+                    q, "final triste demais",
+                    "final muito triste",
+                    "sem final triste",
+                )
+            ) append(" sem final triste demais")
         }
     }
 

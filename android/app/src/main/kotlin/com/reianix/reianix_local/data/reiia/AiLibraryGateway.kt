@@ -1157,13 +1157,13 @@ class AiLibraryGateway(
         // falhou ou voltou vazio com os filtros, o
         // Kitsu pesquisa por categoria/formato e o
         // mesmo pos-filtro vale. Fonte no card.
-        if (delivered.isEmpty() &&
+        if (delivered.size < cap &&
             ReiKitsuFallback.deveConsultarKitsu(
                 aniListTemResultado = false,
                 toggleAtivo = ReiKitsuToggle.ativo(),
             )
         ) {
-            delivered = recomendarKitsuFallback(
+            val kitsu = recomendarKitsuFallback(
                 genre = genre, extraGenre = extraGenre,
                 extraGenres = extraGenres, cap = cap,
                 shortOnly = shortOnly, longOnly = longOnly,
@@ -1175,7 +1175,12 @@ class AiLibraryGateway(
                 movieOnly = movieOnly, noMovies = noMovies,
                 finishedOnly = finishedOnly,
                 releasingOnly = releasingOnly,
-            )
+            ).filter { k ->
+                delivered.none {
+                    it.title.equals(k.title, true)
+                }
+            }
+            delivered = (delivered + kitsu).take(cap)
         }
         if (delivered.isEmpty() && primeiraFalha != null) {
             return@guard AiResult.Failure(
@@ -1201,6 +1206,13 @@ class AiLibraryGateway(
      * recomendacao AniList. Categoria do Kitsu e
      * OU na API, entao o pos-filtro exige todos os
      * generos pedidos nos generos reais do card. */
+    private fun genreSame(a: String, b: String): Boolean {
+        fun norm(x: String) = x.lowercase()
+            .replace("-", "").replace(" ", "")
+            .replace("scifi", "sciencefiction")
+        return norm(a) == norm(b)
+    }
+
     private suspend fun recomendarKitsuFallback(
         genre: String?, extraGenre: String?,
         extraGenres: List<String>, cap: Int,
@@ -1222,11 +1234,10 @@ class AiLibraryGateway(
             if (out.size >= cap) break
             val result = provider.discoverAnime(
                 categories = wanted,
-                subtype = when {
-                    movieOnly -> "movie"
-                    noMovies -> "tv"
-                    else -> null
-                },
+                // Sem filme nao vira so TV: serie
+                // ONA/OVA continua valendo e o
+                // pos-filtro tira filme.
+                subtype = if (movieOnly) "movie" else null,
                 limit = 20,
                 offset = offset,
             )
@@ -1294,7 +1305,7 @@ class AiLibraryGateway(
                 ) continue
                 if (wanted.any { want ->
                         anime.genres.none {
-                            it.equals(want, true)
+                            genreSame(want, it)
                         }
                     }
                 ) continue
@@ -1302,6 +1313,13 @@ class AiLibraryGateway(
                         avoidGenres.any { it.equals(g, true) }
                     }
                 ) continue
+                // Fora da biblioteca de verdade.
+                val naBiblioteca = runCatching {
+                    deps.libraryQueryService
+                        .searchAnime(anime.title, limit = 1)
+                }.getOrNull() is
+                    ReiAnixLibraryQueryResult.Success
+                if (naBiblioteca) continue
                 out += ReiKitsuFallback.card(anime)
                 if (out.size >= cap) break
             }

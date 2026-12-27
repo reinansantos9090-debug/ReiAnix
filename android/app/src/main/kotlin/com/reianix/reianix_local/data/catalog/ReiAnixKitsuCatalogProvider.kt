@@ -65,8 +65,11 @@ class ReiAnixKitsuCatalogProvider(
         offset: Int = 0,
     ): ReiAnixCatalogResult<List<ReiAnixCatalogAnime>> {
         val slugs = categories.map {
-            it.trim().lowercase(Locale.ROOT)
-                .replace(" ", "-")
+            when (it.trim()) {
+                "Sci-Fi" -> "science-fiction"
+                else -> it.trim().lowercase(Locale.ROOT)
+                    .replace(" ", "-")
+            }
         }.filter { it.matches(Regex("[a-z0-9-]{2,40}")) }
             .distinct().take(4)
         if (limit !in 1..20 || offset !in 0..400) {
