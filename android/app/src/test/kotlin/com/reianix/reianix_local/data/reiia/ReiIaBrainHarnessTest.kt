@@ -1254,8 +1254,9 @@ class ReiIaBrainHarnessTest {
     // Kilo no controle online (Reinan 2026-12-27):
     // pergunta geral online responde pelo Kilo;
     // offline nem chama e o Rei local responde;
-    // recomendacao/cards e biblioteca ficam locais
-    // mesmo online, sem sequestro do Kilo.
+    // recomendacao/cards sao ferramenta com voz
+    // do Kilo e biblioteca e rota privada local
+    // sem provedor (rodada 3), mesmo online.
     @Test
     fun `kilo controla online e local controla offline`() {
         ReiParaphraseHybrid.init(
@@ -1324,12 +1325,21 @@ class ReiIaBrainHarnessTest {
         assertTrue(cards.text.startsWith("Resposta Kilo"))
         assertEquals(2, chamadasKilo)
 
+        // Rodada 3 (juiz 4): contagem e rota
+        // privada — responde local completa, sem
+        // provedor e sem a pergunta crua sair.
         val gwBiblioteca = FakeGateway()
         val biblioteca = askKilo(
             gwBiblioteca, "quantos animes eu tenho?", true,
         )
-        assertTrue(
+        assertFalse(
+            "biblioteca privada sem kilo: " +
+                biblioteca.text,
             biblioteca.text.startsWith("Resposta Kilo"),
+        )
+        assertTrue(
+            "contagem local completa: ${biblioteca.text}",
+            biblioteca.text.contains("12"),
         )
         assertTrue(
             "biblioteca ferramenta online: " +
@@ -1338,7 +1348,7 @@ class ReiIaBrainHarnessTest {
                 it.startsWith("contagens")
             },
         )
-        assertEquals(3, chamadasKilo)
+        assertEquals(2, chamadasKilo)
         println("HARNESS kilo-controle-online PASS")
     }
 

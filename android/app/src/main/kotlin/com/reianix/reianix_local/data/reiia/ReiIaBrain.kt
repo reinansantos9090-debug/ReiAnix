@@ -4746,6 +4746,15 @@ class ReiIaBrain(
             .replace("wikimedia", "wikipedia")
             .replace("wiki midia", "wikipedia")
             .replace("wiki pedia", "wikipedia")
+        // B3: "o que e bom para assistir hoje" e
+        // recomendacao, nao definicao — o padrao
+        // generico "o que e ..." abaixo nao pode
+        // pesquisar "bom para assistir hoje" na
+        // wiki. Composto com definicao de verdade
+        // (precisaWikipedia) segue o fluxo.
+        if (ReiFontes.recomendacaoAssistir(q) &&
+            !precisaWikipedia(q)
+        ) return null
         val termo = Regex(
             """^(?:pesquisa|procura|busca) (.+?) (?:na|no) (?:wikipedia|wikidata)$""",
         ).find(q)?.groupValues?.get(1)?.trim()
@@ -5123,7 +5132,12 @@ class ReiIaBrain(
         if (Regex(
                 """^(?:o que e|que e|quem foi) .+""",
             ).containsMatchIn(q) &&
-            !containsAny(q, "voce", "reianix")
+            !containsAny(q, "voce", "reianix") &&
+            // B3: recomendacao "o que e bom para
+            // assistir" nao vira ferramenta/wiki;
+            // quem decide e precisaWikipedia.
+            !(ReiFontes.recomendacaoAssistir(q) &&
+                !precisaWikipedia(q))
         ) return true
         return false
     }
@@ -6349,9 +6363,9 @@ class ReiIaBrain(
             val ferramentaLocal = tool != null && (
                 ReiFontes.rotaPrivada(qNormFontes) ||
                     fonteUnica != null ||
-                    tool.sourceLabel?.contains(
-                        "biblioteca", true,
-                    ) == true ||
+                    sourceLabelPrivado(
+                        tool.sourceLabel,
+                    ) ||
                     tool.memoryProposal != null ||
                     tool.memorySave != null ||
                     tool.memoryDismiss != null ||
@@ -6670,6 +6684,21 @@ class ReiIaBrain(
         )
     }
 
+    /** Rotulo de fonte privado (B6): "Na sua
+     * biblioteca" e privado; "De fora da
+     * biblioteca · AniList" e card publico e
+     * nao cai na barreira so por conter a
+     * palavra biblioteca — era isso que fazia
+     * a correcao de lancamento perder o titulo
+     * em foco e o "ja saiu" do prompt. */
+    private fun sourceLabelPrivado(
+        sourceLabel: String?,
+    ): Boolean = containsAny(
+        normalizeInformal(sourceLabel.orEmpty()),
+        "na sua biblioteca", "favoritos",
+        "historico", "memoria",
+    )
+
     private suspend fun kiloPerguntar(
         rawQuestion: String,
         session: ReiIaSession,
@@ -6707,13 +6736,7 @@ class ReiIaBrain(
             tool?.memorySave != null ||
             tool?.memoryDismiss != null ||
             tool?.memoryForget != null ||
-            tool?.sourceLabel?.let {
-                containsAny(
-                    normalizeInformal(it),
-                    "biblioteca", "favoritos",
-                    "historico", "memoria",
-                )
-            } == true
+            sourceLabelPrivado(tool?.sourceLabel)
         val titulo = if (privada) {
             null
         } else {

@@ -150,6 +150,19 @@ object ReiFontes {
     }
 
     /**
+     * "o que e bom/boa/melhor/legal pra/para
+     * assistir" e pedido de recomendacao, nao
+     * definicao enciclopedica (B3). Os portoes
+     * antigos de "o que e ..." consultam isto
+     * para nao pesquisar o termo na wiki.
+     */
+    fun recomendacaoAssistir(qBruta: String): Boolean =
+        Regex(
+            """\bo que e (?:bom|boa|melhor|legal)""" +
+                """ (?:pra|para) assistir\b""",
+        ).containsMatchIn(norm(qBruta))
+
+    /**
      * Wikipedia/Wikidata so quando precisar (B3):
      * pedida pelo nome, definicao, autor/criador,
      * data ou fato geral — inclusive as formas
