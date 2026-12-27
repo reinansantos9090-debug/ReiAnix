@@ -583,7 +583,8 @@ class ReiIaBrain(
         // resposta errada: pede internet. Vale no app
         // (kiloAsk injetado); harness local sem Kilo
         // segue provando o cerebro offline isolado.
-        if (pR6Outer && kiloAsk != null &&
+        if (pR6Outer && !kiloToolMode &&
+            kiloAsk != null &&
             !kiloEstaOnline() &&
             offlinePrecisaInternet(rawQuestion, sessionPt)
         ) {
@@ -4444,6 +4445,9 @@ class ReiIaBrain(
                     "reianix tem streaming",
                     "aqui da pra assistir",
                     "da pra assistir animes online",
+                    "dar pra assistir animes online",
+                    "assistir animes online pelo reianix",
+                    "assistir anime online no app",
                     "como adiciono", "como adicionar",
                     "como coloco", "como importo",
                     "como configuro", "onde fica",
