@@ -4047,12 +4047,26 @@ class ReiIaBrain(
             session.context.pendingSlotRequest != null ||
             session.context.suspendedRequest != null
         ) return true
-        // Pergunta sobre o proprio ReiAnix/streaming
-        // e conversa do Kilo online com verdade no
-        // prompt; hibrido nao transforma em card.
-        if ("reianix" in q && containsAny(
-                q, "streaming", "assistir online",
-                "anime online", "animes online",
+        // Pergunta sobre assistir no proprio app e
+        // conversa do Kilo online com verdade no
+        // prompt; hibrido nao transforma em card nem
+        // titulo ("aqui da pra assistir animes?"
+        // nao e busca por "aqua").
+        if (containsAny(
+                q, "reianix", "aqui", "no app",
+                "pelo app", "nesse app", "neste app",
+            ) && containsAny(
+                q, "assistir", "streaming",
+            ) && containsAny(
+                q, "online", "streaming", "da pra",
+                "consigo", "posso", "consegue",
+                "significa", "ajuda assistir",
+                "ajudar assistir", "tem como",
+            ) && !containsAny(
+                q, "recomenda", "indica", "sugere",
+                "onde assistir", "onde assisto",
+                "plataforma", "por que", "porque",
+                "organizador offline",
             )
         ) return false
         if (q in setOf(
