@@ -31,7 +31,7 @@ class ReiKiloClientTest {
         // Teto folgado: raciocinio conta nos tokens e
         // teto pequeno devolve content vazio ao vivo.
         assertTrue(json.getInt("max_tokens") in 1200..2000)
-        assertTrue(json.getDouble("temperature") in 0.5..0.9)
+        assertTrue(json.getDouble("temperature") in 0.7..0.9)
         val messages = json.getJSONArray("messages")
         assertEquals(2, messages.length())
         assertEquals(
@@ -60,6 +60,12 @@ class ReiKiloClientTest {
         )
         assertTrue(
             prompt.contains("sem dizer que não tem certeza"),
+        )
+        assertTrue(prompt.contains("eu sugiro"))
+        assertTrue(prompt.contains("eu indico"))
+        assertFalse(prompt.contains("termine perguntando"))
+        assertFalse(
+            prompt.contains("direto na primeira frase"),
         )
     }
 

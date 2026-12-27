@@ -6046,8 +6046,11 @@ class ReiIaBrain(
                         "invente titulo, nota, episodio, " +
                         "data ou status alem deles. Se " +
                         "houver cards, responda completo " +
-                        "como Rei: uma frase ligando os " +
-                        "criterios da pergunta e o motivo " +
+                        "como Rei, variando o jeito de " +
+                        "falar (sugiro, indico, " +
+                        "recomendo) sem frase fixa: " +
+                        "ligue os criterios da pergunta " +
+                        "ao motivo " +
                         "de cada anime indicado com os " +
                         "fatos do card, sem resumir a " +
                         "lista de titulos; se " +
