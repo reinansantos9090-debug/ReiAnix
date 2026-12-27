@@ -564,6 +564,9 @@ class ReiIaBrain(
         // nao sabia que o ReiAnix e biblioteca/player
         // local, e ele respondia sem certeza.
         if (pR6Outer && !kiloEstaOnline()) {
+            ondeAssistirOfflineReply(
+                rawQuestion, sessionPt,
+            )?.let { return bordaFinal(it) }
             assistirOnlineReiAnixReply(
                 rawQuestion, sessionPt,
             )?.let { return bordaFinal(it) }
@@ -4047,6 +4050,14 @@ class ReiIaBrain(
             session.context.pendingSlotRequest != null ||
             session.context.suspendedRequest != null
         ) return true
+        // Onde assistir (print 10771): "entendi, mais
+        // assim se eu quiser assistir um anime onde
+        // voce recomenda eu assistir?" e conversa
+        // sobre plataforma, nao pedido de titulo.
+        // "recomenda"/"quero assistir" nao sequestram
+        // pra cards AniList; online o Kilo responde
+        // natural (oficial, sem pirataria).
+        if (isOndeAssistirQuestion(q)) return false
         // Pergunta sobre assistir no proprio app e
         // conversa do Kilo online com verdade no
         // prompt; hibrido nao transforma em card nem
@@ -4303,6 +4314,48 @@ class ReiIaBrain(
                 pendingRequest = if (card == null) {
                     rawQuestion.trim().take(300)
                 } else null,
+            ),
+        )
+    }
+
+    private fun isOndeAssistirQuestion(q: String): Boolean =
+        (containsAny(q, "onde assistir", "onde assisto",
+            "onde eu assisto", "onde da pra assistir",
+            "onde posso assistir", "onde consigo assistir",
+            "qual plataforma", "em qual plataforma",
+            "qual streaming", "em qual streaming",
+            "onde voce recomenda", "onde recomenda") &&
+            containsAny(q, "assistir", "assisto", "anime",
+                "plataforma", "streaming")) ||
+            Regex(
+                """onde\\b.*\\b(?:recomenda|indica|sugere)\\b.*\\bassistir\\b""",
+            ).containsMatchIn(q)
+
+    /** Offline: onde assistir sem cards nem pirataria. */
+    private fun ondeAssistirOfflineReply(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        if (!isOndeAssistirQuestion(
+                normalizeInformal(rawQuestion),
+            )
+        ) return null
+        return ReiIaReply(
+            text = "Pra assistir online, eu recomendo " +
+                "serviço oficial, tipo Crunchyroll ou " +
+                "Netflix, conforme o anime estiver no " +
+                "catálogo deles aí no Brasil. Site " +
+                "pirata eu não recomendo. E aqui no " +
+                "ReiAnix você assiste os arquivos que " +
+                "já estão no teu aparelho, na tua " +
+                "biblioteca local.",
+            chips = listOf(
+                "Recomenda um anime da minha biblioteca",
+                "O que eu estava assistindo?",
+            ),
+            context = session.context.copy(
+                fallbackStreak = 0,
+                pendingRequest = null,
             ),
         )
     }

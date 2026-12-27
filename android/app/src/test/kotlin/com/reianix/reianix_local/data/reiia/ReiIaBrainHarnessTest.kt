@@ -1611,6 +1611,11 @@ class ReiIaBrainHarnessTest {
             "como funciona o ReiAnix?",
             "bleach e boku no hero é curtinho é?",
             "tô triste hoje, conversa comigo?",
+            // Print 10771: onde assistir e conversa
+            // do Kilo, nao cards AniList.
+            "entendi, mais assim se eu quiser assistir um anime onde voce recomenda eu assistir?",
+            "onde assisto Frieren?",
+            "qual plataforma voce recomenda pra assistir anime?",
         )
         for (q in livres) {
             val r = ask(FakeGateway(), q)
@@ -1660,6 +1665,26 @@ class ReiIaBrainHarnessTest {
         assertFalse(vale.text.startsWith("Resposta Kilo"))
         assertEquals(livres.size + 1, chamadasKilo)
         println("HARNESS kilo-livre-online PASS")
+    }
+
+    @Test
+    fun `onde assistir offline oficial sem cards`() {
+        val r = runBlocking {
+            ReiIaBrain(
+                FakeGateway(),
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+            ).reply(
+                "entendi, mais assim se eu quiser assistir um anime onde voce recomenda eu assistir?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(r.text, r.text.contains("Crunchyroll"))
+        assertTrue(r.text, r.text.contains("pirata", true))
+        assertTrue(r.cards.isEmpty())
+        println("HARNESS onde-assistir-offline PASS")
     }
 
     @Test

@@ -84,6 +84,15 @@ object ReiKiloClient {
             "dá para assistir anime online pelo " +
             "ReiAnix, responda não direto e explique " +
             "isso, sem dizer que não tem certeza. " +
+            "Onde assistir: se perguntarem onde " +
+            "assistir anime, recomende serviço " +
+            "oficial, como Crunchyroll ou Netflix, " +
+            "conforme a disponibilidade no Brasil, " +
+            "sem afirmar que um título específico " +
+            "está num catálogo sem certeza; nunca " +
+            "recomende pirataria nem site pirata; " +
+            "lembre que no ReiAnix a pessoa assiste " +
+            "os arquivos próprios já no aparelho. " +
             "Cérebro: com internet você consulta o Kilo " +
             "Gateway gratuito só com a pergunta atual e " +
             "o título em foco quando houver; sem " +
