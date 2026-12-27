@@ -2951,16 +2951,24 @@ class ReiIaBrain(
             "kitsu" in q && containsAny(
                 q, "anilist", "diferenca", "compara",
             ) ->
-                "O AniList é a fonte principal: " +
-                    "capas, dados do anime e, pra mim " +
-                    "aqui no chat, nota, reviews, " +
-                    "fórum e feed da comunidade do " +
-                    "AniList. A Kitsu é só um " +
-                    "complemento: o ReiAnix consulta " +
-                    "ela pra preencher metadado ou " +
-                    "capa que faltou na biblioteca. " +
-                    "Nenhuma das duas traz episódio " +
-                    "nem entra na sua biblioteca."
+                "O AniList é minha fonte " +
+                    "principal de pesquisa. Se você " +
+                    "mandar pesquisar no Kitsu, eu " +
+                    "pesquiso no Kitsu e recomendo " +
+                    "de lá. Wikipedia e Wikidata " +
+                    "também funcionam pra fato " +
+                    "geral."
+            "kitsu" in q && containsAny(
+                q, "funcao", "integracoes",
+                "integracao", "para que serve",
+                "pra que serve",
+            ) ->
+                "O AniList é minha fonte " +
+                    "principal de pesquisa. Se você " +
+                    "mandar pesquisar no Kitsu, eu " +
+                    "pesquiso no Kitsu e recomendo " +
+                    "de lá. Wikipedia e Wikidata " +
+                    "também funcionam pra fato geral."
             "kitsu" in q && !pedidoKitsu(q) ->
                 "Consigo pesquisar no Kitsu sim. " +
                     "Quer que eu recomende um " +
@@ -2971,9 +2979,9 @@ class ReiIaBrain(
                 "No ReiAnix que eu vejo daqui, " +
                     "AniPub e Shikimori não estão " +
                     "ligados: as fontes externas são " +
-                    "o AniList, principal, e a Kitsu " +
-                    "como complemento de capa e " +
-                    "metadado. Ligar outra fonte " +
+                    "o AniList, principal, e o " +
+                    "Kitsu quando você mandar " +
+                    "pesquisar lá. Ligar outra fonte " +
                     "exige estudar a documentação e " +
                     "os limites dela antes — não é " +
                     "só plugar."
@@ -5059,20 +5067,43 @@ class ReiIaBrain(
                 rawQuestion,
             )
             if (canonico != null) {
-                kiloToolMode = true
-                val retry = try {
-                    reply(
-                        canonico, personality, session,
-                        memories, memoryEnabled,
+                // Repesquisa direta no gateway com
+                // TODOS os filtros (generos, formato,
+                // episodios, ano, nota, status): a
+                // rota de conversa perdia filtro no
+                // caminho e devolvia incompatível.
+                val q = normalizeInformal(rawQuestion)
+                val c = recConstraints(q)
+                val generos = generosPedidos(q).toList()
+                val quantidade = parseQuantity(q)
+                    ?.coerceIn(1, REI_MAX_CARDS) ?: 3
+                val retryCards = when (
+                    val r = gateway.recomendarAniList(
+                        genre = generos.firstOrNull(),
+                        limit = quantidade,
+                        avoidGenres = avoidedGenres(q),
+                        extraGenres = generos.drop(1),
+                        yearFrom = c.yearFrom,
+                        yearTo = c.yearTo,
+                        minScore = c.minScore,
+                        maxScore = c.maxScore,
+                        minEpisodes = c.minEpisodes,
+                        maxEpisodes = c.maxEpisodes,
+                        movieOnly = c.movieOnly,
+                        noMovies = c.noMovies,
+                        finishedOnly = c.finishedOnly,
+                        releasingOnly = c.releasingOnly,
+                        poucoConhecido = c.poucoConhecido,
                     )
-                } finally {
-                    kiloToolMode = false
+                ) {
+                    is AiResult.Ok -> r.value
+                    else -> emptyList()
                 }
-                val bons = retry.cards.filter {
+                val bons = retryCards.filter {
                     cardCompativelPedido(it, rawQuestion)
                 }
                 tool = if (bons.isNotEmpty()) {
-                    retry.copy(cards = bons)
+                    tool.copy(cards = bons)
                 } else {
                     tool.copy(
                         cards = tool.cards.filter {
