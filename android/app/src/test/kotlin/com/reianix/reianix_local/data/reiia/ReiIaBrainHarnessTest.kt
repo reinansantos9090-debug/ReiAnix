@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.data.reiia
 
 import android.app.Application
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +37,7 @@ class ReiIaBrainHarnessTest {
     open class FakeGateway : ReiIaGateway {
         val calls = mutableListOf<String>()
         var failAni = false
+        var kitsuDelayMs = 0L
         var filtrarAniPorCriterios = false
         var throwNota = false
         // R11: nota configuravel + falha de
@@ -170,7 +172,8 @@ class ReiIaBrainHarnessTest {
         term: String,
         limit: Int,
         language: String,
-    ): AiResult<List<AiAnimeCard>> = run { calls += "buscarAniList:$term"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok((buscarExtra ?: factualCards.filter { it.title.equals(term, true) }).ifEmpty { ani.filter { it.title.contains(term, true) } }.ifEmpty { listOf(AiAnimeCard(0, term, aniListId = 999)) }.take(limit)) }
+        permitirFallbackKitsu: Boolean,
+    ): AiResult<List<AiAnimeCard>> = run { calls += "buscarAniList:$term"; if (!permitirFallbackKitsu) calls += "buscarAniListSemFallbackKitsu"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok((buscarExtra ?: factualCards.filter { it.title.equals(term, true) }).ifEmpty { ani.filter { it.title.contains(term, true) } }.ifEmpty { listOf(AiAnimeCard(0, term, aniListId = 999)) }.take(limit)) }
 
     override suspend fun recomendarAniList(
         genre: String?,
@@ -195,7 +198,8 @@ class ReiIaBrainHarnessTest {
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
         tags: List<String>, avoidTags: List<String>, // seq42
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; calls += "maxEpisodesAni:$maxEpisodes"; calls += "noMoviesAni:$noMovies"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { card -> card.statusLabel != "NOT_YET_RELEASED" && (card.aniListId ?: 0) !in excludeAniListIds && (!filtrarAniPorCriterios || ( (!noMovies || card.detail?.contains("Filme", true) != true) && (maxEpisodes == null || (card.episodesOrDetail ?: Int.MAX_VALUE) <= maxEpisodes) && (genre.isNullOrBlank() || genre in card.genres) && (listOfNotNull(extraGenre) + extraGenres).all { it in card.genres } && card.genres.none { it in avoidGenres })) }.take(limit)) }
+        permitirFallbackKitsu: Boolean,
+    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; if (!permitirFallbackKitsu) calls += "recomendarAniListSemFallbackKitsu"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; calls += "maxEpisodesAni:$maxEpisodes"; calls += "noMoviesAni:$noMovies"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { card -> card.statusLabel != "NOT_YET_RELEASED" && (card.aniListId ?: 0) !in excludeAniListIds && (!filtrarAniPorCriterios || ( (!noMovies || card.detail?.contains("Filme", true) != true) && (maxEpisodes == null || (card.episodesOrDetail ?: Int.MAX_VALUE) <= maxEpisodes) && (genre.isNullOrBlank() || genre in card.genres) && (listOfNotNull(extraGenre) + extraGenres).all { it in card.genres } && card.genres.none { it in avoidGenres })) }.take(limit)) }
 
     override suspend fun recomendarKitsu(
         genre: String?, extraGenres: List<String>,
@@ -207,8 +211,26 @@ class ReiIaBrainHarnessTest {
         finishedOnly: Boolean,
         releasingOnly: Boolean,
     ): AiResult<List<AiAnimeCard>> {
+        if (kitsuDelayMs > 0) delay(kitsuDelayMs)
         calls += "recomendarKitsu:$limit:$genre"
         return AiResult.Ok(
+            listOf(
+                AiAnimeCard(
+                    0, "Anime do Kitsu", 2020,
+                    listOf("Romance"), "★ 8,5",
+                    detail = "12 episódios · Série · " +
+                        "Fonte: Kitsu",
+                    episodes = 12,
+                ),
+            ).take(limit),
+        )
+    }
+
+    override suspend fun buscarKitsu(
+        term: String, limit: Int,
+    ): AiResult<List<AiAnimeCard>> = run {
+        calls += "buscarKitsu:$term"
+        AiResult.Ok(
             listOf(
                 AiAnimeCard(
                     0, "Anime do Kitsu", 2020,
@@ -1274,7 +1296,7 @@ class ReiIaBrainHarnessTest {
             geral.text.startsWith("Resposta Kilo"),
         )
         assertEquals(
-            "Consulta ao Kilo", geral.originLabel,
+            "Consulta aos provedores gratuitos", geral.originLabel,
         )
         assertEquals(1, chamadasKilo)
 
@@ -1691,18 +1713,24 @@ class ReiIaBrainHarnessTest {
         )
         assertTrue(cards.cards.isNotEmpty())
         assertTrue(cards.text.startsWith("Resposta Kilo"))
+        // Rodada 3: contagem e rota privada —
+        // responde local completa, sem provedor.
         val biblioteca = ask(
             FakeGateway(), "quantos animes eu tenho?",
         )
-        assertTrue(
+        assertFalse(
             biblioteca.text.startsWith("Resposta Kilo"),
+        )
+        assertTrue(
+            "contagem local completa: ${biblioteca.text}",
+            biblioteca.text.contains("12"),
         )
         val vale = ask(
             FakeGateway(), "Witch Hat Atelier vale a pena?",
         )
         assertTrue(vale.cards.isNotEmpty())
         assertTrue(vale.text.startsWith("Resposta Kilo"))
-        assertEquals(livres.size + 4, chamadasKilo)
+        assertEquals(livres.size + 3, chamadasKilo)
         println("HARNESS kilo-livre-online PASS")
     }
 
@@ -1751,7 +1779,7 @@ class ReiIaBrainHarnessTest {
                 "kilo tudo direta: $q",
                 "Voz do Kilo como Rei", r.text,
             )
-            assertEquals("Consulta ao Kilo", r.originLabel)
+            assertEquals("Consulta aos provedores gratuitos", r.originLabel)
             assertTrue(
                 "direta sem ferramenta: $q",
                 !promptsKilo.last().contains(
@@ -1846,19 +1874,21 @@ class ReiIaBrainHarnessTest {
         )
 
         val gwBib = FakeGateway()
+        val promptsAntesBib = promptsKilo.size
         val bib = ask(gwBib, "quantos animes eu tenho?")
-        assertEquals("Voz do Kilo como Rei", bib.text)
+        // Rodada 3 (juiz 4): rota privada responde
+        // LOCAL completa, sem provedor e sem a
+        // pergunta crua sair do aparelho.
+        assertFalse(bib.text == "Voz do Kilo como Rei")
+        assertTrue(
+            "contagem local: ${bib.text}",
+            bib.text.contains("12"),
+        )
         assertTrue(
             gwBib.calls.any { it.startsWith("contagens") },
         )
-        assertTrue(
-            "biblioteca resumo pro kilo: " +
-                promptsKilo.last(),
-            promptsKilo.last().contains(
-                "Dados de ferramenta",
-            ) && promptsKilo.last().contains("12"),
-        )
-        assertEquals(diretas.size + 3, chamadasKilo)
+        assertEquals(promptsAntesBib, promptsKilo.size)
+        assertEquals(diretas.size + 2, chamadasKilo)
 
         // Offline: conversa geral pede internet;
         // biblioteca simples e identidade respondem.
@@ -1889,18 +1919,20 @@ class ReiIaBrainHarnessTest {
                 "criado pela equipe do Reinan", true,
             ),
         )
-        assertEquals(diretas.size + 3, chamadasKilo)
+        assertEquals(diretas.size + 2, chamadasKilo)
         println("HARNESS kilo-responde-tudo PASS")
     }
 
-    // Ordem 2026-12-27: pesquisar nos 4 ao mesmo
-    // tempo sempre (AniList, Kitsu, Wikipedia,
-    // Wikidata em paralelo); so AniList quando o
-    // usuario pedir so AniList. Kilo falhando
-    // nunca vira template local online e a
-    // resposta completa nao e cortada em 420.
+    // Desenho aprovado 2026-12-27: AniList+Kitsu
+    // em paralelo sempre que pesquisa; Wikipedia/
+    // Wikidata so quando precisar (definicao,
+    // autor/criador/data, pedida pelo nome) e sem
+    // travar; so AniList = sem Kitsu/wiki; so
+    // Kitsu = so Kitsu. Provedor falhando nunca
+    // vira template local online e a resposta
+    // completa nao e cortada em 420.
     @Test
-    fun `quatro fontes paralelo e so anilist quando pedido`() {
+    fun `anilist kitsu paralelo wiki so quando precisa`() {
         ReiParaphraseHybrid.init(
             RuntimeEnvironment.getApplication(),
         )
@@ -1959,16 +1991,16 @@ class ReiIaBrainHarnessTest {
                 it.startsWith("recomendarKitsu:")
             },
         )
+        // Recomendacao comum nao precisa de wiki:
+        // AniList+Kitsu paralelo, wiki fora.
         assertTrue(
-            "wiki+wikidata paralelo: $fontesWiki",
-            fontesWiki.containsAll(
-                listOf("wikipedia", "wikidata"),
-            ),
+            "wiki nao precisa: $fontesWiki",
+            fontesWiki.isEmpty(),
         )
         assertTrue(
-            "extras no prompt do kilo",
+            "extras no prompt",
             prompts.last().contains("Kitsu") &&
-                prompts.last().contains("wikipedia"),
+                !prompts.last().contains("wikipedia"),
         )
         assertTrue(
             "sem corte 420: ${r.text.length}",
@@ -1993,6 +2025,55 @@ class ReiIaBrainHarnessTest {
             fontesWiki.isEmpty(),
         )
 
+        // So Kitsu: so Kitsu, sem AniList/wiki.
+        val gwKitsu = FakeGateway()
+        fontesWiki.clear()
+        ask(
+            gwKitsu,
+            "me recomenda um romance curto so do " +
+                "kitsu",
+        )
+        assertTrue(
+            "so kitsu pesquisa kitsu: ${gwKitsu.calls}",
+            gwKitsu.calls.any {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+        assertTrue(
+            "so kitsu sem anilist: ${gwKitsu.calls}",
+            gwKitsu.calls.none {
+                it.startsWith("recomendarAniList:") ||
+                    it.startsWith("buscarAniList:")
+            },
+        )
+        assertTrue(
+            "so kitsu sem wiki: $fontesWiki",
+            fontesWiki.isEmpty(),
+        )
+
+        // Wiki quando precisa: definicao junto da
+        // recomendacao dispara wikipedia+wikidata
+        // em paralelo, sem travar o turno.
+        val gwWiki = FakeGateway()
+        fontesWiki.clear()
+        ask(
+            gwWiki,
+            "me recomenda um anime de romance e " +
+                "me explica o que e isekai",
+        )
+        assertTrue(
+            "wiki quando precisa: $fontesWiki",
+            fontesWiki.containsAll(
+                listOf("wikipedia", "wikidata"),
+            ),
+        )
+        assertTrue(
+            "kitsu paralelo com wiki: ${gwWiki.calls}",
+            gwWiki.calls.any {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+
         // Kilo falhou com cards: aviso honesto +
         // retry, nunca "Achei esses:" local.
         kiloResposta = null
@@ -2011,7 +2092,724 @@ class ReiIaBrainHarnessTest {
             ),
         )
         assertTrue(falha.cards.isNotEmpty())
-        println("HARNESS quatro-fontes-paralelo PASS")
+        println("HARNESS fontes-paralelo-wiki PASS")
+    }
+
+    // Rodada 2 bloqueantes QA/Juiz/Rei (B2-B6):
+    // fonte unica em todas as formas, wiki so
+    // quando precisa com termo explicito, exclusao
+    // por fonte, pedido Kitsu com AniList extra sem
+    // trocar card, kitsuExtra fora de rota local e
+    // barreira privada no prompt.
+    @Test
+    fun `bloqueantes rodada2 fontes wiki e privacidade`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val fontesWiki = mutableListOf<Pair<String, String>>()
+        val prompts = mutableListOf<String>()
+        var wikiDelayMs = 0L
+        fun ask(
+            gw: FakeGateway,
+            q: String,
+            session: ReiIaSession = ReiIaSession(),
+            memories: List<String> = emptyList(),
+        ) = runBlocking {
+            ReiIaBrain(
+                gw,
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { pergunta ->
+                    prompts += pergunta
+                    "Voz do provedor como Rei"
+                },
+                kiloOnline = { true },
+                wikiAsk = { termo, fonte ->
+                    if (wikiDelayMs > 0) {
+                        delay(wikiDelayMs)
+                    }
+                    fontesWiki += termo to fonte
+                    "Segundo a $fonte: fato de $termo."
+                },
+            ).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                session, memories, true,
+            )
+        }
+
+        // B4: so pelo / usa so o / somente / apenas.
+        for (q in listOf(
+            "me recomenda um romance curto so pelo anilist",
+            "usa so o anilist pra recomendar um romance curto",
+            "somente pelo anilist, recomenda um romance curto",
+            "apenas no anilist recomenda um romance curto",
+        )) {
+            val gw = FakeGateway()
+            fontesWiki.clear()
+            ask(gw, q)
+            assertTrue(
+                "so anilist sem kitsu/wiki: $q ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("recomendarKitsu:") ||
+                        it.startsWith("buscarKitsu:")
+                } && fontesWiki.isEmpty(),
+            )
+            assertTrue(
+                "so anilist sem fallback kitsu: $q ${gw.calls}",
+                gw.calls.any {
+                    it == "recomendarAniListSemFallbackKitsu" ||
+                        it == "buscarAniListSemFallbackKitsu"
+                },
+            )
+        }
+        for (q in listOf(
+            "me recomenda um romance curto so pelo kitsu",
+            "usa so o kitsu pra recomendar um romance curto",
+            "somente pelo kitsu, recomenda um romance curto",
+        )) {
+            val gw = FakeGateway()
+            fontesWiki.clear()
+            val r = ask(gw, q)
+            assertTrue(
+                "so kitsu sem anilist/wiki: $q ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("recomendarAniList:") ||
+                        it.startsWith("buscarAniList:")
+                } && fontesWiki.isEmpty(),
+            )
+            assertTrue(
+                "so kitsu cards kitsu: $q ${r.cards}",
+                r.cards.any {
+                    it.title == "Anime do Kitsu"
+                },
+            )
+        }
+
+        // B4: so Wikipedia/Wikidata = zero
+        // AniList/Kitsu/outra wiki.
+        val gwWikiSo = FakeGateway()
+        fontesWiki.clear()
+        ask(gwWikiSo, "o que e isekai, so pela wikipedia")
+        assertEquals(
+            "so wikipedia: $fontesWiki",
+            listOf("wikipedia"),
+            fontesWiki.map { it.second },
+        )
+        assertTrue(
+            "so wikipedia zero anilist/kitsu: ${gwWikiSo.calls}",
+            gwWikiSo.calls.none {
+                it.startsWith("recomendarAniList:") ||
+                    it.startsWith("buscarAniList:") ||
+                    it.startsWith("recomendarKitsu:")
+            },
+        )
+        fontesWiki.clear()
+        ask(FakeGateway(), "o que e isekai, somente pelo wikidata")
+        assertEquals(
+            "so wikidata: $fontesWiki",
+            listOf("wikidata"),
+            fontesWiki.map { it.second },
+        )
+
+        // B3: definicao/autor/data puros disparam
+        // wiki sem Kitsu extra; termo explicito.
+        for ((q, termo) in listOf(
+            "o que e isekai" to "isekai",
+            "me explica isekai" to "isekai",
+            "quem e o autor do manga de berserk" to
+                "berserk",
+            "em que ano saiu frieren" to "frieren",
+            "quem fez frieren" to "frieren",
+        )) {
+            val gw = FakeGateway()
+            fontesWiki.clear()
+            ask(gw, q)
+            assertTrue(
+                "wiki pura: $q $fontesWiki",
+                fontesWiki.isNotEmpty() &&
+                    fontesWiki.all { it.first == termo },
+            )
+            assertTrue(
+                "wiki pura sem kitsu extra: $q ${gw.calls}",
+                gw.calls.none {
+                    it.startsWith("recomendarKitsu:")
+                },
+            )
+        }
+
+        // B3: "o que e bom pra assistir" nao e wiki.
+        fontesWiki.clear()
+        ask(FakeGateway(), "o que e bom pra assistir hoje?")
+        assertTrue(
+            "bom pra assistir sem wiki: $fontesWiki",
+            fontesWiki.isEmpty(),
+        )
+
+        // B3: exclusao por fonte.
+        fontesWiki.clear()
+        ask(
+            FakeGateway(),
+            "o que e isekai, sem wikipedia",
+        )
+        assertEquals(
+            "sem wikipedia ainda wikidata: $fontesWiki",
+            listOf("wikidata"),
+            fontesWiki.map { it.second },
+        )
+        fontesWiki.clear()
+        ask(
+            FakeGateway(),
+            "o que e isekai, sem wikidata",
+        )
+        assertEquals(
+            "sem wikidata ainda wikipedia: $fontesWiki",
+            listOf("wikipedia"),
+            fontesWiki.map { it.second },
+        )
+
+        // B3: termo explicito vence foco.
+        fontesWiki.clear()
+        ask(
+            FakeGateway(),
+            "o que e isekai",
+            session = ReiIaSession(
+                focusTitle = "Frieren",
+                context = ReiConversationContext(
+                    focusTitle = "Frieren",
+                ),
+            ),
+        )
+        assertTrue(
+            "termo explicito vence foco: $fontesWiki",
+            fontesWiki.all { it.first == "isekai" },
+        )
+
+        // B4: pedido Kitsu sem "so": cards do Kitsu,
+        // AniList extra em paralelo sem substituir.
+        val gwPedidoKitsu = FakeGateway()
+        fontesWiki.clear()
+        val rPedido = ask(
+            gwPedidoKitsu,
+            "pesquisa no kitsu e me recomenda um " +
+                "romance curto de la",
+        )
+        assertTrue(
+            "pedido kitsu anilist extra: ${gwPedidoKitsu.calls}",
+            gwPedidoKitsu.calls.any {
+                it.startsWith("recomendarAniList:")
+            },
+        )
+        assertTrue(
+            "pedido kitsu cards kitsu: ${rPedido.cards}",
+            rPedido.cards.isNotEmpty() &&
+                rPedido.cards.all {
+                    it.title == "Anime do Kitsu"
+                },
+        )
+        assertTrue(
+            "extra anilist nao substitui no prompt",
+            prompts.last().contains(
+                "nao substitui os cards do Kitsu",
+            ),
+        )
+
+        // B5/B6 + rodada 3: biblioteca/memoria/
+        // favoritos respondem LOCAL, sem provedor,
+        // sem kitsuExtra e sem fato/titulo local
+        // em prompt nenhum.
+        val promptsAntesPrivada = prompts.size
+        val gwBib = FakeGateway()
+        val rBib = ask(
+            gwBib,
+            "quantos animes eu tenho na minha biblioteca?",
+        )
+        assertTrue(
+            "biblioteca sem kitsu extra: ${gwBib.calls}",
+            gwBib.calls.none {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+        assertTrue(
+            "contagem local completa: ${rBib.text}",
+            rBib.text.contains("12"),
+        )
+        val gwFav = FakeGateway()
+        ask(gwFav, "quais sao meus favoritos?")
+        assertTrue(
+            "favoritos sem kitsu extra: ${gwFav.calls}",
+            gwFav.calls.none {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+        val fatoSalvo = "segredo do fato salvo xyz"
+        val rMem = ask(
+            FakeGateway(),
+            "o que voce lembra de mim?",
+            memories = listOf(fatoSalvo),
+        )
+        assertTrue(
+            "memoria local completa: ${rMem.text}",
+            rMem.text.contains(fatoSalvo),
+        )
+        val gwAjuda = FakeGateway()
+        ask(gwAjuda, "como adiciono um anime na minha lista?")
+        assertTrue(
+            "ajuda local sem kitsu extra: ${gwAjuda.calls}",
+            gwAjuda.calls.none {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
+        // Ultima fala nao vai em rota privada:
+        // nenhum prompt novo foi gerado.
+        val ultimaFala = "fala anterior secreta xyz"
+        ask(
+            FakeGateway(),
+            "quantos animes eu tenho? nao era isso",
+            session = ReiIaSession(
+                history = listOf(
+                    ReiIaMessage(
+                        id = "m1",
+                        fromUser = false,
+                        text = ultimaFala,
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            "rota privada sem provedor",
+            promptsAntesPrivada, prompts.size,
+        )
+        assertTrue(
+            "nenhum prompt com dado privado",
+            prompts.none {
+                it.contains(fatoSalvo) ||
+                    it.contains(ultimaFala)
+            },
+        )
+
+        // B2: principal rapida nao mata wiki
+        // necessaria em 500ms; wiki lenta (900ms)
+        // dentro do deadline compartilhado entra.
+        wikiDelayMs = 900L
+        fontesWiki.clear()
+        val inicioWiki = System.currentTimeMillis()
+        ask(
+            FakeGateway(),
+            "me recomenda um anime de romance e " +
+                "me explica o que e isekai",
+        )
+        val duracaoWiki =
+            System.currentTimeMillis() - inicioWiki
+        assertTrue(
+            "wiki lenta entrou: $fontesWiki",
+            fontesWiki.containsAll(
+                listOf(
+                    "isekai" to "wikipedia",
+                    "isekai" to "wikidata",
+                ),
+            ) && prompts.last().contains("isekai"),
+        )
+        assertTrue(
+            "wiki sem somar sequencial: ${duracaoWiki}ms",
+            duracaoWiki < 9_000L,
+        )
+        wikiDelayMs = 0L
+        println("HARNESS bloqueantes-rodada2 PASS")
+    }
+
+    // Rodada 3 (Juiz/Rei/QA): fonte posposta,
+    // negacao fonte unica, exclusao principal+
+    // fallback+extra, extra sem criterio fora,
+    // fato fora da wiki, privada local/guardar,
+    // genero historico externo, detail sem
+    // biblioteca no prompt e enxugar sem cortar
+    // card nem so-fonte do fim.
+    @Test
+    fun `bloqueantes rodada3 fontes exclusao privada`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val fontesWiki = mutableListOf<Pair<String, String>>()
+        val prompts = mutableListOf<String>()
+        fun ask(
+            gw: FakeGateway,
+            q: String,
+            session: ReiIaSession = ReiIaSession(),
+            memories: List<String> = emptyList(),
+        ) = runBlocking {
+            ReiIaBrain(
+                gw,
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { pergunta ->
+                    prompts += pergunta
+                    "Voz do provedor como Rei"
+                },
+                kiloOnline = { true },
+                wikiAsk = { termo, fonte ->
+                    fontesWiki += termo to fonte
+                    "Segundo a $fonte: fato de $termo."
+                },
+            ).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                session, memories, true,
+            )
+        }
+        fun semKitsu(gw: FakeGateway) = gw.calls.none {
+            it.startsWith("recomendarKitsu:") ||
+                it.startsWith("buscarKitsu:")
+        }
+        fun semAniList(gw: FakeGateway) = gw.calls.none {
+            it.startsWith("recomendarAniList:") ||
+                it.startsWith("buscarAniList:")
+        }
+
+        // Juiz 1: fonte posposta restringe.
+        var gw = FakeGateway()
+        fontesWiki.clear()
+        ask(gw, "me recomenda um romance curto kitsu somente")
+        assertTrue(
+            "kitsu somente sem anilist: ${gw.calls}",
+            semAniList(gw) && fontesWiki.isEmpty(),
+        )
+        gw = FakeGateway()
+        ask(gw, "me recomenda um romance curto anilist apenas")
+        assertTrue(
+            "anilist apenas sem kitsu: ${gw.calls}",
+            semKitsu(gw),
+        )
+
+        // Negacao fonte unica: nao restringe,
+        // as duas fontes pesquisam.
+        for (q in listOf(
+            "nao quero so anilist, me recomenda um romance curto",
+            "me recomenda um romance curto sem ser so kitsu",
+        )) {
+            gw = FakeGateway()
+            ask(gw, q)
+            assertTrue(
+                "negacao nao restringe: $q ${gw.calls}",
+                gw.calls.any {
+                    it.startsWith("recomendarAniList:") ||
+                        it.startsWith("buscarAniList:")
+                } && gw.calls.any {
+                    it.startsWith("recomendarKitsu:")
+                },
+            )
+        }
+
+        // Exclusao sem X: principal+fallback+extra.
+        gw = FakeGateway()
+        ask(gw, "me recomenda um romance curto sem kitsu")
+        assertTrue(
+            "sem kitsu zero kitsu: ${gw.calls}",
+            semKitsu(gw) && gw.calls.any {
+                it == "recomendarAniListSemFallbackKitsu"
+            },
+        )
+        gw = FakeGateway()
+        val rSemAni = ask(
+            gw, "me recomenda um romance curto sem anilist",
+        )
+        assertTrue(
+            "sem anilist zero anilist, principal kitsu: " +
+                "${gw.calls}",
+            semAniList(gw) && gw.calls.any {
+                it.startsWith("recomendarKitsu:")
+            } && rSemAni.cards.any {
+                it.title == "Anime do Kitsu"
+            },
+        )
+        gw = FakeGateway()
+        ask(gw, "qual a nota de frieren sem kitsu")
+        assertTrue(
+            "fato sem kitsu zero kitsu: ${gw.calls}",
+            semKitsu(gw),
+        )
+        gw = FakeGateway()
+        ask(gw, "qual a nota de frieren sem anilist")
+        assertTrue(
+            "fato sem anilist vira kitsu: ${gw.calls}",
+            semAniList(gw) && gw.calls.any {
+                it == "buscarKitsu:frieren"
+            },
+        )
+
+        // Extra sem genero/titulo nao entra;
+        // fato com titulo extrai e entra.
+        gw = FakeGateway()
+        ask(gw, "me recomenda um anime bom")
+        assertTrue(
+            "extra sem criterio fora: ${gw.calls}",
+            semKitsu(gw),
+        )
+        gw = FakeGateway()
+        fontesWiki.clear()
+        ask(gw, "quem e o protagonista de frieren")
+        assertTrue(
+            "protagonista extra kitsu titulo: ${gw.calls}",
+            gw.calls.any { it == "buscarKitsu:frieren" },
+        )
+        assertTrue(
+            "protagonista sem wiki: $fontesWiki",
+            fontesWiki.isEmpty(),
+        )
+        gw = FakeGateway()
+        ask(gw, "o que a comunidade achou?")
+        assertTrue(
+            "comunidade sem titulo extra fora: ${gw.calls}",
+            semKitsu(gw),
+        )
+
+        // Wiki significado com termo certo;
+        // as duas excluidas = nenhuma wiki.
+        fontesWiki.clear()
+        ask(FakeGateway(), "qual o significado de isekai")
+        assertTrue(
+            "significado wiki isekai: $fontesWiki",
+            fontesWiki.isNotEmpty() &&
+                fontesWiki.all { it.first == "isekai" },
+        )
+        fontesWiki.clear()
+        ask(
+            FakeGateway(),
+            "o que e isekai sem wikipedia e sem wikidata",
+        )
+        assertTrue(
+            "sem as duas wikis: $fontesWiki",
+            fontesWiki.isEmpty(),
+        )
+
+        // Privada guardar: local, proposta, sem
+        // provedor e sem pergunta crua em prompt.
+        val promptsAntes = prompts.size
+        val rGuardar = ask(
+            FakeGateway(),
+            "guarda que eu gosto de romance",
+        )
+        assertEquals(promptsAntes, prompts.size)
+        assertTrue(
+            "guardar proposta local: ${rGuardar.text}",
+            rGuardar.memoryProposal != null ||
+                rGuardar.text.contains(
+                    "romance", true,
+                ),
+        )
+        assertTrue(
+            "pergunta crua fora de prompt",
+            prompts.none {
+                it.contains("guarda que eu gosto")
+            },
+        )
+
+        // Genero historico e externo, com provedor.
+        gw = FakeGateway()
+        val promptsAntesHist = prompts.size
+        ask(gw, "recomenda anime historico de romance")
+        assertTrue(
+            "historico genero externo: ${gw.calls}",
+            prompts.size > promptsAntesHist &&
+                gw.calls.any {
+                    it.startsWith("recomendarKitsu:")
+                },
+        )
+
+        // Detail sem status biblioteca no prompt.
+        gw = FakeGateway()
+        gw.ani = (1..3).map {
+            AiAnimeCard(
+                0, "Romance Limpo $it", 2020,
+                listOf("Romance"), "8,5",
+                detail = "12 episódios · Série · " +
+                    "Já está na sua biblioteca",
+                aniListId = 300 + it, episodes = 12,
+            )
+        }
+        ask(gw, "me recomenda um romance curto")
+        assertFalse(
+            "prompt sem status biblioteca: " +
+                prompts.last(),
+            prompts.last().contains(
+                "sua biblioteca", true,
+            ),
+        )
+
+        // Enxugar: pergunta longa + 8 cards, teto
+        // respeitado, nenhum card cortado e
+        // so-fonte do fim preservado.
+        gw = FakeGateway()
+        gw.ani = (1..8).map {
+            AiAnimeCard(
+                0, "Romance Enxugar $it", 2020,
+                listOf("Romance"), "8,5",
+                detail = "12 episódios · Série · " +
+                    "detalhe " + "d".repeat(100),
+                aniListId = 400 + it, episodes = 12,
+            )
+        }
+        ask(
+            gw,
+            "me recomenda 8 romances curtos " +
+                "x".repeat(1800) +
+                " no fim so pelo anilist",
+        )
+        assertTrue(
+            "enxugar teto: ${prompts.last().length}",
+            prompts.last().length <= 2600,
+        )
+        assertTrue(
+            "enxugar so-fonte fim",
+            prompts.last().contains("so pelo anilist"),
+        )
+        for (i in 1..8) {
+            assertTrue(
+                "enxugar card $i presente",
+                prompts.last().contains(
+                    "Romance Enxugar $i",
+                ),
+            )
+        }
+        println("HARNESS bloqueantes-rodada3 PASS")
+    }
+
+    // Rodada 4 (QA): "sem anilist e sem kitsu"
+    // zero consulta nas duas, texto honesto sem
+    // afirmar fonte excluida; favorito singular
+    // e historico local respondem LOCAL, sem
+    // provedor.
+    @Test
+    fun `bloqueantes rodada4 sem ambas e favorito`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val fontesWiki = mutableListOf<Pair<String, String>>()
+        val prompts = mutableListOf<String>()
+        fun ask(
+            gw: FakeGateway,
+            q: String,
+        ) = runBlocking {
+            ReiIaBrain(
+                gw,
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { pergunta ->
+                    prompts += pergunta
+                    "Voz do provedor como Rei"
+                },
+                kiloOnline = { true },
+                wikiAsk = { termo, fonte ->
+                    fontesWiki += termo to fonte
+                    "Segundo a $fonte: fato de $termo."
+                },
+            ).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        fun semKitsu(gw: FakeGateway) = gw.calls.none {
+            it.startsWith("recomendarKitsu:") ||
+                it.startsWith("buscarKitsu:")
+        }
+        fun semAniList(gw: FakeGateway) = gw.calls.none {
+            it.startsWith("recomendarAniList:") ||
+                it.startsWith("buscarAniList:")
+        }
+
+        // Frase 1: as duas excluidas.
+        var gw = FakeGateway()
+        fontesWiki.clear()
+        val rSemAmbas = ask(
+            gw,
+            "me recomenda um romance curto " +
+                "sem anilist e sem kitsu",
+        )
+        assertTrue(
+            "sem ambas zero anilist/kitsu: ${gw.calls}",
+            semAniList(gw) && semKitsu(gw) &&
+                fontesWiki.isEmpty(),
+        )
+        assertTrue(
+            "sem ambas sem cards: ${rSemAmbas.cards}",
+            rSemAmbas.cards.isEmpty(),
+        )
+        assertTrue(
+            "prompt honesto sem ambas: " +
+                prompts.last(),
+            prompts.last().contains(
+                "nao consultei nenhuma das " +
+                    "duas fontes",
+            ),
+        )
+        assertFalse(
+            "sem afirmar fonte excluida: " +
+                prompts.last(),
+            prompts.last().contains(
+                "Pesquisei no AniList",
+            ) || prompts.last().contains(
+                "Pesquisei no Kitsu",
+            ) || prompts.last().contains(
+                "Pesquisa paralela no",
+            ) || rSemAmbas.text.contains(
+                "Pesquisei no AniList",
+            ) || rSemAmbas.text.contains(
+                "Pesquisei no Kitsu",
+            ),
+        )
+
+        // Frase 2: favorito singular privado,
+        // nas duas formas, local sem provedor.
+        for (q in listOf(
+            "qual meu anime favorito?",
+            "qual minha obra favorita?",
+        )) {
+            gw = FakeGateway()
+            val promptsAntes = prompts.size
+            val rFav = ask(gw, q)
+            assertEquals(
+                "favorito privado sem provedor: $q",
+                promptsAntes, prompts.size,
+            )
+            assertTrue(
+                "favorito local consultado: " +
+                    "$q ${gw.calls}",
+                gw.calls.contains("favoritos") &&
+                    semAniList(gw) && semKitsu(gw),
+            )
+            assertTrue(
+                "favorito resposta local: " +
+                    "$q ${rFav.text}",
+                rFav.text.contains(
+                    "favoritos marcados", true,
+                ) && !rFav.text.contains(
+                    "Voz do provedor",
+                ),
+            )
+        }
+
+        // Gatilho local de historico tambem
+        // privado: local, sem provedor.
+        gw = FakeGateway()
+        val promptsAntesHist = prompts.size
+        val rHist = ask(
+            gw, "mostra o historico completo",
+        )
+        assertEquals(
+            "historico privado sem provedor",
+            promptsAntesHist, prompts.size,
+        )
+        assertTrue(
+            "historico local consultado: ${gw.calls}",
+            gw.calls.contains("continuar") &&
+                semAniList(gw) && semKitsu(gw),
+        )
+        assertFalse(
+            "historico resposta local: ${rHist.text}",
+            rHist.text.contains("Voz do provedor"),
+        )
+        println("HARNESS bloqueantes-rodada4 PASS")
     }
 
     // Print 10800 + Nyx varia e Rei repete

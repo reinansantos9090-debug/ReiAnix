@@ -176,7 +176,7 @@ class ReiKiloClientTest {
             "- 2. Charlotte (2015), 13 episodios, " +
             "nota 7.7"
         val curto = ReiKiloClient.promptCurto(longo)
-        assertTrue(curto.length <= 1600)
+        assertTrue(curto.length <= 2000)
         assertTrue(curto.contains("Your Lie in April"))
         assertTrue(curto.contains("Charlotte"))
         assertTrue(curto.contains("por que"))
@@ -212,5 +212,611 @@ class ReiKiloClientTest {
         assertTrue(
             ReiKiloClient.MODELS.all { "free" in it },
         )
+    }
+
+    // Desenho aprovado 2026-12-27: corrida
+    // Kilo+BlockRun+OVHcloud, primeiro certo
+    // ganha, whitelist gratis, sem pagamento.
+    @Test
+    fun corridaTresProvedoresLargadaEWhitelist() {
+        ReiKiloClient.limparCooldowns()
+        val c = ReiKiloClient.candidatosParaCorrida(
+            retry = false, ovhIndice = 0,
+        )
+        // Kilo nemotron e BlockRun lightning juntos.
+        assertEquals(0L, c[0].delayMs)
+        assertEquals(0L, c[1].delayMs)
+        assertEquals("Kilo", c[0].provedor)
+        assertEquals(
+            "nvidia/nemotron-3.5-lightning:free",
+            c[0].model,
+        )
+        assertEquals("BlockRun", c[1].provedor)
+        assertEquals(
+            "nvidia/nemotron-3.5-lightning",
+            c[1].model,
+        )
+        // OVH rotacionado entra ~2,5s.
+        assertEquals("OVHcloud", c[2].provedor)
+        assertEquals(2_500L, c[2].delayMs)
+        assertEquals(
+            ReiKiloClient.OVH_MODELS[0], c[2].model,
+        )
+        // Reservas escalonadas dentro da 1a corrida.
+        assertTrue(
+            c.all {
+                it.delayMs <
+                    ReiKiloClient.FIRST_RACE_MS
+            },
+        )
+        assertTrue(
+            c.all {
+                ReiKiloClient.candidatoPermitido(it)
+            },
+        )
+        // Fora da whitelist nao entra na rede.
+        assertFalse(
+            ReiKiloClient.candidatoPermitido(
+                ReiKiloClient.Candidato(
+                    "BlockRun",
+                    ReiKiloClient.ENDPOINT_BLOCKRUN,
+                    "modelo/pago-qualquer", 0L,
+                ),
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.candidatoPermitido(
+                ReiKiloClient.Candidato(
+                    "Kilo",
+                    ReiKiloClient.ENDPOINT_BLOCKRUN,
+                    ReiKiloClient.MODELS[0], 0L,
+                ),
+            ),
+        )
+        // Retry gira os provedores da frente.
+        val r = ReiKiloClient.candidatosParaCorrida(
+            retry = true, ovhIndice = 1,
+        )
+        assertEquals("BlockRun", r[0].provedor)
+        assertEquals("Kilo", r[1].provedor)
+        assertEquals(
+            ReiKiloClient.OVH_MODELS[1], r[2].model,
+        )
+    }
+
+    @Test
+    fun rotacaoOvhAvancaModelo() {
+        val a = ReiKiloClient.proximoIndiceOvh()
+        val b = ReiKiloClient.proximoIndiceOvh()
+        assertEquals(
+            (a + 1) % ReiKiloClient.OVH_MODELS.size, b,
+        )
+        assertEquals(4, ReiKiloClient.OVH_MODELS.size)
+    }
+
+    @Test
+    fun cooldown429402Timeout() {
+        ReiKiloClient.limparCooldowns()
+        val agora = 1_000_000L
+        val c = ReiKiloClient.candidatosParaCorrida(
+            retry = false, ovhIndice = 0,
+        )
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        ReiKiloClient.registrarCooldown(
+            c[1], ReiKiloClient.TipoFalha.HTTP_402, agora,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(c[0], agora + 1),
+        )
+        // 429 libera em 60s; 402 fica fora mais.
+        assertFalse(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 61_000L,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[1], agora + 61_000L,
+            ),
+        )
+        val livres = ReiKiloClient
+            .candidatosDisponiveis(c, agora + 1)
+        assertFalse(livres.contains(c[0]))
+        assertFalse(livres.contains(c[1]))
+        assertTrue(livres.isNotEmpty())
+        // Todos em cooldown: mantem so o mais cedo.
+        c.forEach {
+            ReiKiloClient.registrarCooldown(
+                it, ReiKiloClient.TipoFalha.TIMEOUT, agora,
+            )
+        }
+        val um = ReiKiloClient
+            .candidatosDisponiveis(c, agora + 1)
+        assertEquals(1, um.size)
+        assertEquals(0L, um[0].delayMs)
+        ReiKiloClient.limparCooldowns()
+    }
+
+    @Test
+    fun reasoningIgnoradoESemPagamento() {
+        // SSE: reasoning_content antes, sem content
+        // nao e vitoria; content junto vence.
+        assertNull(
+            ReiKiloClient.parseSseDelta(
+                "data: {\"choices\":[{\"delta\":" +
+                    "{\"reasoning_content\":" +
+                    "\"pensando...\"}}]}",
+            ),
+        )
+        assertEquals(
+            "Oi!",
+            ReiKiloClient.parseSseDelta(
+                "data: {\"choices\":[{\"delta\":" +
+                    "{\"reasoning_content\":\"x\"," +
+                    "\"content\":\"Oi!\"}}]}",
+            ),
+        )
+        // Nao-streaming: so reasoning = falha.
+        assertNull(
+            ReiKiloClient.parseContent(
+                "{\"choices\":[{\"message\":" +
+                    "{\"reasoning_content\":\"x\"," +
+                    "\"content\":\"\"}}]}",
+            ),
+        )
+        // Nunca Authorization/X-PAYMENT; 402 nao paga.
+        val cab = ReiKiloClient.cabecalhos(true) +
+            ReiKiloClient.cabecalhos(false)
+        assertFalse(
+            cab.keys.any {
+                it.equals("Authorization", true) ||
+                    it.equals("X-PAYMENT", true)
+            },
+        )
+        assertEquals(
+            "402 sem pagar",
+            ReiKiloClient.motivoHttp(402),
+        )
+        // Prompt nomeia os tres, sem ser eles.
+        val prompt = ReiKiloClient.SYSTEM_PROMPT
+        assertTrue(prompt.contains("BlockRun"))
+        assertTrue(prompt.contains("OVHcloud"))
+        assertFalse(
+            prompt.contains("consulta o Kilo Gateway"),
+        )
+    }
+
+    // B8: cooldown max(atual, novo), provedor
+    // inteiro Kilo/BlockRun em 429/402, modelo no
+    // OVH, curto em 400/404/vazio/erro, cancelado
+    // nao registra e 402/429 nunca furados.
+    @Test
+    fun cooldownMaxProvedorECurto() {
+        ReiKiloClient.limparCooldowns()
+        val agora = 2_000_000L
+        val c = ReiKiloClient.candidatosParaCorrida(
+            retry = false, ovhIndice = 0,
+        )
+        // 402 longo nao encurta com 429 depois.
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_402, agora,
+        )
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 61_000L,
+            ),
+        )
+        // Provedor inteiro: outro modelo Kilo fora,
+        // BlockRun livre.
+        val outroKilo = c.first {
+            it.provedor == "Kilo" && it != c[0]
+        }
+        assertTrue(
+            ReiKiloClient.emCooldown(outroKilo, agora + 1),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(c[1], agora + 1),
+        )
+        // OVH 429 fica no modelo, nao no provedor.
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.registrarCooldown(
+            c[2], ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        val outroOvh = ReiKiloClient.Candidato(
+            "OVHcloud", ReiKiloClient.ENDPOINT_OVH,
+            ReiKiloClient.OVH_MODELS[1], 0L,
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(outroOvh, agora + 1),
+        )
+        // Curto: 400/404/vazio/erro no corpo.
+        for (tipo in listOf(
+            ReiKiloClient.TipoFalha.HTTP_400_404,
+            ReiKiloClient.TipoFalha.VAZIO,
+            ReiKiloClient.TipoFalha.ERRO_CORPO,
+            ReiKiloClient.TipoFalha.TIMEOUT,
+        )) {
+            assertTrue(
+                "cooldown $tipo",
+                ReiKiloClient.duracaoCooldownMs(
+                    tipo,
+                ) != null,
+            )
+        }
+        assertNull(
+            ReiKiloClient.duracaoCooldownMs(
+                ReiKiloClient.TipoFalha.CANCELADO,
+            ),
+        )
+        // Todos em 429: vazio, nunca furar.
+        ReiKiloClient.limparCooldowns()
+        c.forEach {
+            ReiKiloClient.registrarCooldown(
+                it, ReiKiloClient.TipoFalha.HTTP_429, agora,
+            )
+        }
+        assertTrue(
+            ReiKiloClient.candidatosDisponiveis(
+                c, agora + 1,
+            ).isEmpty(),
+        )
+        ReiKiloClient.limparCooldowns()
+    }
+
+    // B7: reserva so cabe com 3s de folga.
+    @Test
+    fun reservaSoCabeNoOrcamento() {
+        val c = ReiKiloClient.candidatosParaCorrida(
+            retry = false, ovhIndice = 0,
+        )
+        val cabem = ReiKiloClient.candidatosQueCabem(
+            c, budgetMs = 8_000L,
+        )
+        assertTrue(cabem.all { it.delayMs <= 5_000L })
+        assertTrue(cabem.isNotEmpty())
+        assertTrue(
+            ReiKiloClient.candidatosQueCabem(
+                c, budgetMs = 2_000L,
+            ).isEmpty(),
+        )
+    }
+
+    // B1/B7: decisao de encerramento da corrida.
+    @Test
+    fun decisaoEncerrarCorridaBloqueantes() {
+        val inicio = 100_000L
+        // Sem progresso no deadline libera retry.
+        assertEquals(
+            "sem progresso no deadline",
+            ReiKiloClient.decisaoEncerrarCorrida(
+                agoraMs = inicio + 16_000L,
+                inicioMs = inicio,
+                budgetMs = 28_000L,
+                temVencedor = false,
+                ultimoProgressoMs = inicio,
+                fins = 2, total = 9, iniciados = 3,
+                proximoDelayMs = 6_000L,
+                primeiroTokenDeadlineMs = 16_000L,
+            ),
+        )
+        // Vencedor travado nao espera 28s.
+        assertEquals(
+            "vencedor travou",
+            ReiKiloClient.decisaoEncerrarCorrida(
+                agoraMs = inicio + 10_000L,
+                inicioMs = inicio,
+                budgetMs = 28_000L,
+                temVencedor = true,
+                ultimoProgressoMs = inicio + 3_000L,
+                fins = 1, total = 9, iniciados = 3,
+                proximoDelayMs = null,
+                primeiroTokenDeadlineMs = 16_000L,
+            ),
+        )
+        // Iniciados mortos e reserva nao cabe.
+        assertEquals(
+            "proxima reserva nao cabe",
+            ReiKiloClient.decisaoEncerrarCorrida(
+                agoraMs = inicio + 26_000L,
+                inicioMs = inicio,
+                budgetMs = 28_000L,
+                temVencedor = false,
+                ultimoProgressoMs = inicio,
+                fins = 3, total = 9, iniciados = 3,
+                proximoDelayMs = 14_000L,
+                primeiroTokenDeadlineMs = 28_000L,
+            ),
+        )
+        // Progresso recente continua.
+        assertNull(
+            ReiKiloClient.decisaoEncerrarCorrida(
+                agoraMs = inicio + 5_000L,
+                inicioMs = inicio,
+                budgetMs = 28_000L,
+                temVencedor = true,
+                ultimoProgressoMs = inicio + 4_500L,
+                fins = 1, total = 9, iniciados = 3,
+                proximoDelayMs = null,
+                primeiroTokenDeadlineMs = 16_000L,
+            ),
+        )
+    }
+
+    // B9: parcial lixo/think/ingles nao vence;
+    // sanitize nao corta meio de frase.
+    @Test
+    fun parcialValidoESanitizeFraseCompleta() {
+        assertFalse(ReiKiloClient.parcialValido(null))
+        assertFalse(ReiKiloClient.parcialValido("   "))
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "<think>pensando na resposta",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "I am sorry but I cannot help you " +
+                    "with that request and there is " +
+                    "nothing that you can do for this",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.parcialValido(
+                "Your Lie in April emociona muito",
+            ),
+        )
+        val truncado = ReiKiloClient.sanitize(
+            "Your Lie in April emociona porque " +
+                "junta romance e musica. E depois " +
+                "ele comeca a falar de outra coisa " +
+                "sem terminar a frase no meio do",
+            truncado = true,
+        )
+        assertEquals(
+            "Your Lie in April emociona porque " +
+                "junta romance e musica.",
+            truncado,
+        )
+        assertEquals(
+            "Resposta limpa.",
+            ReiKiloClient.sanitize(
+                "<think>raciocinio</think>" +
+                    "Resposta limpa.",
+            ),
+        )
+    }
+
+    // B10: erro no corpo 200/SSE, content so String.
+    @Test
+    fun erroCorpoEContentSoString() {
+        val erro = ReiKiloClient.parseContentDetalhado(
+            """{"error":{"code":429,"message":"limite"}}""",
+        )
+        assertNull(erro.texto)
+        assertTrue(erro.motivo.contains("429"))
+        val array = ReiKiloClient.parseContentDetalhado(
+            """{"choices":[{"message":{"content":["oi"]}}]}""",
+        )
+        assertNull(array.texto)
+        assertTrue(array.motivo.contains("nao textual"))
+        val length = ReiKiloClient.parseContentDetalhado(
+            """{"choices":[{"finish_reason":"length","message":{"content":"Frase cortada no meio da explicacao longa"}}]}""",
+        )
+        assertFalse(length.completo)
+        assertTrue(
+            ReiKiloClient.parseSseErro(
+                "data: {\"error\":{\"message\":\"boom\"}}",
+            )?.contains("erro no stream") == true,
+        )
+        assertNull(
+            ReiKiloClient.parseSseDelta(
+                "data: {\"choices\":[{\"delta\":" +
+                    "{\"content\":[\"oi\"]}}]}",
+            ),
+        )
+    }
+
+    // B9: promptCurto preserva fonte/extras/so-fonte
+    // e sistema curto guarda identidade/fontes.
+    @Test
+    fun promptCurtoPreservaFonteESistemaCurto() {
+        val longo = "Pergunta atual: recomenda romance " +
+            "so pelo kitsu, o que indica?\n" +
+            "Resultado da ferramenta: " +
+            "x".repeat(2000) + "\n" +
+            "Pesquisa paralela no AniList achou: " +
+            "Obra Extra. Extra paralelo: nao " +
+            "substitui os cards do Kitsu pedidos.\n" +
+            "Fonte: Consulta ao Kitsu\n" +
+            "- 1. Anime do Kitsu (2020), 12 episodios"
+        val curto = ReiKiloClient.promptCurto(longo)
+        assertTrue(curto.contains("so pelo kitsu"))
+        assertTrue(curto.contains("Pesquisa paralela"))
+        assertTrue(curto.contains("Fonte: Consulta"))
+        assertTrue(curto.contains("Anime do Kitsu"))
+        val sistema = ReiKiloClient.SYSTEM_PROMPT_CURTO
+        assertTrue(sistema.contains("equipe do Reinan"))
+        assertTrue(sistema.contains("não é streaming"))
+        assertTrue(sistema.contains("em paralelo"))
+        assertTrue(sistema.contains("só a fonte pedida"))
+        assertTrue(sistema.contains("Wikipedia"))
+    }
+
+    @Test
+    fun warmupThrottle() {
+        assertTrue(
+            ReiKiloClient.deveAquecer(100_000L, 0L),
+        )
+        assertFalse(
+            ReiKiloClient.deveAquecer(100_000L, 90_000L),
+        )
+        assertTrue(
+            ReiKiloClient.deveAquecer(160_000L, 100_000L),
+        )
+    }
+
+    // Rodada 3 (Rei/QA): parcial ingles curto nao
+    // vence, reserva revalida, sanitize truncado
+    // sem frase completa, cooldown estruturado
+    // 302/403/5xx/rede, reserva tardia rebaseada
+    // e promptCurto com so-fonte no fim.
+    @Test
+    fun rodada3ParcialReservaCooldownPrompt() {
+        // Ingles curto nao vence parcial nem final.
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "I recommend this anime for you",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Frieren is a great anime to watch",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.parcialValido(
+                "Eu recomendo Frieren para voce",
+            ),
+        )
+        // Titulo solto sem sinal nao vence curto.
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "Frieren Beyond Journey",
+            ),
+        )
+        // Reserva em ingles nao sai.
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                "I recommend this anime for you " +
+                    "because it is very good and " +
+                    "the story is great to watch.",
+            ),
+        )
+        // Reserva pt cortada na frase completa.
+        assertEquals(
+            "Eu recomendo Frieren porque emociona " +
+                "muito e a historia e linda.",
+            ReiKiloClient.reservaParcialValida(
+                "Eu recomendo Frieren porque " +
+                    "emociona muito e a historia " +
+                    "e linda. E depois ele comeca " +
+                    "a falar sem terminar no meio",
+            ),
+        )
+        // Sem frase completa: null, nao meio frase.
+        assertNull(
+            ReiKiloClient.sanitize(
+                "Eu recomendo Frieren porque ele " +
+                    "emociona muito e continua " +
+                    "falando sem fechar a frase",
+                truncado = true,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                "Eu recomendo Frieren porque ele " +
+                    "emociona muito e continua " +
+                    "falando sem fechar a frase",
+            ),
+        )
+        // Cooldown estruturado por codigo.
+        assertEquals(
+            ReiKiloClient.TipoFalha.HTTP_3XX,
+            ReiKiloClient.tipoHttp(302),
+        )
+        assertEquals(
+            ReiKiloClient.TipoFalha.HTTP_403,
+            ReiKiloClient.tipoHttp(403),
+        )
+        assertEquals(
+            ReiKiloClient.TipoFalha.HTTP_5XX,
+            ReiKiloClient.tipoHttp(503),
+        )
+        for (tipo in listOf(
+            ReiKiloClient.TipoFalha.HTTP_3XX,
+            ReiKiloClient.TipoFalha.HTTP_403,
+            ReiKiloClient.TipoFalha.HTTP_5XX,
+            ReiKiloClient.TipoFalha.REDE,
+        )) {
+            assertTrue(
+                "cooldown $tipo",
+                ReiKiloClient.duracaoCooldownMs(
+                    tipo,
+                ) != null,
+            )
+        }
+        // Erro SSE com codigo 429 vira tipo 429;
+        // mensagem com 429 sem codigo nao.
+        assertEquals(
+            ReiKiloClient.TipoFalha.HTTP_429,
+            ReiKiloClient.parseSseErroTipo(
+                "data: {\"error\":{\"code\":429," +
+                    "\"message\":\"limite\"}}",
+            ),
+        )
+        assertEquals(
+            ReiKiloClient.TipoFalha.ERRO_CORPO,
+            ReiKiloClient.parseSseErroTipo(
+                "data: {\"error\":{\"message\":" +
+                    "\"erro 429 no texto\"}}",
+            ),
+        )
+        // Reserva tardia: frente em cooldown nao
+        // atrasa; primeiro livre em 0, escalonado.
+        ReiKiloClient.limparCooldowns()
+        val agora = 3_000_000L
+        val c = ReiKiloClient.candidatosParaCorrida(
+            retry = false, ovhIndice = 0,
+        )
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_429,
+            agora,
+        )
+        ReiKiloClient.registrarCooldown(
+            c[1], ReiKiloClient.TipoFalha.HTTP_429,
+            agora,
+        )
+        val livres = ReiKiloClient
+            .candidatosDisponiveis(c, agora + 1)
+        assertTrue(livres.isNotEmpty())
+        assertEquals(0L, livres.first().delayMs)
+        assertTrue(
+            "escalonado: ${livres.map { it.delayMs }}",
+            livres.zipWithNext().all {
+                it.second.delayMs >= it.first.delayMs
+            },
+        )
+        ReiKiloClient.limparCooldowns()
+        // PromptCurto: so-fonte no fim de pergunta
+        // longa sobrevive; cards todos presentes.
+        val longo = "Pergunta atual: " +
+            "quero um romance bem emocionante " +
+            "x".repeat(900) +
+            " e no fim so pelo kitsu\n" +
+            "Resultado da ferramenta: " +
+            "y".repeat(1500) + "\n" +
+            (1..8).joinToString("\n") {
+                "- $it. Anime Numero $it (2020), " +
+                    "12 episodios, nota 8,5, " +
+                    "generos Romance/Drama, " +
+                    "detalhe " + "z".repeat(120)
+            }
+        val curto = ReiKiloClient.promptCurto(longo)
+        assertTrue(
+            "teto promptCurto: ${curto.length}",
+            curto.length <= 2000,
+        )
+        assertTrue(curto.contains("so pelo kitsu"))
+        for (i in 1..8) {
+            assertTrue(
+                "card $i no promptCurto",
+                curto.contains("Anime Numero $i"),
+            )
+        }
     }
 }

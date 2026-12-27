@@ -4,7 +4,7 @@ AniList — catálogo, capas, personagens, lançamentos e sincronização de con
 https://anilist.co/
 Termos: https://docs.anilist.co/guide/terms-of-use
 
-Kitsu — pesquisa de animes quando o usuário pede, metadados e imagens.
+Kitsu — pesquisa de animes em paralelo ao AniList (ou sozinho quando o usuário pede só Kitsu), metadados e imagens.
 https://kitsu.io/
 Documentação: https://hummingbird-me.github.io/api-docs/
 
@@ -23,6 +23,12 @@ MyMemory (Translated) — tradução de sinopses.
 https://mymemory.translated.net/
 Limites: https://mymemory.translated.net/doc/usagelimits.php
 Termos: https://mymemory.translated.net/doc/en/tos.php
+
+Kilo, BlockRun e OVHcloud — provedores gratuitos de modelos de linguagem do assistente Rei, consultados direto do aparelho, sem conta do usuário.
+https://kilo.ai/ | https://blockrun.ai/ | https://www.ovhcloud.com/
+
+Wikipedia e Wikidata — fato geral, definição, autor/criador e datas, quando a pergunta precisa ou quando pedidos pelo nome.
+https://pt.wikipedia.org/ | https://www.wikidata.org/
 
 Google Cast / Google Play services — transmissão para dispositivos compatíveis.
 https://developers.google.com/cast

@@ -2,8 +2,14 @@ package com.reianix.reianix_local.data.reiia
 
 import android.util.Log
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,47 +23,52 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Kilo Gateway (escolha do Reinan, 2026-12-26): IA pronta
- * gratuita chamada direto do celular do usuario, sem conta
- * e sem chave no APK. O limite e por IP de cada aparelho
- * (200/hora na pesquisa), entao mil usuarios nao dividem
- * uma cota central unica.
+ * Cerebro online do Rei (desenho aprovado pelo
+ * Reinan, 2026-12-27): corrida de provedores
+ * gratuitos chamados direto do celular, sem conta,
+ * sem chave no APK e sem pagar nunca — Kilo,
+ * BlockRun e OVHcloud largam juntos/escalonados,
+ * o primeiro delta.content nao vazio vence e os
+ * perdedores sao cancelados (disconnect). Limite
+ * e por IP de cada aparelho, entao mil usuarios
+ * nao dividem uma cota central unica. So modelos
+ * da whitelist gratuita entram; nunca vai
+ * Authorization nem X-PAYMENT, e 402 e falha do
+ * candidato (nunca pagamento).
  *
  * Privacidade: sai do aparelho a pergunta atual,
  * contexto minimo de conversa e, quando a pergunta
  * precisa, resumo curto do dado/card que a
  * ferramenta local/AniList/Kitsu achou.
  * Historico inteiro, biblioteca inteira, memorias
- * inteiras, caminho local e id nunca sao enviados. Os modelos gratis podem registrar o prompt
- * no provedor; isso fica na politica do app.
+ * salvas, caminho local e id nunca sao enviados.
+ * Os provedores gratis podem registrar o prompt;
+ * isso fica na politica do app.
  *
- * Print build10800 (2026-12-27): cards certos mas texto
- * "Nao consegui responder agora". Causa medida ao vivo:
- * kilo-auto/free e flint devolveram 429 rapido, nemotron
- * levou 36,9s e cortou a leitura, liquid cortou a
- * leitura com bytes parciais. Com teto de 15s e corrida
- * em lotes de 2, as reservas (liquid/flint) so entravam
- * depois dos dois primeiros falharem — ou seja, quase
- * nunca dentro do teto — e resposta valida podia ser
- * descartada esperando o perdedor desconectar dentro
- * do coroutineScope. Correcao: os 4 modelos correm na
- * mesma corrida com largada escalonada de 2s, a primeira
- * resposta boa vence e volta na hora sem esperar
- * perdedor, leitura cortada salva o parcial, e se a
- * primeira corrida falhar inteira ha retry automatico
- * com prompt curto dentro do mesmo orcamento. Orcamento
- * do Kilo: 28s no maximo (pesquisa tem teto proprio
- * antes); turno nunca volta pro minuto do print 10795.
- * Vazio/429/400/404 = falha daquele modelo. Se tudo
- * falhar, devolve null com o motivo em lastFailureReason
- * para o Rei avisar a falha exata e pedir retry, sem
- * template local fingir resposta online. Nunca mostra
- * vazio, nunca mostra o raciocinio, nunca forca cadastro.
+ * Orcamento do turno: 28s no maximo incluindo o
+ * retry automatico de prompt curto girando os
+ * provedores (pesquisa tem teto proprio antes).
+ * Vazio/429/402/400/404 = falha daquele candidato,
+ * com cooldown em memoria por provedor+modelo.
+ * Se tudo falhar, devolve null com o motivo curto
+ * nomeando os provedores em lastFailureReason,
+ * sem template local fingir resposta online.
+ * Nunca mostra vazio nem o raciocinio
+ * (reasoning_content e ignorado no parse).
  */
 object ReiKiloClient {
 
-    private const val ENDPOINT =
+    const val ENDPOINT_KILO =
         "https://ai-gateway.kilo.ai/api/v1/chat/completions"
+    const val ENDPOINT_BLOCKRUN =
+        "https://blockrun.ai/api/v1/chat/completions"
+    const val ENDPOINT_OVH =
+        "https://oai.endpoints.kepler.ai.cloud.ovh.net" +
+            "/v1/chat/completions"
+
+    const val PROVEDOR_KILO = "Kilo"
+    const val PROVEDOR_BLOCKRUN = "BlockRun"
+    const val PROVEDOR_OVH = "OVHcloud"
 
     /**
      * Rotacao de modelos gratis testados em pt-BR,
@@ -73,6 +84,360 @@ object ReiKiloClient {
         "kilo-auto/free",
         "recursive/flint-v1.1:free",
     )
+
+    /** BlockRun gratis provado sem Authorization
+     * (pesquisa 2026-12-27); reroute possivel do
+     * provedor nao muda a whitelist pedida. */
+    val BLOCKRUN_MODELS: List<String> = listOf(
+        "nvidia/nemotron-3.5-lightning",
+        "poolside/laguna-xs-2.1",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "nvidia/minimax-m3.1-flash",
+    )
+
+    /** OVHcloud gratis sem Authorization, limite
+     * de 2/min/IP/modelo: rotaciona o modelo a
+     * cada corrida para nao bater sempre no mesmo. */
+    val OVH_MODELS: List<String> = listOf(
+        "Mistral-Small-3.2-24B-Instruct-2506",
+        "Meta-Llama-3_3-70B-Instruct",
+        "gpt-oss-20b",
+        "Qwen3.8-27B",
+    )
+
+    /** Candidato da corrida: provedor + endpoint +
+     * modelo + atraso de largada. So entra na rede
+     * se estiver na whitelist gratuita. */
+    data class Candidato(
+        val provedor: String,
+        val endpoint: String,
+        val model: String,
+        val delayMs: Long,
+    )
+
+    fun candidatoPermitido(c: Candidato): Boolean =
+        when (c.provedor) {
+            PROVEDOR_KILO ->
+                c.endpoint == ENDPOINT_KILO &&
+                    c.model in MODELS
+            PROVEDOR_BLOCKRUN ->
+                c.endpoint == ENDPOINT_BLOCKRUN &&
+                    c.model in BLOCKRUN_MODELS
+            PROVEDOR_OVH ->
+                c.endpoint == ENDPOINT_OVH &&
+                    c.model in OVH_MODELS
+            else -> false
+        }
+
+    private val ovhRotacao = AtomicInteger(0)
+
+    /** Proximo modelo OVH da rotacao (indice). */
+    fun proximoIndiceOvh(): Int =
+        Math.floorMod(
+            ovhRotacao.getAndIncrement(),
+            OVH_MODELS.size,
+        )
+
+    // OVH entra ~2,5s depois da largada se ainda
+    // nao veio token dos dois primeiros.
+    const val OVH_DELAY_MS = 2_500L
+
+    /**
+     * Ordem da corrida: Kilo nemotron e BlockRun
+     * lightning largam juntos (0ms), OVH rotacionado
+     * entra em ~2,5s, reservas Kilo/BlockRun
+     * escalonadas de 2s em 2s. No retry a ordem gira
+     * (BlockRun/Kilo trocam a frente e o OVH avanca
+     * na rotacao), sem repetir a mesma largada.
+     */
+    fun candidatosParaCorrida(
+        retry: Boolean = false,
+        ovhIndice: Int = proximoIndiceOvh(),
+    ): List<Candidato> {
+        fun kilo(model: String, delay: Long) =
+            Candidato(
+                PROVEDOR_KILO, ENDPOINT_KILO, model, delay,
+            )
+        fun block(model: String, delay: Long) =
+            Candidato(
+                PROVEDOR_BLOCKRUN, ENDPOINT_BLOCKRUN,
+                model, delay,
+            )
+        val ovh = Candidato(
+            PROVEDOR_OVH, ENDPOINT_OVH,
+            OVH_MODELS[
+                Math.floorMod(ovhIndice, OVH_MODELS.size)
+            ],
+            OVH_DELAY_MS,
+        )
+        val lista = if (!retry) {
+            listOf(
+                kilo(MODELS[0], 0L),
+                block(BLOCKRUN_MODELS[0], 0L),
+                ovh,
+                kilo(MODELS[1], 4_000L),
+                block(BLOCKRUN_MODELS[1], 6_000L),
+                kilo(MODELS[2], 8_000L),
+                block(BLOCKRUN_MODELS[2], 10_000L),
+                kilo(MODELS[3], 12_000L),
+                block(BLOCKRUN_MODELS[3], 14_000L),
+            )
+        } else {
+            listOf(
+                block(BLOCKRUN_MODELS[1], 0L),
+                kilo(MODELS[1], 0L),
+                ovh,
+                block(BLOCKRUN_MODELS[3], 4_000L),
+                kilo(MODELS[0], 6_000L),
+                block(BLOCKRUN_MODELS[0], 8_000L),
+                kilo(MODELS[3], 10_000L),
+                block(BLOCKRUN_MODELS[2], 12_000L),
+                kilo(MODELS[2], 14_000L),
+            )
+        }
+        return lista.filter { candidatoPermitido(it) }
+    }
+
+    // Cooldown em memoria por provedor+modelo
+    // (B8 rodada 2): 402 sai por mais tempo (nunca
+    // pagar), 429 espera a janela do limite,
+    // timeout descansa um pouco e 400/404/vazio/
+    // erro no corpo/timeout de corpo descansam
+    // curto. Cancelado nao registra. Registro novo
+    // nunca encurta o atual: vale max(atual, novo).
+    // 429/402 no Kilo/BlockRun derrubam o provedor
+    // inteiro (limite e do gateway/IP, trocar de
+    // modelo no mesmo provedor nao adianta); no
+    // OVH o limite e por modelo, entao o cooldown
+    // fica so no modelo. Nao persiste nem sai do
+    // aparelho.
+    private val cooldownAteMs =
+        ConcurrentHashMap<String, Long>()
+    private val cooldownTipo =
+        ConcurrentHashMap<String, TipoFalha>()
+
+    private fun chaveCooldown(c: Candidato): String =
+        c.provedor + "|" + c.model
+
+    private fun chaveCooldownProvedor(
+        c: Candidato,
+    ): String = c.provedor + "|*"
+
+    /**
+     * Tipo estruturado da falha (rodada 3, QA):
+     * cooldown decide por codigo/tipo, nunca por
+     * substring do motivo (detalhe de erro com
+     * "429" no texto nao vira limite, "cancel"
+     * dentro de outra palavra nao apaga cooldown).
+     * 302/403/5xx/rede tambem descansam.
+     */
+    enum class TipoFalha {
+        CANCELADO, HTTP_402, HTTP_429, HTTP_403,
+        HTTP_3XX, HTTP_5XX, HTTP_400_404,
+        HTTP_OUTRO, TIMEOUT, REDE, VAZIO,
+        ERRO_CORPO, TRUNCADO, INVALIDA,
+        NAO_TEXTUAL, SEM_CANDIDATO,
+    }
+
+    /** Tipo pelo codigo HTTP, estruturado. */
+    fun tipoHttp(code: Int): TipoFalha = when {
+        code == 402 -> TipoFalha.HTTP_402
+        code == 429 -> TipoFalha.HTTP_429
+        code == 403 -> TipoFalha.HTTP_403
+        code in 300..399 -> TipoFalha.HTTP_3XX
+        code in 500..599 -> TipoFalha.HTTP_5XX
+        code == 400 || code == 404 ->
+            TipoFalha.HTTP_400_404
+        else -> TipoFalha.HTTP_OUTRO
+    }
+
+    /** Duracao do cooldown pelo tipo, ou null
+     * quando nao descansa (cancelado incluso). */
+    fun duracaoCooldownMs(tipo: TipoFalha): Long? =
+        when (tipo) {
+            TipoFalha.CANCELADO,
+            TipoFalha.SEM_CANDIDATO -> null
+            TipoFalha.HTTP_402 -> 600_000L
+            TipoFalha.HTTP_429,
+            TipoFalha.HTTP_403,
+            TipoFalha.HTTP_3XX -> 60_000L
+            TipoFalha.HTTP_5XX,
+            TipoFalha.TIMEOUT -> 30_000L
+            TipoFalha.HTTP_400_404,
+            TipoFalha.HTTP_OUTRO,
+            TipoFalha.REDE,
+            TipoFalha.VAZIO,
+            TipoFalha.ERRO_CORPO,
+            TipoFalha.TRUNCADO,
+            TipoFalha.INVALIDA,
+            TipoFalha.NAO_TEXTUAL -> 15_000L
+        }
+
+    fun registrarCooldown(
+        c: Candidato,
+        tipo: TipoFalha,
+        agoraMs: Long = System.currentTimeMillis(),
+    ) {
+        val duracao = duracaoCooldownMs(tipo)
+            ?: return
+        val chaves = mutableListOf(chaveCooldown(c))
+        if ((tipo == TipoFalha.HTTP_402 ||
+                tipo == TipoFalha.HTTP_429 ||
+                tipo == TipoFalha.HTTP_403) &&
+            c.provedor != PROVEDOR_OVH
+        ) {
+            chaves += chaveCooldownProvedor(c)
+        }
+        chaves.forEach { chave ->
+            cooldownAteMs.merge(
+                chave, agoraMs + duracao,
+            ) { atual, novo -> maxOf(atual, novo) }
+            cooldownTipo[chave] = tipo
+        }
+    }
+
+    fun emCooldown(
+        c: Candidato,
+        agoraMs: Long = System.currentTimeMillis(),
+    ): Boolean =
+        (cooldownAteMs[chaveCooldown(c)] ?: 0L) >
+            agoraMs ||
+            (cooldownAteMs[
+                chaveCooldownProvedor(c)
+            ] ?: 0L) > agoraMs
+
+    fun limparCooldowns() {
+        cooldownAteMs.clear()
+        cooldownTipo.clear()
+    }
+
+    /**
+     * Tira da corrida quem esta em cooldown. Se
+     * TODOS estiverem, 402/429/403 nunca sao
+     * furados: devolve vazio e o turno falha
+     * honesto sem martelar o limite. So cooldown
+     * curto (timeout/vazio/400/rede) mantem o que
+     * libera mais cedo, com largada imediata.
+     * Frente em cooldown nao atrasa a reserva
+     * (rodada 3, QA): os delays livres sao
+     * rebaseados — o primeiro livre larga em 0 e
+     * o escalonamento entre os livres fica.
+     */
+    fun candidatosDisponiveis(
+        candidatos: List<Candidato>,
+        agoraMs: Long = System.currentTimeMillis(),
+    ): List<Candidato> {
+        val livres = candidatos.filter {
+            !emCooldown(it, agoraMs)
+        }
+        if (livres.isNotEmpty()) {
+            val base = livres.minOf { it.delayMs }
+            return if (base == 0L) {
+                livres
+            } else {
+                livres.map {
+                    it.copy(delayMs = it.delayMs - base)
+                }
+            }
+        }
+        fun liberaEm(c: Candidato): Long = maxOf(
+            cooldownAteMs[chaveCooldown(c)] ?: 0L,
+            cooldownAteMs[
+                chaveCooldownProvedor(c)
+            ] ?: 0L,
+        )
+        val maisCedo = candidatos.minByOrNull {
+            liberaEm(it)
+        } ?: return emptyList()
+        val tipos = listOf(
+            cooldownTipo[chaveCooldown(maisCedo)],
+            cooldownTipo[
+                chaveCooldownProvedor(maisCedo)
+            ],
+        ).filterNotNull()
+        if (tipos.any {
+                it == TipoFalha.HTTP_402 ||
+                    it == TipoFalha.HTTP_429 ||
+                    it == TipoFalha.HTTP_403
+            }
+        ) return emptyList()
+        return listOf(maisCedo.copy(delayMs = 0L))
+    }
+
+    /**
+     * Reserva so entra se o delay couber no
+     * orcamento com 3s de folga pra responder
+     * (B7): delay maior que budget-3s e descartado
+     * em vez de largar condenado no fim do turno.
+     */
+    fun candidatosQueCabem(
+        candidatos: List<Candidato>,
+        budgetMs: Long,
+    ): List<Candidato> = candidatos.filter {
+        it.delayMs <= budgetMs - 3_000L
+    }
+
+    /** Vencedor de streaming travado: sem progresso
+     * por este tempo, a corrida encerra e libera
+     * o retry em vez de esperar o teto inteiro. */
+    const val TRAVA_STREAM_MS = 6_000L
+
+    /**
+     * Decisao pura de encerramento da corrida
+     * (B1/B7): devolve o motivo de encerrar ou
+     * null pra continuar. Sem progresso ate o
+     * deadline do primeiro token libera o retry;
+     * vencedor travado nao espera o teto; todos
+     * os iniciados mortos e a proxima reserva sem
+     * caber no restante encerra na hora.
+     */
+    fun decisaoEncerrarCorrida(
+        agoraMs: Long,
+        inicioMs: Long,
+        budgetMs: Long,
+        temVencedor: Boolean,
+        ultimoProgressoMs: Long,
+        fins: Int,
+        total: Int,
+        iniciados: Int,
+        proximoDelayMs: Long?,
+        primeiroTokenDeadlineMs: Long,
+    ): String? {
+        val decorrido = agoraMs - inicioMs
+        return when {
+            total == 0 -> "sem candidatos"
+            fins >= total -> "todos terminaram"
+            decorrido >= budgetMs -> "deadline"
+            !temVencedor &&
+                decorrido >=
+                primeiroTokenDeadlineMs ->
+                "sem progresso no deadline"
+            temVencedor &&
+                agoraMs - ultimoProgressoMs >=
+                TRAVA_STREAM_MS ->
+                "vencedor travou"
+            iniciados > 0 && fins >= iniciados &&
+                proximoDelayMs != null &&
+                budgetMs - decorrido < 3_000L ->
+                "proxima reserva nao cabe"
+            else -> null
+        }
+    }
+
+    /**
+     * Cabecalhos de toda chamada: nunca
+     * Authorization, nunca X-PAYMENT — os tres
+     * provedores sao usados so no modo gratis
+     * sem conta/chave.
+     */
+    fun cabecalhos(
+        stream: Boolean,
+    ): Map<String, String> = buildMap {
+        put("Content-Type", "application/json")
+        put("User-Agent", "ReiAnix/Rei")
+        put("Accept-Encoding", "identity")
+        if (stream) put("Accept", "text/event-stream")
+    }
 
     const val SYSTEM_PROMPT: String =
         "Você é o Rei, mascote e assistente do ReiAnix, " +
@@ -90,17 +455,20 @@ object ReiKiloClient {
             "e contexto sem responder genérico; se ficar " +
             "ambíguo de verdade, uma pergunta curta. Se " +
             "errar, peça desculpa, corrija e siga. Nunca " +
-            "diga que você é o Kilo, um modelo ou a IA " +
+            "diga que você é o Kilo, o BlockRun, a " +
+            "OVHcloud, um modelo ou a IA " +
             "de outra empresa. Identidade: quem criou " +
             "você foi a equipe do Reinan; ofereça ajuda " +
             "do seu jeito, variando as palavras. Capacidades: acha e recomenda anime " +
-            "da biblioteca local ou de fora dela — o " +
-            "AniList é a fonte principal de pesquisa; " +
-            "se mandarem pesquisar no Kitsu, pesquise " +
-            "no Kitsu e recomende de lá, sem dizer que " +
-            "ele é só complemento; Wikipedia e Wikidata " +
-            "são para fato geral, cada uma quando pedida " +
-            "pelo nome. Quando a fonte importar, cite " +
+            "da biblioteca local ou de fora dela — " +
+            "AniList e Kitsu são pesquisados em " +
+            "paralelo; se mandarem só AniList ou só " +
+            "Kitsu, respeite só a fonte pedida e " +
+            "recomende de lá, sem dizer que uma é só " +
+            "complemento da outra; Wikipedia e " +
+            "Wikidata entram só quando precisar de " +
+            "fato geral ou quando pedidas pelo nome. " +
+            "Quando a fonte importar, cite " +
             "ela naturalmente na frase. Quando pedirem " +
             "recomendação com critérios ou perguntarem " +
             "o porquê, responda completo ligando os " +
@@ -129,7 +497,8 @@ object ReiKiloClient {
             "Netflix, conforme o Brasil, sem afirmar " +
             "título específico em catálogo sem certeza; " +
             "nunca pirataria. Cérebro: com internet você " +
-            "consulta o Kilo Gateway gratuito com a " +
+            "consulta provedores gratuitos (Kilo, " +
+            "BlockRun e OVHcloud) com a " +
             "pergunta atual, contexto mínimo e resumo " +
             "da ferramenta; sem internet o Rei local só " +
             "faz o simples da biblioteca e pede internet " +
@@ -150,17 +519,29 @@ object ReiKiloClient {
             "exponha dado pessoal."
 
     /** Sistema curto do retry automatico: mesma voz,
-     * menos tokens de entrada, resposta mais rapida. */
+     * menos tokens de entrada, resposta mais rapida.
+     * Identidade e fontes nao somem no corte (B9):
+     * Rei do ReiAnix local, AniList+Kitsu em
+     * paralelo, so a fonte pedida quando mandarem,
+     * Wikipedia/Wikidata quando pedidas. */
     const val SYSTEM_PROMPT_CURTO: String =
         "Você é o Rei, assistente do ReiAnix criado " +
-            "pela equipe do Reinan. Responda em " +
-            "português brasileiro, na primeira pessoa, " +
-            "direto e natural, sem markdown. Use só os " +
-            "fatos e cards dados, sem inventar nota, " +
-            "episódios, data ou título. Se a pergunta " +
-            "pedir recomendação ou o porquê, ligue os " +
-            "critérios da pessoa e dê o motivo de " +
-            "cada anime indicado."
+            "pela equipe do Reinan. Nunca diga que é " +
+            "o Kilo, o BlockRun, a OVHcloud ou modelo " +
+            "de outra empresa. O ReiAnix é biblioteca " +
+            "e player local, não é streaming e não " +
+            "baixa episódios. AniList e Kitsu são " +
+            "pesquisados em paralelo; se mandarem só " +
+            "AniList ou só Kitsu, respeite só a fonte " +
+            "pedida; Wikipedia e Wikidata só quando " +
+            "precisar ou quando pedidas pelo nome. " +
+            "Responda em português brasileiro, na " +
+            "primeira pessoa, direto e natural, sem " +
+            "markdown. Use só os fatos e cards dados, " +
+            "sem inventar nota, episódios, data ou " +
+            "título. Se a pergunta pedir recomendação " +
+            "ou o porquê, ligue os critérios da pessoa " +
+            "e dê o motivo de cada anime indicado."
 
     private const val MAX_QUESTION_CHARS = 3000
     private const val MAX_ANSWER_CHARS = 1500
@@ -200,29 +581,64 @@ object ReiKiloClient {
      * em vez de pagar o handshake no turno. Nao
      * manda pergunta, nao gasta cota de modelo.
      */
+    private val ultimoWarmUpMs = AtomicLong(0L)
+
+    /** Throttle do warmup: no maximo uma vez por
+     * minuto, turno atras de turno nao martela os
+     * hosts com HEAD. */
+    fun deveAquecer(
+        agoraMs: Long,
+        ultimoMs: Long,
+    ): Boolean = agoraMs - ultimoMs >= 60_000L
+
     fun warmUpAsync() {
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                val c = URL(
-                    "https://ai-gateway.kilo.ai/",
-                ).openConnection() as HttpURLConnection
-                c.requestMethod = "HEAD"
-                c.connectTimeout = 3_000
-                c.readTimeout = 3_000
-                runCatching { c.responseCode }
-                c.disconnect()
+        val agora = System.currentTimeMillis()
+        if (!deveAquecer(agora, ultimoWarmUpMs.get())) {
+            return
+        }
+        ultimoWarmUpMs.set(agora)
+        // Os 3 hosts em paralelo: Kilo, BlockRun
+        // e OVHcloud com DNS/TLS quente. Sem seguir
+        // redirect (B10): warmup nao vira navegacao.
+        listOf(
+            "https://ai-gateway.kilo.ai/",
+            "https://blockrun.ai/",
+            "https://oai.endpoints.kepler.ai.cloud" +
+                ".ovh.net/",
+        ).forEach { host ->
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val c = URL(host)
+                        .openConnection()
+                        as HttpURLConnection
+                    c.requestMethod = "HEAD"
+                    c.instanceFollowRedirects = false
+                    c.connectTimeout = 3_000
+                    c.readTimeout = 3_000
+                    runCatching { c.responseCode }
+                    c.disconnect()
+                }
             }
         }
     }
 
     private data class Tentativa(
-        val model: String,
+        val candidato: Candidato,
         val texto: String?,
         val motivo: String,
-    )
+        val tipo: TipoFalha = TipoFalha.VAZIO,
+        /** false = parcial truncado (corte no meio,
+         * finish length, erro no stream): nunca
+         * vence sem retry primeiro (B9). */
+        val completo: Boolean = true,
+    ) {
+        val model: String get() = candidato.model
+        val provedor: String get() = candidato.provedor
+    }
 
     /**
-     * Pergunta ao Kilo e devolve o texto pronto, ou null
+     * Pergunta aos provedores gratuitos e devolve o
+     * texto pronto, ou null
      * em qualquer falha (sem internet, limite, vazio),
      * com lastFailureReason preenchido. Cancelamento
      * do usuario propaga na hora.
@@ -231,14 +647,36 @@ object ReiKiloClient {
         val clean = question.trim().take(MAX_QUESTION_CHARS)
         if (clean.isEmpty()) return null
         val inicio = System.currentTimeMillis()
+        val candidatos = candidatosDisponiveis(
+            candidatosParaCorrida(retry = false),
+        )
+        if (candidatos.isEmpty()) {
+            // Todos em cooldown 402/429: nunca furar
+            // o limite martelando de novo (B8).
+            registrarFalha(
+                "provedores gratuitos em pausa " +
+                    "por limite (429/402), espera " +
+                    "um pouco",
+            )
+            return null
+        }
         val primeira = corrida(
-            MODELS, clean, SYSTEM_PROMPT,
+            candidatos,
+            clean, SYSTEM_PROMPT,
             maxTokens = 1600, budgetMs = FIRST_RACE_MS,
         )
-        if (!primeira.texto.isNullOrBlank()) {
+        if (!primeira.texto.isNullOrBlank() &&
+            primeira.completo
+        ) {
             lastFailureReason = null
             return primeira.texto
         }
+        // Parcial truncado nao e vitoria (B9): fica
+        // de reserva e o retry curto tenta primeiro;
+        // so se o retry falhar o parcial >= 40 sai,
+        // cortado na ultima frase completa.
+        val reserva =
+            reservaParcialValida(primeira.texto)
         // Retry automatico com prompt curto dentro do
         // mesmo orcamento: pergunta enxuta mantendo os
         // cards, sistema curto, ordem de modelos
@@ -246,19 +684,56 @@ object ReiKiloClient {
         val restante = TOTAL_TIMEOUT_MS -
             (System.currentTimeMillis() - inicio)
         if (restante < 3_000L) {
+            if (reserva != null) {
+                lastFailureReason = null
+                return reserva
+            }
             registrarFalha(primeira.motivo)
             return null
         }
+        val candidatosRetry = candidatosDisponiveis(
+            candidatosParaCorrida(retry = true),
+        )
+        if (candidatosRetry.isEmpty()) {
+            if (reserva != null) {
+                lastFailureReason = null
+                return reserva
+            }
+            registrarFalha(
+                listOf(
+                    primeira.motivo,
+                    "provedores em pausa por limite " +
+                        "(429/402)",
+                ).filter { it.isNotBlank() }
+                    .distinct().joinToString("; "),
+            )
+            return null
+        }
         val segunda = corrida(
-            MODELS.drop(1) + MODELS.take(1),
+            candidatosRetry,
             promptCurto(clean),
             SYSTEM_PROMPT_CURTO,
             maxTokens = 1200,
             budgetMs = restante,
         )
-        if (!segunda.texto.isNullOrBlank()) {
+        if (!segunda.texto.isNullOrBlank() &&
+            segunda.completo
+        ) {
             lastFailureReason = null
             return segunda.texto
+        }
+        // Truncado do retry tambem revalida
+        // (ingles/meio frase nao sai); invalido
+        // cai na reserva da primeira corrida.
+        val reservaSegunda =
+            reservaParcialValida(segunda.texto)
+        if (reservaSegunda != null) {
+            lastFailureReason = null
+            return reservaSegunda
+        }
+        if (reserva != null) {
+            lastFailureReason = null
+            return reserva
         }
         registrarFalha(
             listOf(primeira.motivo, segunda.motivo)
@@ -271,13 +746,14 @@ object ReiKiloClient {
 
     private sealed interface EventoStream {
         data class Parcial(
-            val model: String,
+            val candidato: Candidato,
             val texto: String,
         ) : EventoStream
         data class Fim(
-            val model: String,
+            val candidato: Candidato,
             val texto: String?,
             val motivo: String,
+            val completo: Boolean = true,
         ) : EventoStream
     }
 
@@ -285,13 +761,17 @@ object ReiKiloClient {
      * Streaming SSE autorizado pelo Reinan
      * (2026-12-27): a resposta aparece enquanto o
      * modelo escreve, em vez de "pensando" ate o
-     * fim. Mesma corrida com largada de 2s; o
-     * primeiro modelo que entrega token de verdade
-     * vence, os outros sao cancelados. Sem token
-     * em FIRST_RACE_MS ou falha total, cai no
-     * retry curto sem streaming dentro do mesmo
-     * orcamento de 28s. Parcial bom nunca e
-     * descartado. TTFT medido ao vivo: 0,76s.
+     * fim. Mesma corrida com largada escalonada e
+     * reserva largando na falha da frente (B7); o
+     * primeiro parcial sanitizado de verdade vence
+     * (lixo/think/ingles obvio nao vence, B1/B9) e
+     * os outros sao cancelados. Fim sempre sai no
+     * finally, inclusive cancelado no delay.
+     * Deadline sem progresso libera o retry curto;
+     * vencedor que morre curto (<40) ou trava sem
+     * progresso nao espera o teto de 28s. Parcial
+     * truncado >= 40 so sai depois do retry falhar,
+     * cortado na ultima frase completa (B9).
      */
     suspend fun askStreaming(
         question: String,
@@ -301,154 +781,347 @@ object ReiKiloClient {
             .take(MAX_QUESTION_CHARS)
         if (clean.isEmpty()) return null
         val inicio = System.currentTimeMillis()
+        val candidatos = candidatosQueCabem(
+            candidatosDisponiveis(
+                candidatosParaCorrida(retry = false),
+            ),
+            FIRST_RACE_MS,
+        )
+        if (candidatos.isEmpty()) {
+            registrarFalha(
+                "provedores gratuitos em pausa " +
+                    "por limite (429/402), espera " +
+                    "um pouco",
+            )
+            return null
+        }
         val canal = Channel<EventoStream>(
             Channel.UNLIMITED,
         )
-        val jobs = MODELS.mapIndexed { index, model ->
+        val encerrado = AtomicBoolean(false)
+        val sinais = candidatos.map {
+            CompletableDeferred<Unit>()
+        }
+        val iniciados = candidatos.map {
+            AtomicBoolean(false)
+        }
+        fun acelerarProximo() {
+            if (encerrado.get()) return
+            val restante = TOTAL_TIMEOUT_MS -
+                (System.currentTimeMillis() - inicio)
+            if (restante < 3_000L) return
+            val proximo = candidatos.indices
+                .firstOrNull {
+                    !iniciados[it].get() &&
+                        !sinais[it].isCompleted
+                } ?: return
+            sinais[proximo].complete(Unit)
+        }
+        val jobs = candidatos.mapIndexed {
+            indice, candidato ->
             val job = SupervisorJob(
                 currentCoroutineContext().job,
             )
             CoroutineScope(job + Dispatchers.IO).launch {
-                if (index > 0) delay(HEDGE_MS * index)
-                val fim = try {
-                    postStreaming(
-                        model, clean, SYSTEM_PROMPT,
+                var fim: Tentativa? = null
+                var ultimoParcial = ""
+                try {
+                    if (candidato.delayMs > 0) {
+                        withTimeoutOrNull(
+                            candidato.delayMs,
+                        ) { sinais[indice].await() }
+                    }
+                    iniciados[indice].set(true)
+                    fim = postStreaming(
+                        candidato, clean, SYSTEM_PROMPT,
                         maxTokens = 1600,
                     ) { parcial ->
+                        ultimoParcial = parcial
                         canal.trySend(
                             EventoStream.Parcial(
-                                model, parcial,
+                                candidato, parcial,
                             ),
                         )
                     }
                 } catch (
                     cancelled: CancellationException
                 ) {
-                    throw cancelled
+                    fim = Tentativa(
+                        candidato,
+                        sanitize(ultimoParcial),
+                        "cancelado",
+                        tipo = TipoFalha.CANCELADO,
+                        completo = false,
+                    )
+                } catch (e: SocketTimeoutException) {
+                    if (!job.isCancelled) {
+                        registrarCooldown(
+                            candidato,
+                            TipoFalha.TIMEOUT,
+                        )
+                    }
+                    fim = Tentativa(
+                        candidato,
+                        sanitize(ultimoParcial),
+                        "timeout",
+                        tipo = TipoFalha.TIMEOUT,
+                        completo = false,
+                    )
                 } catch (e: Exception) {
-                    Tentativa(
-                        model, null,
+                    if (!job.isCancelled) {
+                        registrarCooldown(
+                            candidato, TipoFalha.REDE,
+                        )
+                    }
+                    fim = Tentativa(
+                        candidato,
+                        sanitize(ultimoParcial),
                         "rede (${e.javaClass.simpleName})",
+                        tipo = TipoFalha.REDE,
+                        completo = false,
+                    )
+                } finally {
+                    // Fim em finally inclusive
+                    // cancelado no delay (B1): a
+                    // corrida nunca espera quem ja
+                    // morreu. Cancelado nao registra
+                    // cooldown nem acelera reserva.
+                    val resultado = fim ?: Tentativa(
+                        candidato,
+                        sanitize(ultimoParcial),
+                        "cancelado",
+                        tipo = TipoFalha.CANCELADO,
+                        completo = false,
+                    )
+                    if (resultado.texto.isNullOrBlank() &&
+                        resultado.tipo !=
+                        TipoFalha.CANCELADO
+                    ) {
+                        acelerarProximo()
+                    }
+                    canal.trySend(
+                        EventoStream.Fim(
+                            candidato,
+                            resultado.texto,
+                            resultado.motivo,
+                            resultado.completo,
+                        ),
                     )
                 }
-                canal.trySend(
-                    EventoStream.Fim(
-                        model, fim.texto, fim.motivo,
-                    ),
-                )
             }
-            model to job
+            candidato to job
         }
-        var vencedor: String? = null
+        var vencedor: Candidato? = null
         var parcialVencedor = ""
+        var ultimoProgressoMs = inicio
         var fins = 0
+        var final: String? = null
+        var reservaParcial: String? = null
+        var vencedorMorreu = false
         val motivos = mutableListOf<String>()
         try {
-            val resultado = withTimeoutOrNull(
-                TOTAL_TIMEOUT_MS,
-            ) {
-                var final: String? = null
-                while (final == null &&
-                    fins < MODELS.size
-                ) {
-                    // Deadline do primeiro token:
-                    // sem vencedor em FIRST_RACE_MS,
-                    // streaming nao vai salvar; sai
-                    // pro retry curto.
-                    val espera = if (vencedor == null) {
-                        val decorrido =
-                            System.currentTimeMillis() -
-                                inicio
-                        (FIRST_RACE_MS - decorrido)
-                            .coerceAtLeast(1L)
-                    } else {
-                        TOTAL_TIMEOUT_MS
-                    }
-                    val evento = withTimeoutOrNull(
-                        espera,
-                    ) { canal.receive() }
-                        ?: break
+            while (final == null && !vencedorMorreu) {
+                val evento = withTimeoutOrNull(200L) {
+                    canal.receive()
+                }
+                if (evento != null) {
                     when (evento) {
                         is EventoStream.Parcial -> {
-                            if (vencedor == null) {
-                                vencedor = evento.model
+                            val limpo =
+                                sanitize(evento.texto)
+                            if (vencedor == null &&
+                                parcialValido(limpo)
+                            ) {
+                                vencedor =
+                                    evento.candidato
+                                encerrado.set(true)
                                 Log.i(
                                     "ReiKilo",
                                     "stream vencedor=" +
-                                        evento.model +
+                                        evento.candidato
+                                            .provedor +
+                                        "/" +
+                                        evento.candidato
+                                            .model +
                                         " ttftMs=" +
                                         (System
                                             .currentTimeMillis() -
                                             inicio),
                                 )
                                 jobs.forEach {
-                                    (m, j) ->
-                                    if (m != vencedor) {
+                                    (c, j) ->
+                                    if (c != vencedor) {
                                         j.cancel()
                                     }
                                 }
                             }
-                            if (evento.model ==
-                                vencedor
+                            if (evento.candidato ==
+                                vencedor &&
+                                !limpo.isNullOrBlank() &&
+                                limpo.length >
+                                parcialVencedor.length
                             ) {
-                                parcialVencedor =
-                                    evento.texto
+                                parcialVencedor = limpo
+                                ultimoProgressoMs =
+                                    System
+                                        .currentTimeMillis()
                                 runCatching {
-                                    onPartial(
-                                        evento.texto,
-                                    )
+                                    onPartial(limpo)
                                 }
                             }
                         }
                         is EventoStream.Fim -> {
                             fins++
-                            if (evento.model ==
+                            if (evento.candidato ==
                                 vencedor
                             ) {
-                                final = evento.texto
-                                    ?: parcialVencedor
-                                        .takeIf {
-                                            it.length >= 40
+                                val textoFinal =
+                                    evento.texto
+                                        ?.takeIf {
+                                            textoFinalValido(
+                                                it,
+                                            )
                                         }
-                                        ?.let {
-                                            sanitize(it)
-                                        }
-                                if (final == null) {
-                                    motivos +=
-                                        evento.model +
-                                        ": " +
-                                        evento.motivo
+                                when {
+                                    textoFinal != null &&
+                                        evento.completo ->
+                                        final = textoFinal
+                                    reservaParcialValida(
+                                        textoFinal,
+                                    ) != null -> {
+                                        reservaParcial =
+                                            reservaParcialValida(
+                                                textoFinal,
+                                            )
+                                        vencedorMorreu =
+                                            true
+                                    }
+                                    reservaParcialValida(
+                                        parcialVencedor,
+                                    ) != null -> {
+                                        reservaParcial =
+                                            reservaParcialValida(
+                                                parcialVencedor,
+                                            )
+                                        vencedorMorreu =
+                                            true
+                                    }
+                                    else -> {
+                                        motivos +=
+                                            evento.candidato
+                                                .provedor +
+                                            ": " +
+                                            evento.motivo
+                                                .ifBlank {
+                                                    "stream " +
+                                                        "morreu " +
+                                                        "curto"
+                                                }
+                                        vencedorMorreu =
+                                            true
+                                    }
                                 }
                             } else if (
                                 vencedor == null
                             ) {
-                                motivos += evento.model +
-                                    ": " + evento.motivo
+                                if (!evento.texto
+                                        .isNullOrBlank() &&
+                                    evento.completo &&
+                                    textoFinalValido(
+                                        evento.texto,
+                                    )
+                                ) {
+                                    // Terminou completo
+                                    // sem parcial vencer
+                                    // (resposta curta):
+                                    // vitoria valida.
+                                    vencedor =
+                                        evento.candidato
+                                    final = evento.texto
+                                } else {
+                                    if (reservaParcial ==
+                                        null
+                                    ) {
+                                        reservaParcial =
+                                            reservaParcialValida(
+                                                evento.texto,
+                                            )
+                                    }
+                                    motivos +=
+                                        evento.candidato
+                                            .provedor +
+                                        ": " +
+                                        evento.motivo
+                                            .ifBlank {
+                                                "stream vazio"
+                                            }
+                                }
                             }
                         }
                     }
                 }
-                final
-            }
-            if (!resultado.isNullOrBlank()) {
-                lastFailureReason = null
-                return resultado
-            }
-            if (parcialVencedor.length >= 40) {
-                sanitize(parcialVencedor)?.let {
-                    lastFailureReason = null
-                    return it
+                if (final != null || vencedorMorreu) {
+                    break
+                }
+                val proximoDelay = candidatos
+                    .indices.firstOrNull {
+                        !iniciados[it].get()
+                    }?.let { candidatos[it].delayMs }
+                val decisao = decisaoEncerrarCorrida(
+                    agoraMs =
+                        System.currentTimeMillis(),
+                    inicioMs = inicio,
+                    budgetMs = TOTAL_TIMEOUT_MS,
+                    temVencedor = vencedor != null,
+                    ultimoProgressoMs =
+                        ultimoProgressoMs,
+                    fins = fins,
+                    total = candidatos.size,
+                    iniciados = iniciados.count {
+                        it.get()
+                    },
+                    proximoDelayMs = proximoDelay,
+                    primeiroTokenDeadlineMs =
+                        FIRST_RACE_MS,
+                )
+                if (decisao != null) {
+                    if (decisao ==
+                        "vencedor travou"
+                    ) {
+                        reservaParcial =
+                            reservaParcialValida(
+                                parcialVencedor,
+                            )
+                    }
+                    if (decisao !=
+                        "todos terminaram"
+                    ) {
+                        motivos += decisao
+                    }
+                    break
                 }
             }
+            if (!final.isNullOrBlank()) {
+                lastFailureReason = null
+                return final
+            }
         } finally {
+            encerrado.set(true)
             jobs.forEach { it.second.cancel() }
             canal.close()
         }
-        // Fallback sem streaming, prompt curto,
-        // dentro do orcamento que sobrou.
+        // Retry sem streaming, prompt curto, dentro
+        // do orcamento que sobrou. Parcial truncado
+        // so sai se o retry falhar (B9).
         val restante = TOTAL_TIMEOUT_MS -
             (System.currentTimeMillis() - inicio)
         if (restante < 3_000L) {
+            val reservaOk =
+                reservaParcialValida(reservaParcial)
+            if (reservaOk != null) {
+                lastFailureReason = null
+                return reservaOk
+            }
             registrarFalha(
                 motivos.distinct()
                     .joinToString(", ")
@@ -458,16 +1131,47 @@ object ReiKiloClient {
             )
             return null
         }
+        val candidatosRetry = candidatosDisponiveis(
+            candidatosParaCorrida(retry = true),
+        )
+        if (candidatosRetry.isEmpty()) {
+            val reservaOk =
+                reservaParcialValida(reservaParcial)
+            if (reservaOk != null) {
+                lastFailureReason = null
+                return reservaOk
+            }
+            registrarFalha(
+                (motivos + "provedores em pausa " +
+                    "por limite (429/402)")
+                    .distinct().joinToString(", "),
+            )
+            return null
+        }
         val retry = corrida(
-            MODELS.drop(1) + MODELS.take(1),
+            candidatosRetry,
             promptCurto(clean),
             SYSTEM_PROMPT_CURTO,
             maxTokens = 1200,
             budgetMs = restante,
         )
-        if (!retry.texto.isNullOrBlank()) {
+        if (!retry.texto.isNullOrBlank() &&
+            retry.completo
+        ) {
             lastFailureReason = null
             return retry.texto
+        }
+        val reservaRetry =
+            reservaParcialValida(retry.texto)
+        if (reservaRetry != null) {
+            lastFailureReason = null
+            return reservaRetry
+        }
+        val reservaOk =
+            reservaParcialValida(reservaParcial)
+        if (reservaOk != null) {
+            lastFailureReason = null
+            return reservaOk
         }
         registrarFalha(
             (motivos + retry.motivo)
@@ -478,14 +1182,22 @@ object ReiKiloClient {
     }
 
     private suspend fun postStreaming(
-        model: String,
+        candidato: Candidato,
         question: String,
         system: String,
         maxTokens: Int,
         onPartial: (String) -> Unit,
     ): Tentativa {
+        if (!candidatoPermitido(candidato)) {
+            return Tentativa(
+                candidato, null,
+                "fora da whitelist gratuita",
+                tipo = TipoFalha.INVALIDA,
+            )
+        }
+        val model = candidato.model
         val inicio = System.currentTimeMillis()
-        val connection = URL(ENDPOINT)
+        val connection = URL(candidato.endpoint)
             .openConnection() as HttpURLConnection
         val registro = currentCoroutineContext().job
             .invokeOnCompletion { cause ->
@@ -497,45 +1209,53 @@ object ReiKiloClient {
             }
         try {
             connection.requestMethod = "POST"
+            // Sem seguir redirect (B10): 3xx e falha
+            // do candidato, nao navegacao pra outro
+            // host com o prompt.
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 5_000
             // Entre chunks: modelo que trava no meio
             // nao segura o turno.
             connection.readTimeout = 10_000
             connection.doOutput = true
-            connection.setRequestProperty(
-                "Content-Type", "application/json",
-            )
-            connection.setRequestProperty(
-                "User-Agent", "ReiAnix/Rei",
-            )
-            connection.setRequestProperty(
-                "Accept", "text/event-stream",
-            )
-            connection.setRequestProperty(
-                "Accept-Encoding", "identity",
-            )
+            cabecalhos(stream = true).forEach {
+                (nome, valor) ->
+                connection.setRequestProperty(nome, valor)
+            }
             val body = buildRequestJson(
                 model, question, system, maxTokens,
                 stream = true,
             ).toByteArray(Charsets.UTF_8)
             connection.outputStream.use { it.write(body) }
             val code = connection.responseCode
+            val ttfbMs =
+                System.currentTimeMillis() - inicio
             if (code != 200) {
+                val motivo = motivoHttp(code)
+                if (!currentCoroutineContext().job
+                        .isCancelled
+                ) {
+                    registrarCooldown(
+                        candidato, tipoHttp(code),
+                    )
+                }
                 Log.i(
                     "ReiKilo",
-                    "stream model=$model status=$code",
+                    "stream provedor=" +
+                        candidato.provedor +
+                        " model=$model status=$code" +
+                        " ttfbMs=$ttfbMs",
                 )
                 return Tentativa(
-                    model, null,
-                    if (code == 429) {
-                        "limite 429"
-                    } else {
-                        "HTTP $code"
-                    },
+                    candidato, null, motivo,
+                    tipo = tipoHttp(code),
                 )
             }
             val acumulado = StringBuilder()
             var ultimoEnvio = 0L
+            var completo = true
+            var motivoCorte = ""
+            var tipoCorte = TipoFalha.VAZIO
             try {
                 connection.inputStream
                     .bufferedReader(Charsets.UTF_8)
@@ -543,6 +1263,30 @@ object ReiKiloClient {
                         while (true) {
                             val linha = reader.readLine()
                                 ?: break
+                            // Erro dentro do SSE 200
+                            // (B10): motivo + cooldown,
+                            // parcial vira truncado.
+                            val erro =
+                                parseSseErro(linha)
+                            if (erro != null) {
+                                completo = false
+                                motivoCorte = erro
+                                tipoCorte =
+                                    parseSseErroTipo(
+                                        linha,
+                                    )
+                                break
+                            }
+                            if (parseSseFinish(linha) ==
+                                "length"
+                            ) {
+                                completo = false
+                                motivoCorte =
+                                    "stream truncado " +
+                                        "(length)"
+                                tipoCorte =
+                                    TipoFalha.TRUNCADO
+                            }
                             val delta =
                                 parseSseDelta(linha)
                                     ?: continue
@@ -562,32 +1306,95 @@ object ReiKiloClient {
                             }
                             if (acumulado.length >=
                                 MAX_ANSWER_CHARS * 2
-                            ) break
+                            ) {
+                                completo = false
+                                motivoCorte =
+                                    "stream truncado " +
+                                        "(teto)"
+                                tipoCorte =
+                                    TipoFalha.TRUNCADO
+                                break
+                            }
                         }
                     }
-            } catch (e: Exception) {
-                // Corte no meio: parcial preservado.
+            } catch (e: SocketTimeoutException) {
+                completo = false
+                motivoCorte = "timeout no corpo"
+                tipoCorte = TipoFalha.TIMEOUT
                 Log.i(
                     "ReiKilo",
-                    "stream cortado model=$model " +
+                    "stream timeout corpo provedor=" +
+                        candidato.provedor +
+                        " model=$model " +
+                        "parcial=${acumulado.length}",
+                )
+            } catch (e: Exception) {
+                // Corte no meio: parcial preservado
+                // como truncado, nunca vitoria direta.
+                completo = false
+                val canceladoAgora =
+                    currentCoroutineContext().job
+                        .isCancelled
+                motivoCorte = if (canceladoAgora) {
+                    "cancelado"
+                } else {
+                    "stream cortado"
+                }
+                tipoCorte = if (canceladoAgora) {
+                    TipoFalha.CANCELADO
+                } else {
+                    TipoFalha.REDE
+                }
+                Log.i(
+                    "ReiKilo",
+                    "stream cortado provedor=" +
+                        candidato.provedor +
+                        " model=$model " +
                         "parcial=${acumulado.length}",
                 )
             }
+            // Ultimo parcial sempre entregue pra tela
+            // nao ficar atras do texto final.
+            if (acumulado.isNotEmpty()) {
+                runCatching {
+                    onPartial(acumulado.toString())
+                }
+            }
             val texto = sanitize(acumulado.toString())
+                ?.takeIf { textoFinalValido(it) }
+            val motivo = when {
+                texto == null &&
+                    motivoCorte.isNotBlank() ->
+                    motivoCorte
+                texto == null -> "stream vazio"
+                !completo -> motivoCorte
+                else -> ""
+            }
+            val tipo = when {
+                motivo.isBlank() -> TipoFalha.VAZIO
+                motivoCorte.isNotBlank() -> tipoCorte
+                else -> TipoFalha.VAZIO
+            }
+            if (motivo.isNotBlank() &&
+                tipo != TipoFalha.CANCELADO &&
+                !currentCoroutineContext().job
+                    .isCancelled
+            ) {
+                registrarCooldown(candidato, tipo)
+            }
             Log.i(
                 "ReiKilo",
-                "stream model=$model ms=" +
+                "stream provedor=" + candidato.provedor +
+                    " model=$model ms=" +
                     (System.currentTimeMillis() -
                         inicio) +
-                    " ok=${texto != null}",
+                    " ok=${texto != null}" +
+                    " completo=$completo",
             )
             return Tentativa(
-                model, texto,
-                if (texto == null) {
-                    "stream vazio"
-                } else {
-                    ""
-                },
+                candidato, texto, motivo,
+                tipo = tipo,
+                completo = completo && texto != null,
             )
         } finally {
             registro.dispose()
@@ -595,98 +1402,306 @@ object ReiKiloClient {
         }
     }
 
-    /** Delta de uma linha SSE "data: {...}". */
+    /** Motivo curto de HTTP nao-200. 402 nunca
+     * vira pagamento: e falha do candidato. */
+    fun motivoHttp(code: Int): String = when (code) {
+        429 -> "limite 429"
+        402 -> "402 sem pagar"
+        else -> "HTTP $code"
+    }
+
+    /**
+     * Delta de uma linha SSE "data: {...}": so
+     * delta.content String conta (B10: content
+     * array/objeto nao vira texto). reasoning_content
+     * (BlockRun/OVH mandam antes) e ignorado —
+     * raciocinio nunca vira vitoria nem tela.
+     */
     fun parseSseDelta(linha: String): String? {
+        val root = parseSseJson(linha) ?: return null
+        val delta = root.optJSONArray("choices")
+            ?.optJSONObject(0)
+            ?.optJSONObject("delta")
+            ?: return null
+        val content = delta.opt("content")
+        return content as? String
+    }
+
+    /** finish_reason da linha SSE, se houver. */
+    fun parseSseFinish(linha: String): String? {
+        val root = parseSseJson(linha) ?: return null
+        val first = root.optJSONArray("choices")
+            ?.optJSONObject(0) ?: return null
+        return first.opt("finish_reason") as? String
+    }
+
+    /**
+     * Erro dentro de SSE com HTTP 200 (B10): motivo
+     * curto nomeando o erro, pra cooldown e pra
+     * falha honesta. Sem erro, null.
+     */
+    fun parseSseErro(linha: String): String? {
+        val root = parseSseJson(linha) ?: return null
+        if (!root.has("error") ||
+            root.isNull("error")
+        ) return null
+        return "erro no stream (" +
+            detalheErro(root.opt("error")) + ")"
+    }
+
+    /** Tipo estruturado do erro SSE: codigo
+     * numerico do campo error vira tipo HTTP;
+     * sem codigo, erro de corpo. Nunca substring
+     * da mensagem. */
+    fun parseSseErroTipo(linha: String): TipoFalha {
+        val root = parseSseJson(linha)
+            ?: return TipoFalha.ERRO_CORPO
+        val erro = root.opt("error")
+        val codigo = when (erro) {
+            is JSONObject -> erro.opt("code")
+            else -> null
+        }
+        val numero = when (codigo) {
+            is Number -> codigo.toInt()
+            is String -> codigo.toIntOrNull()
+            else -> null
+        }
+        return if (numero != null &&
+            numero in 300..599
+        ) {
+            tipoHttp(numero)
+        } else {
+            TipoFalha.ERRO_CORPO
+        }
+    }
+
+    private fun parseSseJson(
+        linha: String,
+    ): JSONObject? {
         val limpa = linha.trim()
         if (!limpa.startsWith("data:")) return null
         val dados = limpa.removePrefix("data:").trim()
         if (dados.isEmpty() || dados == "[DONE]") {
             return null
         }
-        val root = runCatching { JSONObject(dados) }
-            .getOrNull() ?: return null
-        val delta = root.optJSONArray("choices")
-            ?.optJSONObject(0)
-            ?.optJSONObject("delta")
-            ?: return null
-        if (delta.isNull("content")) return null
-        return delta.optString("content")
+        return runCatching { JSONObject(dados) }
+            .getOrNull()
     }
+
+    /** Detalhe curto de um campo error (String ou
+     * objeto com message/code), sem despejar o
+     * corpo inteiro no motivo. */
+    fun detalheErro(error: Any?): String =
+        when (error) {
+            is String -> error.take(80)
+            is JSONObject -> listOf(
+                error.opt("code")?.toString(),
+                error.opt("message")?.toString(),
+                error.opt("type")?.toString(),
+            ).filter {
+                !it.isNullOrBlank() && it != "null"
+            }.joinToString(" ").take(80)
+                .ifBlank { "sem detalhe" }
+            else -> "sem detalhe"
+        }
 
     private fun registrarFalha(motivo: String) {
         lastFailureReason = motivo.takeIf {
             it.isNotBlank()
-        } ?: "os modelos gratuitos nao responderam"
+        } ?: "os provedores gratuitos nao responderam"
         lastFailureAtMs = System.currentTimeMillis()
         Log.i("ReiKilo", "falha total: $lastFailureReason")
     }
 
     /**
-     * Corrida com os 4 modelos: largada escalonada de
-     * HEDGE_MS, primeira resposta boa vence e volta na
-     * hora. Os perdedores sao cancelados (disconnect)
-     * sem segurar o retorno — resposta valida nunca e
-     * descartada esperando perdedor, que era um dos
-     * caminhos do print 10800.
+     * Corrida dos provedores: largada escalonada por
+     * candidato, reserva largando na falha da frente
+     * (B7), delay que nao cabe no orcamento
+     * descartado, primeira resposta completa boa
+     * vence e volta na hora. Parcial truncado fica
+     * de reserva enquanto a corrida procura um
+     * completo dentro do budget (B9). Os perdedores
+     * sao cancelados (disconnect) sem segurar o
+     * retorno. Fim sempre sai no finally, inclusive
+     * cancelado no delay (B1); cancelado nao
+     * registra cooldown nem acelera reserva (B8).
      */
     private suspend fun corrida(
-        models: List<String>,
+        candidatosBrutos: List<Candidato>,
         question: String,
         system: String,
         maxTokens: Int,
         budgetMs: Long,
     ): Tentativa {
-        val canal = Channel<Tentativa>(models.size)
+        val candidatos = candidatosQueCabem(
+            candidatosBrutos, budgetMs,
+        )
+        if (candidatos.isEmpty()) {
+            return Tentativa(
+                candidatosBrutos.firstOrNull()
+                    ?: Candidato(
+                        PROVEDOR_KILO, ENDPOINT_KILO,
+                        MODELS[0], 0L,
+                    ),
+                null,
+                "nenhuma reserva cabe no tempo " +
+                    "que sobrou",
+                tipo = TipoFalha.SEM_CANDIDATO,
+                completo = false,
+            )
+        }
+        val inicio = System.currentTimeMillis()
+        val canal = Channel<Tentativa>(
+            Channel.UNLIMITED,
+        )
+        val encerrado = AtomicBoolean(false)
+        val sinais = candidatos.map {
+            CompletableDeferred<Unit>()
+        }
+        val iniciados = candidatos.map {
+            AtomicBoolean(false)
+        }
+        fun acelerarProximo() {
+            if (encerrado.get()) return
+            val restante = budgetMs -
+                (System.currentTimeMillis() - inicio)
+            if (restante < 3_000L) return
+            val proximo = candidatos.indices
+                .firstOrNull {
+                    !iniciados[it].get() &&
+                        !sinais[it].isCompleted
+                } ?: return
+            sinais[proximo].complete(Unit)
+        }
         val job = SupervisorJob(
             currentCoroutineContext().job,
         )
         val escopo = CoroutineScope(job + Dispatchers.IO)
-        models.forEachIndexed { index, model ->
+        candidatos.forEachIndexed { indice, candidato ->
             escopo.launch {
-                if (index > 0) delay(HEDGE_MS * index)
-                val tentativa = try {
-                    post(model, question, system, maxTokens)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    Tentativa(
-                        model, null,
-                        "rede (${e.javaClass.simpleName})",
+                var tentativa: Tentativa? = null
+                try {
+                    if (candidato.delayMs > 0) {
+                        withTimeoutOrNull(
+                            candidato.delayMs,
+                        ) { sinais[indice].await() }
+                    }
+                    iniciados[indice].set(true)
+                    tentativa = post(
+                        candidato, question, system,
+                        maxTokens,
                     )
+                } catch (cancelled: CancellationException) {
+                    tentativa = Tentativa(
+                        candidato, null, "cancelado",
+                        tipo = TipoFalha.CANCELADO,
+                        completo = false,
+                    )
+                } catch (e: SocketTimeoutException) {
+                    if (!job.isCancelled) {
+                        registrarCooldown(
+                            candidato,
+                            TipoFalha.TIMEOUT,
+                        )
+                    }
+                    tentativa = Tentativa(
+                        candidato, null, "timeout",
+                        tipo = TipoFalha.TIMEOUT,
+                        completo = false,
+                    )
+                } catch (e: Exception) {
+                    if (!job.isCancelled) {
+                        registrarCooldown(
+                            candidato, TipoFalha.REDE,
+                        )
+                    }
+                    tentativa = Tentativa(
+                        candidato, null,
+                        "rede (${e.javaClass.simpleName})",
+                        tipo = TipoFalha.REDE,
+                        completo = false,
+                    )
+                } finally {
+                    val resultado = tentativa
+                        ?: Tentativa(
+                            candidato, null, "cancelado",
+                            tipo = TipoFalha.CANCELADO,
+                            completo = false,
+                        )
+                    if (resultado.texto.isNullOrBlank() &&
+                        resultado.tipo !=
+                        TipoFalha.CANCELADO
+                    ) {
+                        acelerarProximo()
+                    }
+                    canal.trySend(resultado)
                 }
-                canal.trySend(tentativa)
             }
         }
         val motivos = mutableListOf<String>()
+        var reserva: Tentativa? = null
+        var fins = 0
         try {
-            val vencedora = withTimeoutOrNull(budgetMs) {
-                var boa: Tentativa? = null
-                var recebidas = 0
-                while (boa == null &&
-                    recebidas < models.size
-                ) {
-                    val t = canal.receive()
-                    recebidas++
-                    if (!t.texto.isNullOrBlank()) {
-                        boa = t
-                    } else {
-                        motivos += "${t.model}: ${t.motivo}"
+            while (true) {
+                val t = withTimeoutOrNull(200L) {
+                    canal.receive()
+                }
+                if (t != null) {
+                    fins++
+                    when {
+                        !t.texto.isNullOrBlank() &&
+                            t.completo -> return t
+                        !t.texto.isNullOrBlank() &&
+                            reservaParcialValida(
+                                t.texto,
+                            ) != null &&
+                            reserva == null ->
+                            reserva = t
+                        t.motivo.isNotBlank() &&
+                            t.tipo !=
+                            TipoFalha.CANCELADO ->
+                            motivos +=
+                                "${t.provedor}: " +
+                                    t.motivo
                     }
                 }
-                boa
+                val proximoDelay = candidatos
+                    .indices.firstOrNull {
+                        !iniciados[it].get()
+                    }?.let { candidatos[it].delayMs }
+                val decisao = decisaoEncerrarCorrida(
+                    agoraMs =
+                        System.currentTimeMillis(),
+                    inicioMs = inicio,
+                    budgetMs = budgetMs,
+                    temVencedor = false,
+                    ultimoProgressoMs = inicio,
+                    fins = fins,
+                    total = candidatos.size,
+                    iniciados = iniciados.count {
+                        it.get()
+                    },
+                    proximoDelayMs = proximoDelay,
+                    primeiroTokenDeadlineMs = budgetMs,
+                )
+                if (decisao != null) break
             }
-            return vencedora ?: Tentativa(
-                "", null,
+            return reserva ?: Tentativa(
+                candidatos.first(),
+                null,
                 if (motivos.isEmpty()) {
-                    "nenhum modelo respondeu em " +
+                    "nenhum provedor respondeu em " +
                         "${budgetMs / 1000}s"
                 } else {
-                    motivos.joinToString(", ")
+                    motivos.distinct()
+                        .joinToString(", ")
                 },
+                completo = false,
             )
         } finally {
             // Cancela perdedores sem esperar: o
             // disconnect no post derruba a leitura.
+            encerrado.set(true)
             job.cancel()
             canal.close()
         }
@@ -694,45 +1709,120 @@ object ReiKiloClient {
 
     /**
      * Prompt curto do retry: mantem a pergunta atual
-     * e as linhas de card (titulo/fatos), corta o
-     * resto. Cards nunca sao a parte cortada.
+     * (com o pedido de so-fonte dentro dela), as
+     * linhas de fonte/extras paralelos e as linhas
+     * de card; corta o resto (B9). Fonte e card
+     * nunca sao a parte cortada.
      */
     fun promptCurto(question: String): String {
         val linhas = question.lineSequence()
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .toList()
-        val pergunta = linhas.firstOrNull {
+        val perguntaBruta = linhas.firstOrNull {
             it.startsWith("Pergunta atual:")
         } ?: linhas.firstOrNull().orEmpty()
-        val cards = linhas.filter {
+        // Pergunta longa: cabeca + cauda, nunca so
+        // o comeco (rodada 3, QA) — o "so pelo
+        // kitsu" costuma vir no FIM da pergunta.
+        val pergunta = if (perguntaBruta.length <= 500) {
+            perguntaBruta
+        } else {
+            perguntaBruta.take(280) + " … " +
+                perguntaBruta.takeLast(200)
+        }
+        fun linhaFonte(linha: String): Boolean {
+            val l = linha.lowercase()
+            return linha.startsWith("Fonte:") ||
+                "pesquisa paralela" in l ||
+                "wikipedia" in l || "wikidata" in l ||
+                "so anilist" in l || "so kitsu" in l ||
+                "só anilist" in l || "só kitsu" in l ||
+                "somente anilist" in l ||
+                "somente kitsu" in l ||
+                "apenas anilist" in l ||
+                "apenas kitsu" in l ||
+                "anilist somente" in l ||
+                "kitsu somente" in l ||
+                "anilist apenas" in l ||
+                "kitsu apenas" in l ||
+                "fonte pedida" in l
+        }
+        val fontesBrutas = linhas
+            .filter {
+                it != perguntaBruta && linhaFonte(it)
+            }
+            .distinct().take(4)
+        val cardsBrutos = linhas.filter {
             it.startsWith("- ") &&
                 !it.startsWith("- acao", true)
         }.take(8)
-        return buildString {
-            append(pergunta.take(500))
-            if (cards.isNotEmpty()) {
-                appendLine()
-                appendLine(
-                    "Cards anexados (use so estes " +
-                        "titulos e fatos, motivo de " +
-                        "cada um):",
-                )
-                cards.forEach {
-                    appendLine(it.take(220))
-                }
-            }
-        }.trim().take(1600)
+        // Orcamento por construcao (rodada 3):
+        // teto 2000 repartido antes de montar —
+        // pergunta reservada, fontes com teto por
+        // linha e cards dividindo o que sobra, sem
+        // descartar card nem corte cego no fim.
+        val teto = 2_000
+        val cabecalhos = (if (fontesBrutas.isNotEmpty()) {
+            60
+        } else {
+            0
+        }) + (if (cardsBrutos.isNotEmpty()) {
+            70
+        } else {
+            0
+        })
+        val sobraFontes = teto - pergunta.length -
+            cabecalhos - cardsBrutos.size * 90
+        val porFonte = if (fontesBrutas.isEmpty()) {
+            0
+        } else {
+            (sobraFontes / fontesBrutas.size)
+                .coerceIn(60, 260)
+        }
+        val fontes = fontesBrutas.map {
+            it.take(porFonte)
+        }
+        val usadoSemCards = pergunta.length +
+            cabecalhos +
+            fontes.sumOf { it.length + 1 }
+        val porCard = if (cardsBrutos.isEmpty()) {
+            0
+        } else {
+            ((teto - usadoSemCards) /
+                cardsBrutos.size).coerceIn(60, 220)
+        }
+        val cards = cardsBrutos.map { it.take(porCard) }
+        val partes = mutableListOf(pergunta)
+        if (fontes.isNotEmpty()) {
+            partes += "Fontes e extras da pesquisa " +
+                "(respeite a fonte pedida):"
+            partes += fontes
+        }
+        if (cards.isNotEmpty()) {
+            partes += "Cards anexados (use so estes " +
+                "titulos e fatos, motivo de cada um):"
+            partes += cards
+        }
+        return partes.joinToString("\n").trim()
     }
 
     private suspend fun post(
-        model: String,
+        candidato: Candidato,
         question: String,
         system: String,
         maxTokens: Int,
     ): Tentativa {
+        if (!candidatoPermitido(candidato)) {
+            return Tentativa(
+                candidato, null,
+                "fora da whitelist gratuita",
+                tipo = TipoFalha.INVALIDA,
+            )
+        }
+        val model = candidato.model
         val inicio = System.currentTimeMillis()
-        val connection = URL(ENDPOINT)
+        val connection = URL(candidato.endpoint)
             .openConnection() as HttpURLConnection
         // Cancelar o perdedor da corrida desconecta
         // de verdade; sem isso a leitura bloqueante
@@ -747,58 +1837,77 @@ object ReiKiloClient {
             }
         try {
             connection.requestMethod = "POST"
+            // Sem seguir redirect (B10).
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 5_000
             connection.readTimeout = 14_000
             connection.doOutput = true
-            connection.setRequestProperty(
-                "Content-Type", "application/json",
-            )
-            connection.setRequestProperty(
-                "User-Agent", "ReiAnix/Rei",
-            )
-            connection.setRequestProperty(
-                "Accept-Encoding", "identity",
-            )
+            cabecalhos(stream = false).forEach {
+                (nome, valor) ->
+                connection.setRequestProperty(nome, valor)
+            }
             val body = buildRequestJson(
                 model, question, system, maxTokens,
             ).toByteArray(Charsets.UTF_8)
             connection.outputStream.use { it.write(body) }
             val code = connection.responseCode
+            val ttfbMs =
+                System.currentTimeMillis() - inicio
             if (code != 200) {
-                // 429/400/404 e qualquer nao-200: falha
-                // do modelo, corrida assume.
+                // 429/402/400/404 e qualquer nao-200:
+                // falha do candidato, corrida assume.
+                // 402 nunca vira pagamento.
+                val motivo = motivoHttp(code)
+                if (!currentCoroutineContext().job
+                        .isCancelled
+                ) {
+                    registrarCooldown(
+                        candidato, tipoHttp(code),
+                    )
+                }
                 Log.i(
                     "ReiKilo",
-                    "tentativa model=$model " +
-                        "ms=${System.currentTimeMillis() - inicio} " +
+                    "tentativa provedor=" +
+                        candidato.provedor +
+                        " model=$model ttfbMs=$ttfbMs " +
                         "status=$code",
                 )
                 return Tentativa(
-                    model, null,
-                    when (code) {
-                        429 -> "limite 429"
-                        else -> "HTTP $code"
-                    },
+                    candidato, null, motivo,
+                    tipo = tipoHttp(code),
                 )
             }
             // Leitura cortada no meio (medido ao vivo:
             // IncompleteRead) salva os bytes que ja
             // chegaram em vez de jogar a resposta fora.
             val text = lerSalvandoParcial(connection)
-            val parsed = parseContent(text)
+            // Erro no corpo 200, content nao
+            // textual, vazio e truncado viram
+            // motivo + cooldown (B8/B10), nunca
+            // vitoria silenciosa.
+            val parsed = parseContentDetalhado(text)
+            if (parsed.motivo.isNotBlank() &&
+                !currentCoroutineContext().job
+                    .isCancelled
+            ) {
+                registrarCooldown(
+                    candidato, parsed.tipo,
+                )
+            }
             Log.i(
                 "ReiKilo",
-                "tentativa model=$model " +
+                "tentativa provedor=" +
+                    candidato.provedor +
+                    " model=$model ttfbMs=$ttfbMs " +
                     "ms=${System.currentTimeMillis() - inicio} " +
-                    "status=200 ok=${parsed != null}",
+                    "status=200 ok=${parsed.texto != null}" +
+                    " completo=${parsed.completo}",
             )
             return Tentativa(
-                model, parsed,
-                if (parsed == null) {
-                    "resposta vazia ou cortada"
-                } else {
-                    ""
-                },
+                candidato, parsed.texto,
+                parsed.motivo,
+                tipo = parsed.tipo,
+                completo = parsed.completo,
             )
         } finally {
             registro.dispose()
@@ -874,33 +1983,136 @@ object ReiKiloClient {
             .toString()
     }
 
+    /** Resultado do parse do corpo: texto, motivo
+     * de falha/cooldown e se veio completo. */
+    data class ResultadoParse(
+        val texto: String?,
+        val motivo: String,
+        val completo: Boolean,
+        val tipo: TipoFalha = TipoFalha.VAZIO,
+    )
+
     /**
-     * Extrai o texto da resposta. Content vazio/nulo,
-     * finish_reason=length sem texto ou JSON quebrado
-     * devolvem null (falha do modelo, nao resposta).
-     * JSON cortado no meio com content parcial legivel
-     * devolve o parcial (nunca descarta resposta boa).
+     * Extrai o texto da resposta com motivo (B8/B9/
+     * B10): erro no corpo 200, content nao String,
+     * vazio/nulo e lixo/think/ingles obvio sao
+     * falha do modelo; finish_reason=length e JSON
+     * cortado sao parcial truncado (reserva, nunca
+     * vitoria sem retry).
      */
-    fun parseContent(body: String): String? {
+    fun parseContentDetalhado(
+        body: String,
+    ): ResultadoParse {
         val root = runCatching { JSONObject(body) }
             .getOrNull()
         if (root != null) {
-            val choices = root.optJSONArray("choices")
-            val first = choices?.optJSONObject(0)
+            if (root.has("error") &&
+                !root.isNull("error")
+            ) {
+                val erroObj = root.opt("error")
+                val codigoErro = when (erroObj) {
+                    is JSONObject ->
+                        when (val c =
+                            erroObj.opt("code")) {
+                            is Number -> c.toInt()
+                            is String ->
+                                c.toIntOrNull()
+                            else -> null
+                        }
+                    else -> null
+                }
+                return ResultadoParse(
+                    null,
+                    "erro no corpo 200 (" +
+                        detalheErro(erroObj) + ")",
+                    completo = false,
+                    tipo = if (codigoErro != null &&
+                        codigoErro in 300..599
+                    ) {
+                        tipoHttp(codigoErro)
+                    } else {
+                        TipoFalha.ERRO_CORPO
+                    },
+                )
+            }
+            val first = root.optJSONArray("choices")
+                ?.optJSONObject(0)
             val message = first?.optJSONObject("message")
             if (message != null &&
                 !message.isNull("content")
             ) {
-                val content = message.optString("content")
-                if (content.isNotBlank()) {
-                    return sanitize(content)
+                val content = message.opt("content")
+                if (content !is String) {
+                    return ResultadoParse(
+                        null,
+                        "content nao textual",
+                        completo = false,
+                        tipo = TipoFalha.NAO_TEXTUAL,
+                    )
                 }
+                val texto = sanitize(content)
+                    ?.takeIf { textoFinalValido(it) }
+                if (texto != null) {
+                    val finish = first
+                        .opt("finish_reason") as? String
+                    return ResultadoParse(
+                        texto,
+                        if (finish == "length") {
+                            "resposta truncada " +
+                                "(length)"
+                        } else {
+                            ""
+                        },
+                        completo = finish != "length",
+                        tipo = if (finish == "length") {
+                            TipoFalha.TRUNCADO
+                        } else {
+                            TipoFalha.VAZIO
+                        },
+                    )
+                }
+                return ResultadoParse(
+                    null,
+                    if (content.isBlank()) {
+                        "resposta vazia"
+                    } else {
+                        "resposta invalida"
+                    },
+                    completo = false,
+                    tipo = if (content.isBlank()) {
+                        TipoFalha.VAZIO
+                    } else {
+                        TipoFalha.INVALIDA
+                    },
+                )
             }
-            return null
+            return ResultadoParse(
+                null, "resposta vazia",
+                completo = false,
+                tipo = TipoFalha.VAZIO,
+            )
         }
-        return extrairContentParcial(body)
+        val parcial = extrairContentParcial(body)
             ?.let { sanitize(it) }
+            ?.takeIf { textoFinalValido(it) }
+        return ResultadoParse(
+            parcial,
+            if (parcial == null) {
+                "resposta vazia ou cortada"
+            } else {
+                "resposta truncada (cortada)"
+            },
+            completo = false,
+            tipo = if (parcial == null) {
+                TipoFalha.VAZIO
+            } else {
+                TipoFalha.TRUNCADO
+            },
+        )
     }
+
+    fun parseContent(body: String): String? =
+        parseContentDetalhado(body).texto
 
     /**
      * Content de JSON truncado: acha "content":"..."
@@ -954,9 +2166,139 @@ object ReiKiloClient {
         return texto.takeIf { it.length >= 40 }
     }
 
-    /** Tira markdown cru; o Rei fala texto limpo. */
-    fun sanitize(text: String): String? {
-        val clean = text
+    private val palavrasIngles = setOf(
+        "the", "and", "you", "are", "with", "this",
+        "that", "for", "your", "not", "but", "can",
+        "will", "have", "from", "they", "what",
+        "when", "there", "sorry", "cannot",
+        "is", "it", "to", "of", "in", "on", "very",
+        "really", "good", "great", "recommend",
+        "watch", "because", "about", "would",
+        "should", "i",
+    )
+    // Sem palavras ambiguas com o ingles
+    // ("do", "no", "a"): elas nao provam portugues.
+    private val palavrasPortugues = setOf(
+        "de", "que", "para", "com",
+        "voce", "você", "um", "uma", "nao", "não",
+        "da", "na", "por", "mais",
+        "como", "esse", "essa", "eu",
+        "ele", "ela", "isso", "muito", "bem",
+        "é", "são", "está", "foi", "tem", "vai",
+        "vale", "pena", "bom", "boa", "recomendo",
+        "indico", "sugiro", "emociona", "porque",
+        "também", "tambem", "então", "entao",
+        "olha", "quer", "gosto", "assistir",
+    )
+
+    private fun palavrasDe(texto: String): List<String> =
+        Regex("[a-zà-ÿ']+")
+            .findAll(texto.lowercase())
+            .map { it.value }.toList()
+
+    /** Sinal de portugues: palavra-funcao ou
+     * acento tipico. Titulo estrangeiro sozinho
+     * nao prova idioma nenhum. */
+    fun sinalPortugues(texto: String): Boolean {
+        if (texto.any { it in "ãõçáéíóúâêôà" }) {
+            return true
+        }
+        return palavrasDe(texto).any {
+            it in palavrasPortugues
+        }
+    }
+
+    /** Ingles obvio (rodada 3): vale tambem pro
+     * curto — 3+ palavras-funcao do ingles e
+     * nenhum sinal de portugues ja reprova, sem
+     * esperar 60 chars. Titulo em ingles dentro
+     * de resposta em portugues nao dispara
+     * porque o portugues esta presente. */
+    fun inglesObvio(texto: String): Boolean {
+        val palavras = palavrasDe(texto)
+        val ingles = palavras.count {
+            it in palavrasIngles
+        }
+        return ingles >= 3 && !sinalPortugues(texto)
+    }
+
+    /** Texto final aceitavel: nao-branco, sem
+     * think vazando e sem ingles obvio. Resposta
+     * curta completa ("Sim.") vale. */
+    fun textoFinalValido(texto: String?): Boolean {
+        val limpo = texto?.trim().orEmpty()
+        if (limpo.isBlank()) return false
+        if ("<think>" in limpo.lowercase()) {
+            return false
+        }
+        if (limpo.none { it.isLetter() }) return false
+        return !inglesObvio(limpo)
+    }
+
+    /** Parcial que pode vencer a corrida de
+     * streaming (rodada 3, Rei/QA): ingles curto
+     * nao vence. Ou tem sinal de portugues, ou
+     * ja cresceu o bastante (>= 80) e continua
+     * sem ingles obvio — titulo solto no comeco
+     * nao trava a corrida nem entrega ingles. */
+    fun parcialValido(texto: String?): Boolean {
+        val limpo = texto?.trim().orEmpty()
+        if (limpo.length < 8 ||
+            limpo.count { it.isLetter() } < 5 ||
+            !textoFinalValido(limpo)
+        ) return false
+        return sinalPortugues(limpo) ||
+            limpo.length >= 80
+    }
+
+    /**
+     * Reserva parcial revalidada (rodada 3):
+     * so sai depois do retry falhar, cortada na
+     * ultima frase completa, com tamanho de
+     * verdade e textoFinalValido de novo —
+     * parcial em ingles nao vira resposta final
+     * pela porta da reserva. Sem frase completa,
+     * null (nunca meio frase).
+     */
+    fun reservaParcialValida(
+        texto: String?,
+    ): String? {
+        val limpo = texto?.trim().orEmpty()
+        if (limpo.length < 40) return null
+        val cortado = sanitize(limpo, truncado = true)
+            ?: return null
+        return cortado.takeIf {
+            it.length >= 40 && textoFinalValido(it)
+        }
+    }
+
+    /**
+     * Tira markdown cru e raciocinio <think>; o Rei
+     * fala texto limpo. Truncado nunca corta no
+     * meio da frase (rodada 3, QA): volta pra
+     * ultima frase completa; sem frase completa
+     * nenhuma, null em vez de meio frase. Corte
+     * so por teto volta pra frase completa ou
+     * corta na palavra com reticencias.
+     */
+    fun sanitize(
+        text: String,
+        truncado: Boolean = false,
+    ): String? {
+        var semThink = text.replace(
+            Regex("(?is)<think>.*?</think>"), "",
+        )
+        val thinkAberto = semThink.lowercase()
+            .indexOf("<think>")
+        if (thinkAberto >= 0) {
+            semThink = semThink.substring(
+                0, thinkAberto,
+            )
+        }
+        semThink = semThink.replace(
+            Regex("(?i)</think>"), "",
+        )
+        var clean = semThink
             .replace("**", "")
             .replace("__", "")
             .lineSequence()
@@ -969,8 +2311,26 @@ object ReiKiloClient {
             .joinToString("\n")
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()
-            .take(MAX_ANSWER_CHARS)
-            .trim()
+        if (clean.length > MAX_ANSWER_CHARS ||
+            truncado
+        ) {
+            val corte = clean.take(MAX_ANSWER_CHARS)
+            val fimFrase = corte.indices
+                .lastOrNull { i ->
+                    corte[i] in ".!?…" &&
+                        (i + 1 >= corte.length ||
+                            corte[i + 1].isWhitespace())
+                }
+            clean = when {
+                fimFrase != null && fimFrase >= 9 ->
+                    corte.substring(0, fimFrase + 1)
+                truncado -> return null
+                else -> corte
+                    .substringBeforeLast(' ')
+                    .trim() + "…"
+            }.trim()
+        }
         return clean.takeIf { it.isNotBlank() }
     }
+
 }

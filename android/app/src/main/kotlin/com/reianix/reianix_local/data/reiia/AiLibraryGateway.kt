@@ -203,6 +203,9 @@ interface ReiIaGateway {
         term: String,
         limit: Int = 4,
         language: String = "pt",
+        // B4: "so AniList" desliga o fallback
+        // Kitsu do gateway; fonte pedida e ordem.
+        permitirFallbackKitsu: Boolean = true,
     ): AiResult<List<AiAnimeCard>>
 
     suspend fun recomendarAniList(
@@ -233,6 +236,9 @@ interface ReiIaGateway {
         // o genero inteiro. Lista fechada do cerebro.
         tags: List<String> = emptyList(),
         avoidTags: List<String> = emptyList(),
+        // B4: "so AniList" desliga o fallback
+        // Kitsu do gateway; fonte pedida e ordem.
+        permitirFallbackKitsu: Boolean = true,
     ): AiResult<List<AiAnimeCard>>
 
     /** Fonte pedida e ordem: recomendacao direto
@@ -725,15 +731,23 @@ class AiLibraryGateway(
         term: String,
         limit: Int,
         language: String,
+        permitirFallbackKitsu: Boolean,
     ): AiResult<List<AiAnimeCard>> =
         cachedAniList(
-            "search:" + term.trim().lowercase() + ":" + limit + ":" + language,
-        ) { buscarAniListUncached(term, limit, language) }
+            "search:" + term.trim().lowercase() + ":" + limit + ":" + language +
+                if (permitirFallbackKitsu) "" else ":semKitsu",
+        ) {
+            buscarAniListUncached(
+                term, limit, language,
+                permitirFallbackKitsu,
+            )
+        }
 
     private suspend fun buscarAniListUncached(
         term: String,
         limit: Int = 4,
         language: String = "pt",
+        permitirFallbackKitsu: Boolean = true,
     ): AiResult<List<AiAnimeCard>> = guard {
         val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
@@ -797,17 +811,22 @@ class AiLibraryGateway(
                     lastFailure = aniListErrorMessage(r.error)
                     // Kitsu segunda fonte: AniList falhou, tenta
                     // Kitsu antes de devolver o erro (fonte no card).
-                    buscarKitsuFallback(clean, cap, language)?.let {
-                        return@guard it
+                    // "So AniList" desliga esse fallback (B4).
+                    if (permitirFallbackKitsu) {
+                        buscarKitsuFallback(clean, cap, language)?.let {
+                            return@guard it
+                        }
                     }
                     return@guard AiResult.Failure(lastFailure)
                 }
             }
         }
-        buscarKitsuFallback(clean, cap, language)?.let { return@guard it }
+        if (permitirFallbackKitsu) {
+            buscarKitsuFallback(clean, cap, language)?.let { return@guard it }
+        }
         AiResult.Empty(
             "Não achei “$term” no AniList" +
-                (if (ReiKitsuToggle.ativo()) " nem no Kitsu" else "") +
+                (if (permitirFallbackKitsu && ReiKitsuToggle.ativo()) " nem no Kitsu" else "") +
                 ", mesmo procurando por nomes parecidos.",
         )
     }
@@ -986,12 +1005,14 @@ class AiLibraryGateway(
         startedOnly: Boolean, // pC: gw startedOnly
         poucoConhecido: Boolean, // seq15: faixa popularidade
         tags: List<String>, avoidTags: List<String>, // seq42
+        permitirFallbackKitsu: Boolean,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":score=$scoreSort:pouco=$poucoConhecido:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
             "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly" +
-            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}", // seq42: tag na chave
+            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}" + // seq42: tag na chave
+            if (permitirFallbackKitsu) "" else ":semKitsu",
     ) {
         recomendarAniListUncached(
             genre, trending, shortOnly, excludeAniListId, limit,
@@ -1008,6 +1029,7 @@ class AiLibraryGateway(
             // pAI: gw repassa extras discover.
             poucoConhecido = poucoConhecido, // seq15
             tags = tags, avoidTags = avoidTags, // seq42
+            permitirFallbackKitsu = permitirFallbackKitsu,
         )
     }
 
@@ -1033,6 +1055,7 @@ class AiLibraryGateway(
         poucoConhecido: Boolean = false, // seq15: faixa popularidade
         tags: List<String> = emptyList(), // seq42
         avoidTags: List<String> = emptyList(),
+        permitirFallbackKitsu: Boolean = true,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // pD: hasFilters discover — status/sem-filme ampliam o pool.
@@ -1207,6 +1230,7 @@ class AiLibraryGateway(
         // Kitsu pesquisa por categoria/formato e o
         // mesmo pos-filtro vale. Fonte no card.
         if (delivered.isEmpty() &&
+            permitirFallbackKitsu &&
             ReiKitsuFallback.deveConsultarKitsu(
                 aniListTemResultado = false,
                 toggleAtivo = ReiKitsuToggle.ativo(),

@@ -1,0 +1,722 @@
+package com.reianix.reianix_local.data.reiia
+
+/**
+ * Regras puras de fonte do Rei online (rodada 2,
+ * bloqueantes B3/B4/B5/B6): fonte unica pedida,
+ * exclusao por fonte, quando Wikipedia/Wikidata
+ * precisa entrar, termo da wiki, pesquisa externa
+ * de anime e rota privada. Recebe a pergunta ja
+ * normalizada (sem acento, minuscula) do cerebro
+ * e nao toca rede nem estado: testavel na JVM.
+ *
+ * Desenho aprovado (2026-12-27): AniList + Kitsu
+ * em paralelo sempre que a pergunta precisa de
+ * pesquisa; Wikipedia/Wikidata so quando precisar;
+ * "so X" restringe de verdade a fonte pedida.
+ */
+object ReiFontes {
+
+    enum class FonteUnica {
+        ANILIST, KITSU, WIKIPEDIA, WIKIDATA,
+    }
+
+    private fun norm(q: String): String = q
+        .replace("wikimedia", "wikipedia")
+        .replace("wiki midia", "wikipedia")
+        .replace("wiki pedia", "wikipedia")
+        .replace("wiki data", "wikidata")
+
+    private fun contem(
+        q: String,
+        vararg partes: String,
+    ): Boolean = partes.any { it in q }
+
+    private val fontesPorNome = listOf(
+        "anilist" to FonteUnica.ANILIST,
+        "kitsu" to FonteUnica.KITSU,
+        "wikipedia" to FonteUnica.WIKIPEDIA,
+        "wikidata" to FonteUnica.WIKIDATA,
+    )
+
+    /**
+     * Fonte unica pedida em todas as formas (B4):
+     * "so anilist", "so pelo kitsu", "usa so o
+     * anilist", "somente pelo kitsu", "apenas na
+     * wikipedia", "so quero do kitsu", "kitsu
+     * somente". "Nao so anilist" nao restringe.
+     */
+    fun fonteUnica(qBruta: String): FonteUnica? {
+        val q = norm(qBruta)
+        val padroes = listOf(
+            Regex(
+                """\b(so|somente|apenas)\s+""" +
+                    """(?:quero\s+|usa\s+|usar\s+|""" +
+                    """pesquisa\s+|pesquisar\s+|""" +
+                    """busca\s+|buscar\s+|""" +
+                    """recomenda\s+|recomendar\s+)?""" +
+                    """(?:pelo|pela|no|na|do|da|o|a|em)?""" +
+                    """\s*(anilist|kitsu|wikipedia|wikidata)\b""",
+            ),
+            Regex(
+                """\b(?:usa|usar|pesquisa|pesquisar|""" +
+                    """busca|buscar|procura|procurar|""" +
+                    """recomenda|recomendar|quero)\s+""" +
+                    """(so|somente|apenas)\s+""" +
+                    """(?:pelo|pela|no|na|do|da|o|a|em)?""" +
+                    """\s*(anilist|kitsu|wikipedia|wikidata)\b""",
+            ),
+            Regex(
+                """\b(anilist|kitsu|wikipedia|wikidata)""" +
+                    """\s+(somente|apenas)\b""",
+            ),
+        )
+        for (padrao in padroes) {
+            for (m in padrao.findAll(q)) {
+                // Negacao com janela maior (rodada 3):
+                // "nao quero so anilist", "sem ser so
+                // kitsu", "nao e apenas kitsu" nao
+                // restringem. A janela e a clausula
+                // antes do match (depois da ultima
+                // virgula/ponto), ate 32 chars: "nao
+                // quero romance, so anilist" continua
+                // restringindo porque a negacao ficou
+                // na clausula anterior.
+                val antesBruto = q.substring(
+                    maxOf(0, m.range.first - 32),
+                    m.range.first,
+                )
+                val antes = antesBruto
+                    .substringAfterLast(',')
+                    .substringAfterLast(';')
+                    .substringAfterLast('.')
+                if (Regex(
+                        """\b(nao|nunca|sem ser|""" +
+                            """nada de ser)\b""",
+                    ).containsMatchIn(antes)
+                ) continue
+                // Grupo da fonte: no padrao posposto
+                // ("kitsu somente"/"anilist apenas")
+                // a fonte e o PRIMEIRO grupo, nao o
+                // ultimo (rodada 3, juiz 1).
+                val nome = m.groupValues.firstOrNull {
+                    it in fontesPorNome.map { f ->
+                        f.first
+                    }
+                } ?: continue
+                return fontesPorNome
+                    .firstOrNull { it.first == nome }
+                    ?.second
+            }
+        }
+        return null
+    }
+
+    /** Fonte excluida pelo nome (B3/B4): "sem
+     * wikipedia" exclui so a Wikipedia, Wikidata
+     * continua podendo entrar, e vice-versa. */
+    fun excluida(
+        qBruta: String,
+        fonte: FonteUnica,
+    ): Boolean {
+        val q = norm(qBruta)
+        val nome = fontesPorNome
+            .first { it.second == fonte }.first
+        return contem(
+            q,
+            "sem $nome", "sem o $nome",
+            "sem a $nome", "nada de $nome",
+            "nao quero $nome", "nao quero o $nome",
+            "nao quero a $nome",
+            "nao pesquisa no $nome",
+            "nao pesquisar no $nome",
+            "nao pesquisa na $nome",
+            "nao pesquisar na $nome",
+            "sem pesquisar no $nome",
+            "sem pesquisar na $nome",
+            "nao recomenda do $nome",
+            "nao recomenda da $nome",
+            "nao busca no $nome",
+            "nao busca na $nome",
+            "nao usa $nome", "nao usar $nome",
+            "nao usa o $nome", "nao usa a $nome",
+            "sem usar $nome", "sem usar o $nome",
+            "sem usar a $nome",
+            "nao quero usar $nome",
+            "nao quero usar o $nome",
+            "nao quero usar a $nome",
+            "nunca usa $nome", "nunca usar $nome",
+            "$nome nao quero",
+        )
+    }
+
+    /**
+     * Wikipedia/Wikidata so quando precisar (B3):
+     * pedida pelo nome, definicao, autor/criador,
+     * data ou fato geral — inclusive as formas
+     * "autor do manga", "em que ano saiu", "explica
+     * isekai" e "quem fez". Recomendacao comum e
+     * "o que e bom pra assistir" nao disparam.
+     * Identidade do Rei/ReiAnix nao e fato
+     * enciclopedico. Exclusao de uma wiki nao mata
+     * a outra; as duas excluidas mata as duas.
+     */
+    fun precisaWikipedia(qBruta: String): Boolean {
+        val q = norm(qBruta)
+        val unica = fonteUnica(q)
+        if (unica == FonteUnica.ANILIST ||
+            unica == FonteUnica.KITSU
+        ) return false
+        if (excluida(q, FonteUnica.WIKIPEDIA) &&
+            excluida(q, FonteUnica.WIKIDATA)
+        ) return false
+        if (unica == FonteUnica.WIKIPEDIA ||
+            unica == FonteUnica.WIKIDATA
+        ) return true
+        if (contem(
+                q,
+                "quem criou voce", "quem te criou",
+                "quem fez voce", "quem e voce",
+                "o que e voce", "o que e o reianix",
+                "o que e esse anime",
+                "o que e essa anime",
+                "o que voce consegue",
+            )
+        ) return false
+        if (("wikipedia" in q &&
+                !excluida(q, FonteUnica.WIKIPEDIA)) ||
+            ("wikidata" in q &&
+                !excluida(q, FonteUnica.WIKIDATA))
+        ) return true
+        // Fato de titulo (rodada 3, juiz 3):
+        // protagonista/personagem/estudio/nota/
+        // sinopse/episodios/genero sao fato
+        // AniList/Kitsu, nao enciclopedia — mesmo
+        // com "quem e" na frente ("quem e o
+        // protagonista de frieren"). Autor/criador
+        // continua wiki (nao entra nesta lista).
+        if (contem(
+                q,
+                "protagonista", "personagem",
+                "personagens", "estudio",
+                "qual a nota", "nota de", "nota do",
+                "nota da", "sinopse",
+                "quantos episodios",
+                "quantas temporadas",
+                "generos de", "genero de",
+                "generos do", "genero do",
+                "dublador", "dubladora",
+                "comunidade", "review", "forum",
+            ) && !contem(
+                q, "autor", "autora", "criador",
+                "criadora", "mangaka",
+            )
+        ) return false
+        // "o que e bom/boa/melhor pra assistir" e
+        // pedido de recomendacao, nao definicao.
+        val semRecomendacao = q.replace(
+            Regex(
+                """o que e (bom|boa|melhor|legal)""" +
+                    """ (pra|para) assistir""",
+            ),
+            "recomenda",
+        )
+        if (contem(
+                semRecomendacao,
+                "o que e ", "o que significa",
+                "o que quer dizer", "significado de",
+                "significado do", "significado da",
+                "qual o significado",
+                "definicao de", "definicao do",
+                "definicao da", "quem e ", "quem foi ",
+                "quem criou", "quem fez",
+                "quem escreveu", "quem desenhou",
+                "quem ilustrou", "autor de",
+                "autor do", "autor da", "autora de",
+                "autora do", "autora da",
+                "criador de", "criador do",
+                "criador da", "criadora de",
+                "mangaka de", "mangaka do",
+                "data de lancamento",
+                "data de estreia", "ano de lancamento",
+                "ano de estreia", "ano que saiu",
+                "ano que lancou", "ano que estreou",
+                "quando foi criado",
+                "quando foi criada", "quando lancou",
+                "quando foi lancado",
+                "quando foi lancada",
+                "quando estreou", "quando saiu",
+                "em que ano saiu", "em que ano lancou",
+                "em que ano estreou",
+                "em que ano foi criado",
+                "em que ano foi criada",
+                "em que ano foi lancado",
+                "em que ano foi lancada",
+                "que ano saiu", "que ano lancou",
+                "historia de", "historia do",
+                "historia da", "fato geral",
+            )
+        ) return true
+        // "explica isekai" / "me explica o que e
+        // isekai": definicao pedida sem "o que e".
+        // "explica porque/esse anime/isso" nao.
+        val explica = Regex(
+            """\b(?:me )?explica(?:r)?\s+""" +
+                """(?:o que e\s+)?(.+)$""",
+        ).find(semRecomendacao)
+            ?.groupValues?.get(1)?.trim()
+        if (!explica.isNullOrBlank() &&
+            !contem(
+                explica,
+                "porque", "por que", "esse anime",
+                "essa anime", "isso", "ele", "ela",
+                "voce", "sua resposta",
+            ) && explica.split(" ").size <= 6
+        ) return true
+        return false
+    }
+
+    private fun limparTermo(
+        termo: String?,
+        focoTitulo: String?,
+    ): String? {
+        var t = termo?.trim().orEmpty()
+        // Corta clausula seguinte e pedido de fonte.
+        t = t.split(
+            Regex(
+                """\s+e (?:me |recomenda|indica|""" +
+                    """sugere|tambem)\b""",
+            ),
+        ).first().trim()
+        t = t.replace(
+            Regex(
+                """\s+(?:so|somente|apenas)\s+""" +
+                    """(?:pelo|pela|no|na|do|da|o|a)?""" +
+                    """\s*(?:anilist|kitsu|wikipedia|""" +
+                    """wikidata)$""",
+            ),
+            "",
+        ).trim()
+        // Sufixo de exclusao/fonte posposta nao e
+        // parte do termo: "frieren sem kitsu",
+        // "frieren kitsu somente".
+        t = t.replace(
+            Regex(
+                """\s+(?:sem|nada de)\s+""" +
+                    """(?:o |a )?(?:anilist|kitsu|""" +
+                    """wikipedia|wikidata)""" +
+                    """(?:\s+e\s+sem\s+(?:o |a )?""" +
+                    """(?:anilist|kitsu|wikipedia|""" +
+                    """wikidata))?$""",
+            ),
+            "",
+        ).trim()
+        t = t.replace(
+            Regex(
+                """\s+(?:anilist|kitsu|wikipedia|""" +
+                    """wikidata)\s+(?:somente|apenas)$""",
+            ),
+            "",
+        ).trim()
+        t = t.replace(
+            Regex(
+                """\s+(?:no|na|do|da|pelo|pela)""" +
+                    """\s+(?:anilist|kitsu|wikipedia|""" +
+                    """wikidata)$""",
+            ),
+            "",
+        ).trim()
+        t = t.removeSuffix("pra mim")
+            .removeSuffix("para mim").trim()
+        t = t.removePrefix("um ").removePrefix("uma ")
+            .removePrefix("o ").removePrefix("a ")
+            .trim()
+        if (contem(
+                t, "desse", "dessa", "nesse", "nessa",
+            )
+        ) {
+            return focoTitulo?.trim()
+                ?.takeIf { it.isNotBlank() }
+        }
+        if (t.length < 2 ||
+            t.split(" ").size > 8 ||
+            contem(
+                t,
+                "esse anime", "essa anime", "esse manga",
+                "esse", "essa", "ele", "ela", "isso",
+                "voce", "reianix",
+            ) && t.split(" ").size <= 2
+        ) {
+            return focoTitulo?.trim()
+                ?.takeIf { it.isNotBlank() }
+        }
+        return t
+    }
+
+    /**
+     * Termo da wiki (B3): o termo explicito da
+     * pergunta vence o titulo em foco; autor/data
+     * extraem a obra ("autor do manga de berserk"
+     * -> berserk, "em que ano saiu frieren" ->
+     * frieren). Sem termo explicito nem foco,
+     * null: wiki nao pesquisa genero nem a
+     * pergunta inteira no escuro.
+     */
+    fun termoWiki(
+        qBruta: String,
+        focoTitulo: String?,
+    ): String? {
+        val q = norm(qBruta)
+        val padroes = listOf(
+            Regex(
+                """^(?:pesquisa|procura|busca) (.+?)""" +
+                    """ (?:na|no) (?:wikipedia|wikidata)$""",
+            ),
+            Regex(
+                """(?:na|no) (?:wikipedia|wikidata)""" +
+                    """ (?:sobre |o que e |quem e |""" +
+                    """quem foi )?(.+)$""",
+            ),
+            Regex(
+                """(?:o que diz|que diz) (?:a|o)""" +
+                    """ (?:wikipedia|wikidata)""" +
+                    """ (?:sobre|de|do|da) (.+)$""",
+            ),
+            // Significado/definicao (rodada 3):
+            // "qual o significado de isekai".
+            Regex(
+                """(?:significado|definicao)""" +
+                    """ (?:de|do|da) (?:um |uma |o |a )?""" +
+                    """(.+)$""",
+            ),
+            Regex(
+                """o que (?:significa|quer dizer)""" +
+                    """ (?:um |uma |o |a )?(.+)$""",
+            ),
+            // Historia da obra (rodada 3):
+            // "qual a historia de frieren",
+            // "historia do anime frieren".
+            Regex(
+                """historia (?:de|do|da)""" +
+                    """ (?:o |a )?(?:anime |manga )?""" +
+                    """(.+)$""",
+            ),
+            // Ano/data de lancamento (rodada 3):
+            // "qual o ano de lancamento de
+            // frieren", "ano que saiu frieren".
+            Regex(
+                """(?:ano|data) de""" +
+                    """ (?:lancamento|estreia)""" +
+                    """ (?:de|do|da) (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """ano que (?:saiu|lancou|estreou)""" +
+                    """ (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """(?:autor|autora|criador|criadora|""" +
+                    """mangaka)(?: do manga| da obra)?""" +
+                    """ (?:de|do|da) (.+)$""",
+            ),
+            Regex(
+                """em que ano (?:saiu|lancou|estreou|""" +
+                    """foi criado|foi criada|""" +
+                    """foi lancado|foi lancada)""" +
+                    """ (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """quando (?:saiu|lancou|estreou|""" +
+                    """foi criado|foi criada|""" +
+                    """foi lancado|foi lancada)""" +
+                    """ (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """quem (?:fez|criou|escreveu|""" +
+                    """desenhou|ilustrou)""" +
+                    """ (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """(?:o que e|que e|quem foi|quem e)""" +
+                    """ (?:um |uma |o |a )?(.+)$""",
+            ),
+            Regex(
+                """\b(?:me )?explica(?:r)?\s+""" +
+                    """(?:o que e\s+)?""" +
+                    """(?:um |uma |o |a )?(.+)$""",
+            ),
+        )
+        for (padrao in padroes) {
+            val termo = padrao.find(q)
+                ?.groupValues?.get(1)
+                ?.removePrefix("sobre ")?.trim()
+            if (!termo.isNullOrBlank()) {
+                return limparTermo(termo, focoTitulo)
+            }
+        }
+        return focoTitulo?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Rota privada (B6): memoria, biblioteca,
+     * favoritos, historico, progresso e contagens
+     * do aparelho. Nessas rotas texto de ferramenta
+     * e ultima fala nunca vao ao provedor.
+     */
+    fun rotaPrivada(qBruta: String): Boolean {
+        val q = norm(qBruta)
+        if (contem(
+                q, "de fora da biblioteca",
+                "fora da biblioteca",
+            ) && !contem(
+                q, "minha biblioteca",
+                "meus favoritos", "meu historico",
+                "meu anime favorito",
+                "minha obra favorita",
+            )
+        ) return false
+        // "historico" exato e o gatilho local de
+        // onde parou (isWatchingQuestion); solto
+        // em frase ("anime historico romance")
+        // continua genero externo, abaixo.
+        if (q.trim() == "historico") return true
+        // "historico"/"favoritos" soltos NAO sao
+        // rota privada (rodada 3, QA): "anime
+        // historico romance" e genero externo.
+        // Privado e o historico/favoritos DA
+        // pessoa, com possessivo ou contexto do
+        // aparelho.
+        return contem(
+            q,
+            "minha biblioteca", "da biblioteca",
+            "na biblioteca", "minha colecao",
+            "minha lista", "meus favoritos",
+            "meu favorito", "meus favorito",
+            "meus animes favoritos",
+            // Rodada 4 (QA): gatilho local de
+            // favorito singular da biblioteca;
+            // sem isto caia no provedor.
+            "meu anime favorito",
+            "minha obra favorita",
+            "minhas colecoes", "quais colecoes",
+            "lista de favoritos",
+            "nos favoritos", "dos favoritos",
+            "favoritos da biblioteca",
+            "quais favoritos eu", "quais favoritos",
+            "mostra favoritos",
+            "mostrar favoritos",
+            "quantos favoritos",
+            "meu historico",
+            "historico de assistidos",
+            "historico do app",
+            "historico de reproducao",
+            "historico inteiro",
+            "historico completo",
+            "mostra o historico",
+            "mostrar o historico",
+            "mostra historico", "ver historico",
+            "no historico do app",
+            "ultimos assistidos",
+            "o que eu assisti", "o que assisti",
+            "assisti recentemente",
+            "ultimo que assisti",
+            "onde parei", "onde eu parei",
+            "onde eu tava", "onde eu estava",
+            "o que eu estava assistindo",
+            "estava assistindo", "tava assistindo",
+            "o que estou assistindo",
+            "quais eu estou assistindo",
+            "o que eu tava vendo",
+            "o que eu estava vendo",
+            "continuar assistindo",
+            "continuo de onde", "continuar de onde",
+            "retomar de onde", "voltar a assistir",
+            "como continuo",
+            "como faco pra continuar",
+            "como faco para continuar",
+            "em que episodio", "qual episodio eu",
+            "episodio que eu parei",
+            "parei mesmo", "eu parei",
+            "quantos animes eu tenho",
+            "quantos eu tenho", "meu progresso",
+            "meu acervo", "meus animes",
+            "guarda que", "lembra que",
+            "salva que", "esquece que", "apaga o fato",
+            "guarda isso", "lembra disso",
+            "salva isso", "guarda pra mim",
+            "guarda para mim", "memoriza",
+            "anota que", "nao esquece que",
+            "o que voce lembra", "o que vc lembra",
+            "minha preferencia", "na sua memoria",
+            "na tua memoria", "suas memorias",
+            "minhas memorias", "memoria salva",
+            "fatos salvos", "o que eu te falei",
+        )
+    }
+
+    /**
+     * Pesquisa externa de anime (B5): recomendacao,
+     * fato de titulo ou comunidade. Biblioteca,
+     * memoria, ajuda local do app e definicao pura
+     * nao sao: extra do Kitsu nao entra nelas.
+     */
+    fun pesquisaExternaAnime(qBruta: String): Boolean {
+        val q = norm(qBruta)
+        if (rotaPrivada(q)) return false
+        if (contem(
+                q,
+                "como adiciono", "como adicionar",
+                "como coloco", "como importo",
+                "como configuro", "onde fica",
+                "configuracao do app",
+                "apagar um anime da biblioteca",
+                "remover da biblioteca",
+                "baixar episodio", "adicionar uma pasta",
+                "quem criou voce", "quem e voce",
+                "o que voce consegue",
+            )
+        ) return false
+        return contem(
+            q,
+            "recomenda", "recomendar", "indica",
+            "indicar", "sugere", "sugerir",
+            "quero um anime", "quero uma anime",
+            "quero ver um anime", "algo pra assistir",
+            "algo para assistir", "anime de",
+            "animes de", "nota de", "nota do",
+            "nota da", "qual a nota", "sinopse",
+            "quantos episodios", "quantas temporadas",
+            "generos de", "genero de", "vale a pena",
+            "vale apena", "compensa assistir",
+            "me fala sobre", "fala sobre",
+            "voce conhece", "conhece o anime",
+            "conhece esse anime", "comunidade",
+            "review", "reviews", "forum", "feed",
+            "parecido com", "parecida com",
+            "estilo de", "quando sai", "quando lanca",
+            "ja saiu", "foi lancado", "protagonista de",
+            "protagonista do", "protagonista da",
+            "quem e o protagonista",
+            "personagem chamado", "personagens de",
+            "personagens do", "qual o estudio",
+            "estudio de", "estudio do", "estudio da",
+            "anime historico", "animes historicos",
+            "pesquisa no anilist", "pesquisa no kitsu",
+            "busca no anilist", "busca no kitsu",
+            "procura no anilist", "procura no kitsu",
+        )
+    }
+
+    /**
+     * Titulo explicito de fato/comunidade
+     * (rodada 3, juiz 2/QA): extra sem genero
+     * so entra com titulo extraido da pergunta
+     * ("nota de frieren", "comunidade de
+     * frieren", "frieren vale a pena",
+     * "protagonista de frieren"); sem genero e
+     * sem titulo, extra nao entra (nada de
+     * trending no escuro). Genero solto nao e
+     * titulo: quem chama confere genero antes.
+     */
+    fun tituloFato(qBruta: String): String? {
+        val q = norm(qBruta)
+        val padroes = listOf(
+            Regex(
+                """(?:nota|sinopse|generos|genero|""" +
+                    """protagonista|personagens|""" +
+                    """estudio|comunidade|reviews|""" +
+                    """review|forum|feed)""" +
+                    """ (?:de|do|da) (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """quantos episodios (?:tem |de |do |""" +
+                    """da )?(?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """quantas temporadas (?:tem |de |""" +
+                    """do |da )?(?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """(?:me fala|fala|me diz) sobre""" +
+                    """ (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """(?:parecido|parecida|estilo)""" +
+                    """ (?:com|de) (?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """(?:pesquisa|procura|busca)(?:r)?""" +
+                    """ (?:no (?:anilist|kitsu) )?""" +
+                    """(?:sobre |um anime chamado |""" +
+                    """o anime )?(.+)$""",
+            ),
+            Regex(
+                """^(.+?) (?:vale a pena|vale apena|""" +
+                    """compensa assistir|e bom mesmo)""",
+            ),
+            Regex(
+                """(?:vale a pena|vale apena)""" +
+                    """ (?:assistir )?(?:o |a )?(.+)$""",
+            ),
+        )
+        for (padrao in padroes) {
+            val bruto = padrao.find(q)
+                ?.groupValues?.get(1)?.trim()
+                ?: continue
+            val titulo = limparTermo(bruto, null)
+                ?: continue
+            if (titulo.length < 3 ||
+                titulo.split(" ").size > 10 ||
+                contem(
+                    titulo,
+                    "recomenda", "indica", "sugere",
+                    "um anime", "uma anime",
+                ) || contem(
+                    titulo,
+                    "esse anime", "essa anime",
+                    "esse", "essa", "ele", "ela",
+                    "isso", "voce", "comunidade",
+                ) && titulo.split(" ").size <= 3
+            ) continue
+            return titulo
+        }
+        return null
+    }
+
+    /**
+     * Detail do card sem status de biblioteca
+     * (rodada 3, Rei/QA): "Ja esta na sua
+     * biblioteca"/"Fora da sua biblioteca"/
+     * "Already in your library" e progresso
+     * pessoal nunca vao no resumo ao provedor,
+     * nem em card publico de rota privada. O
+     * resto do detail (episodios/formato/fonte)
+     * fica.
+     */
+    fun detalheSemBiblioteca(
+        detail: String?,
+    ): String? {
+        val bruto = detail?.trim().orEmpty()
+        if (bruto.isBlank()) return null
+        val limpo = bruto.lineSequence()
+            .map { linha ->
+                linha.split("·", "•", "|")
+                    .map { it.trim() }
+                    .filter { parte ->
+                        val p = parte.lowercase()
+                        "biblioteca" !in p &&
+                            "your library" !in p &&
+                            "na sua lista" !in p &&
+                            !p.startsWith("seu status") &&
+                            !p.startsWith("progresso") &&
+                            !Regex(
+                                """^ep\.?\s*\d+\s*/""",
+                            ).containsMatchIn(p)
+                    }
+                    .joinToString(" · ")
+            }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .trim()
+        return limpo.takeIf { it.isNotBlank() }
+    }
+}
