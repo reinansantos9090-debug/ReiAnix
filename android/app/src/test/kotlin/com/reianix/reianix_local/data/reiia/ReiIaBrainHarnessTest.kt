@@ -1504,7 +1504,13 @@ class ReiIaBrainHarnessTest {
             ),
             kiloAsk = { pergunta ->
                 chamadasKilo++
-                "Resposta Kilo para: $pergunta"
+                assertTrue(
+                    pergunta.contains(
+                        "Segundo a Wikipedia",
+                    ),
+                )
+                "Segundo a Wikipedia: isekai é " +
+                    "outro mundo."
             },
             kiloOnline = { true },
             wikiAsk = { termo, fonte ->
@@ -1523,8 +1529,7 @@ class ReiIaBrainHarnessTest {
         assertEquals(1, chamadasKilo)
         assertEquals("isekai", termoWiki)
         assertTrue(
-            r.text.startsWith("Resposta Kilo") &&
-                r.text.contains("Segundo a Wikipedia"),
+            r.text.contains("Segundo a Wikipedia"),
         )
         println("HARNESS wikipedia-fonte PASS")
     }
