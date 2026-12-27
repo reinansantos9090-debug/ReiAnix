@@ -4047,6 +4047,14 @@ class ReiIaBrain(
             session.context.pendingSlotRequest != null ||
             session.context.suspendedRequest != null
         ) return true
+        // Pergunta sobre o proprio ReiAnix/streaming
+        // e conversa do Kilo online com verdade no
+        // prompt; hibrido nao transforma em card.
+        if ("reianix" in q && containsAny(
+                q, "streaming", "assistir online",
+                "anime online", "animes online",
+            )
+        ) return false
         if (q in setOf(
                 "mais", "outro", "outra", "outros",
                 "outras", "sim", "nao", "continua",
