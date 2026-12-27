@@ -546,6 +546,39 @@ class ReiIaBrain(
                     )
                 }
         }
+        // Ordem estrita (Reinan 2026-12-27): online o
+        // Kilo responde sempre as perguntas; o Rei
+        // local online so entrega dado real explicito
+        // (biblioteca/cards AniList/fonte). Offline o
+        // Rei so faz coisa simples propria/biblioteca;
+        // recomendacao e coisa de internet nao ganham
+        // resposta errada: pede internet. Vale no app
+        // (kiloAsk injetado); harness local sem Kilo
+        // segue provando o cerebro offline isolado.
+        if (pR6Outer && kiloAsk != null &&
+            !kiloEstaOnline() &&
+            offlinePrecisaInternet(rawQuestion)
+        ) {
+            return bordaFinal(
+                ReiIaReply(
+                    text = "Não consigo acessar a " +
+                        "internet para responder isso " +
+                        "agora. Quando você estiver " +
+                        "online eu respondo; offline " +
+                        "eu só consigo ajudar com " +
+                        "coisas simples daqui, tipo " +
+                        "tua biblioteca.",
+                    chips = listOf(
+                        "Quantos animes eu tenho?",
+                        "O que eu estava assistindo?",
+                    ),
+                    context = sessionPt.context.copy(
+                        fallbackStreak = 0,
+                        pendingRequest = null,
+                    ),
+                ),
+            )
+        }
         // Correcao de lancamento com contexto (prints
         // build 10760): "esse anime foi lancado sim
         // pow" / "ele ja saiu" falam do titulo vivo
@@ -4350,6 +4383,40 @@ class ReiIaBrain(
                     rawQuestion.trim().take(300)
                 } else null,
             ),
+        )
+    }
+
+    private fun offlinePrecisaInternet(
+        rawQuestion: String,
+    ): Boolean {
+        val q = normalizeInformal(rawQuestion)
+        if (isOndeAssistirQuestion(q)) return true
+        return containsAny(
+            q,
+            // recomendacao/cards de fora
+            "recomenda", "recomendacao", "indica",
+            "sugere", "sugestao", "manda uns",
+            "manda umas", "separa uns", "separa umas",
+            "algo pra assistir", "algo para assistir",
+            "parecido com", "parecida com", "estilo de",
+            // fontes/comunidade/fato de anime
+            "anilist", "kitsu", "comunidade", "review",
+            "reviews", "forum", "feed", "qual a nota",
+            "vale a pena", "vale apena", "e bom mesmo",
+            "sinopse", "quantos episodios",
+            "quantas temporadas", "quando sai",
+            "data de lancamento", "proxima temporada",
+            "ja saiu", "foi lancado", "protagonista de",
+            "personagem chamado", "quem e o autor",
+            "qual o estudio",
+            // internet aberta/plataforma
+            "wikipedia", "wikidata", "pesquisa na internet",
+            "procura na internet", "busca na internet",
+            "crunchyroll", "netflix", "plataforma",
+            "streaming",
+        ) && !containsAny(
+            q, "reianix", "aqui da pra", "no app da pra",
+            "pelo app", "nesse app", "neste app",
         )
     }
 

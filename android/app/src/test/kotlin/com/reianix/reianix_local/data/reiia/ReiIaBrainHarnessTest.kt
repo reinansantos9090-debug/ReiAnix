@@ -1680,15 +1680,65 @@ class ReiIaBrainHarnessTest {
                 ReiIaKnowledge(
                     RuntimeEnvironment.getApplication(),
                 ),
+                kiloAsk = { "nao chama offline" },
+                kiloOnline = { false },
             ).reply(
                 "entendi, mais assim se eu quiser assistir um anime onde voce recomenda eu assistir?",
                 ReiIaPersonality.AMIGAVEL,
                 ReiIaSession(), emptyList(), true,
             )
         }
-        assertTrue(r.text, r.text.contains("Crunchyroll"))
-        assertTrue(r.text, r.text.contains("pirata", true))
+        // Ordem estrita: offline pede internet, sem
+        // resposta errada nem cards.
+        assertTrue(
+            r.text,
+            r.text.contains(
+                "Não consigo acessar a internet",
+            ),
+        )
         assertTrue(r.cards.isEmpty())
+        // Recomendacao offline tambem pede internet.
+        val rec = runBlocking {
+            ReiIaBrain(
+                FakeGateway(),
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { "nao chama offline" },
+                kiloOnline = { false },
+            ).reply(
+                "recomenda 2 romances de fora da biblioteca",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            rec.text,
+            rec.text.contains(
+                "Não consigo acessar a internet",
+            ),
+        )
+        assertTrue(rec.cards.isEmpty())
+        // Simples da biblioteca continua offline.
+        val bib = runBlocking {
+            ReiIaBrain(
+                FakeGateway(),
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { "nao chama offline" },
+                kiloOnline = { false },
+            ).reply(
+                "quantos animes eu tenho?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertFalse(
+            bib.text.contains(
+                "Não consigo acessar a internet",
+            ),
+        )
         println("HARNESS onde-assistir-offline PASS")
     }
 
