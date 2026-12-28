@@ -112,8 +112,37 @@ class ReiKiloClientTest {
         // primeira corrida proporcional de
         // 55% (8,8s) e largada escalonada.
         assertEquals(
-            16_000L,
+            12_000L,
             ReiKiloClient.TOTAL_TIMEOUT_MS,
+        )
+        // QA B1-B5: primeiro token 4,5s, trava
+        // 3,5s, sistema curto sempre e teto de
+        // geracao do vencedor 700 no padrao.
+        assertEquals(
+            4_500L,
+            ReiKiloClient.primeiroTokenMs(12_000L),
+        )
+        assertEquals(
+            3_500L, ReiKiloClient.TRAVA_STREAM_MS,
+        )
+        assertEquals(
+            ReiKiloClient.SYSTEM_PROMPT_CURTO,
+            ReiKiloClient.sistemaParaPergunta(
+                "Pergunta atual: Horimiya e bom?",
+            ),
+        )
+        assertEquals(
+            ReiKiloClient.SYSTEM_PROMPT_CURTO,
+            ReiKiloClient.sistemaParaPergunta(
+                "Pergunta atual: o que voce " +
+                    "consegue fazer?",
+            ),
+        )
+        assertEquals(
+            700,
+            ReiKiloClient.tetoTokensCorrida(
+                "Pergunta atual: Horimiya e bom?",
+            ),
         )
         assertEquals(
             8_800L,
@@ -253,22 +282,35 @@ class ReiKiloClientTest {
         val c = ReiKiloClient.candidatosParaCorrida(
             retry = false, ovhIndice = 0,
         )
-        // Kilo nemotron e BlockRun lightning juntos.
-        assertEquals(0L, c[0].delayMs)
-        assertEquals(0L, c[1].delayMs)
+        // Hedge maximo 3 juntos, um por
+        // provedor, reasoning fora da frente
+        // (QA B3/B5): liquid, laguna-xs, OVH.
+        assertEquals(3, c.count { it.delayMs == 0L })
         assertEquals("Kilo", c[0].provedor)
         assertEquals(
-            "nvidia/nemotron-3.5-lightning:free",
-            c[0].model,
+            "liquid/lfm-3-1.7b:free", c[0].model,
         )
         assertEquals("BlockRun", c[1].provedor)
         assertEquals(
-            "nvidia/nemotron-3.5-lightning",
-            c[1].model,
+            "poolside/laguna-xs-2.1", c[1].model,
         )
-        // OVH rotacionado entra ~2,5s.
         assertEquals("OVHcloud", c[2].provedor)
-        assertEquals(2_500L, c[2].delayMs)
+        assertEquals(0L, c[2].delayMs)
+        assertTrue(
+            c.take(3).none {
+                "reasoning" in it.model ||
+                    "gpt-oss" in it.model ||
+                    "nemotron" in it.model
+            },
+        )
+        // Reservas reais escalonadas curtas,
+        // reasoning por ultimo.
+        assertTrue(
+            c.drop(3).all { it.delayMs in 1..7_200L },
+        )
+        assertTrue(
+            "reasoning" in c.last().model,
+        )
         assertEquals(
             ReiKiloClient.OVH_MODELS[0], c[2].model,
         )
@@ -330,6 +372,7 @@ class ReiKiloClientTest {
         assertEquals(
             ReiKiloClient.OVH_MODELS[1], r[2].model,
         )
+        assertEquals(3, r.count { it.delayMs == 0L })
     }
 
     @Test
@@ -436,10 +479,11 @@ class ReiKiloClientTest {
         )
     }
 
-    // B8: cooldown max(atual, novo), provedor
-    // inteiro Kilo/BlockRun em 429/402, modelo no
-    // OVH, curto em 400/404/vazio/erro, cancelado
-    // nao registra e 402/429 nunca furados.
+    // B8/QA B3: cooldown max(atual, novo) so
+    // no modelo que falhou (reserva do mesmo
+    // provedor livre), curto em
+    // 400/404/vazio/erro, cancelado nao
+    // registra e 402/429 nunca furados.
     @Test
     fun cooldownMaxProvedorECurto() {
         ReiKiloClient.limparCooldowns()
@@ -459,12 +503,13 @@ class ReiKiloClientTest {
                 c[0], agora + 61_000L,
             ),
         )
-        // Provedor inteiro: outro modelo Kilo fora,
-        // BlockRun livre.
+        // QA B3: cooldown so do modelo que
+        // falhou; reserva do mesmo provedor
+        // continua livre (perdedor nao derruba).
         val outroKilo = c.first {
             it.provedor == "Kilo" && it != c[0]
         }
-        assertTrue(
+        assertFalse(
             ReiKiloClient.emCooldown(outroKilo, agora + 1),
         )
         assertFalse(

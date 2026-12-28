@@ -255,10 +255,21 @@ class ReiCaixinhaUiContractTest {
     @Test
     fun `mensagem sem esperar enrich e prefetch de capa`() {
         val fonte = tela()
-        // Parcial do provedor nunca vira mensagem.
-        assertFalse(
-            "streaming parcial visivel",
-            fonte.contains("streamingText"),
+        // QA B1: parcial do vencedor visivel
+        // na tela enquanto gera (sem persistir).
+        assertTrue(
+            "parcial vencedor visivel",
+            fonte.contains("parcialRei"),
+        )
+        assertTrue(
+            fonte.contains("rei-parcial"),
+        )
+        // QA B6: enrich do placeholder antes
+        // de publicar, teto curto.
+        assertTrue(
+            fonte.contains(
+                "Enrich antes de publicar",
+            ),
         )
         // Cards prontos antes do provedor: capa
         // pre-carrega enquanto o texto nao chega.

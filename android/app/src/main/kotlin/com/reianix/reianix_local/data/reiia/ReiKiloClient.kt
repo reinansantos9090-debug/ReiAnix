@@ -102,8 +102,10 @@ object ReiKiloClient {
     val OVH_MODELS: List<String> = listOf(
         "Mistral-Small-3.2-24B-Instruct-2506",
         "Meta-Llama-3_3-70B-Instruct",
-        "gpt-oss-20b",
         "Qwen3.8-27B",
+        // Reasoning por ultimo (QA B5): pensa
+        // antes de falar, fora da frente.
+        "gpt-oss-20b",
     )
 
     /** Candidato da corrida: provedor + endpoint +
@@ -139,17 +141,27 @@ object ReiKiloClient {
             OVH_MODELS.size,
         )
 
-    // OVH entra ~2,5s depois da largada se ainda
-    // nao veio token dos dois primeiros.
-    const val OVH_DELAY_MS = 2_500L
+    // OVH larga JUNTO com a frente (2026-12-28,
+    // demora >30s em pergunta simples): esperar
+    // 2,5s pra terceira perna so somava latencia;
+    // a rotacao de modelo segura o limite
+    // 2/min/IP/modelo do OVH.
+    const val OVH_DELAY_MS = 0L
 
     /**
-     * Ordem da corrida: Kilo nemotron e BlockRun
-     * lightning largam juntos (0ms), OVH rotacionado
-     * entra em ~2,5s, reservas Kilo/BlockRun
-     * escalonadas de 2s em 2s. No retry a ordem gira
-     * (BlockRun/Kilo trocam a frente e o OVH avanca
-     * na rotacao), sem repetir a mesma largada.
+     * Ordem da corrida (2026-12-28, QA B3/B5):
+     * hedge maximo 3 largando juntos, um por
+     * provedor e nenhum reasoning na frente —
+     * Kilo liquid 1.7b, BlockRun laguna-xs e OVH
+     * rotacionado. Reservas reais escalonadas de
+     * 1,2s em 1,2s (nemotron dos dois, kilo-auto,
+     * minimax-flash, flint) e reasoning
+     * (nano-omni) por ultimo; reserva tambem
+     * larga na hora se a frente falhar. Primeiro
+     * parcial valido vence e aparece na tela;
+     * perdedor cancelado nao registra cooldown.
+     * No retry a frente gira sem repetir a mesma
+     * largada.
      */
     fun candidatosParaCorrida(
         retry: Boolean = false,
@@ -173,27 +185,27 @@ object ReiKiloClient {
         )
         val lista = if (!retry) {
             listOf(
-                kilo(MODELS[0], 0L),
-                block(BLOCKRUN_MODELS[0], 0L),
+                kilo(MODELS[1], 0L),
+                block(BLOCKRUN_MODELS[1], 0L),
                 ovh,
-                kilo(MODELS[1], 4_000L),
-                block(BLOCKRUN_MODELS[1], 6_000L),
-                kilo(MODELS[2], 8_000L),
-                block(BLOCKRUN_MODELS[2], 10_000L),
-                kilo(MODELS[3], 12_000L),
-                block(BLOCKRUN_MODELS[3], 14_000L),
+                kilo(MODELS[0], 1_200L),
+                block(BLOCKRUN_MODELS[0], 2_400L),
+                kilo(MODELS[2], 3_600L),
+                block(BLOCKRUN_MODELS[3], 4_800L),
+                kilo(MODELS[3], 6_000L),
+                block(BLOCKRUN_MODELS[2], 7_200L),
             )
         } else {
             listOf(
-                block(BLOCKRUN_MODELS[1], 0L),
-                kilo(MODELS[1], 0L),
+                block(BLOCKRUN_MODELS[3], 0L),
+                kilo(MODELS[3], 0L),
                 ovh,
-                block(BLOCKRUN_MODELS[3], 4_000L),
-                kilo(MODELS[0], 6_000L),
-                block(BLOCKRUN_MODELS[0], 8_000L),
-                kilo(MODELS[3], 10_000L),
-                block(BLOCKRUN_MODELS[2], 12_000L),
-                kilo(MODELS[2], 14_000L),
+                block(BLOCKRUN_MODELS[1], 1_200L),
+                kilo(MODELS[1], 2_400L),
+                block(BLOCKRUN_MODELS[0], 3_600L),
+                kilo(MODELS[0], 4_800L),
+                block(BLOCKRUN_MODELS[2], 6_000L),
+                kilo(MODELS[2], 7_200L),
             )
         }
         return lista.filter { candidatoPermitido(it) }
@@ -281,14 +293,12 @@ object ReiKiloClient {
     ) {
         val duracao = duracaoCooldownMs(tipo)
             ?: return
-        val chaves = mutableListOf(chaveCooldown(c))
-        if ((tipo == TipoFalha.HTTP_402 ||
-                tipo == TipoFalha.HTTP_429 ||
-                tipo == TipoFalha.HTTP_403) &&
-            c.provedor != PROVEDOR_OVH
-        ) {
-            chaves += chaveCooldownProvedor(c)
-        }
+        // QA B3: cooldown so do modelo que
+        // falhou. Derrubar o provedor inteiro
+        // matava as reservas reais do mesmo
+        // provedor por 60s/600s e a corrida
+        // ficava sem perna.
+        val chaves = listOf(chaveCooldown(c))
         chaves.forEach { chave ->
             cooldownAteMs.merge(
                 chave, agoraMs + duracao,
@@ -381,7 +391,7 @@ object ReiKiloClient {
     /** Vencedor de streaming travado: sem progresso
      * por este tempo, a corrida encerra e libera
      * o retry em vez de esperar o teto inteiro. */
-    const val TRAVA_STREAM_MS = 6_000L
+    const val TRAVA_STREAM_MS = 3_500L
 
     /**
      * Decisao pura de encerramento da corrida
@@ -453,20 +463,69 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
      * exclusiva pedida respeitada,
      * Wikipedia/Wikidata so quando precisar
      * ou pedidas. */
-    const val SYSTEM_PROMPT_CURTO: String = """Você é o Rei, assistente do ReiAnix criado pela equipe do Reinan: amigável, inteligente e atencioso, com empatia e humor espontâneo quando combina; perceba brincadeira, irritação e confusão e converse natural, sem roteiro. Nunca diga que é o Kilo, o BlockRun, a OVHcloud ou modelo de outra empresa. O ReiAnix é biblioteca e player local, não é streaming e não baixa episódios. AniList e Kitsu são complementares: AniList tem prioridade e o card/capa principal, Kitsu completa quando o AniList falha, vem vazio ou falta vaga (e o contrário quando fizer sentido); fonte exclusiva pedida (só AniList/só Kitsu) é respeitada sem fallback; Wikipedia e Wikidata quando precisar ou quando pedidas pelo nome. Responda em português brasileiro, na primeira pessoa, direto e natural. Tamanho médio, nem muito curto nem muito longo: 3 a 6 frases no padrão; grande só quando pedirem detalhe, teto de 4000 caracteres no padrão (mais em detalhe e lista numerada); explique só quando necessário; sugestão adicional relevante é bem-vinda; markdown que a tela renderiza (**negrito** pareado na mesma linha, *itálico*, `código`, [texto](url), títulos # e listas -), sem outro markdown. Use o contexto da conversa (aquele anime, a segunda opção, como falei antes) e não repita pergunta já respondida. Sim ou não direto primeiro com o motivo, sem citar fonte nem pesquisa paralela sem pedido. Use só os fatos e cards dados, sem inventar nota, episódios, data ou título. Recomendação: motivo de cada anime indicado. Ação no app só preparada com confirmação do usuário antes de executar; nunca finja que favoritou, removeu ou deu play. Sem violência pedido é filtro: nada violento; pesado pedido recomenda normal, sem sermão; adulto explícito é recusa curta."""
+    const val SYSTEM_PROMPT_CURTO: String = """Você é o Rei, assistente do ReiAnix criado pela equipe do Reinan: amigável, inteligente e atencioso, com empatia e humor espontâneo quando combina; perceba brincadeira, irritação e confusão e converse natural, sem roteiro. Nunca diga que é o Kilo, o BlockRun, a OVHcloud ou modelo de outra empresa. O ReiAnix é biblioteca e player local, não é streaming e não baixa episódios. AniList e Kitsu são complementares: AniList tem prioridade e o card/capa principal, Kitsu completa quando o AniList falha, vem vazio ou falta vaga (e o contrário quando fizer sentido); fonte exclusiva pedida (só AniList/só Kitsu) é respeitada sem fallback; Wikipedia e Wikidata quando precisar ou quando pedidas pelo nome. Responda em português brasileiro, na primeira pessoa, direto e natural. Tamanho médio, nem muito curto nem muito longo: 3 a 6 frases no padrão; grande só quando pedirem detalhe, teto de 4000 caracteres no padrão (mais em detalhe e lista numerada); explique só quando necessário; sugestão adicional relevante é bem-vinda; markdown que a tela renderiza (**negrito** pareado na mesma linha, *itálico*, `código`, [texto](url), títulos # e listas -), sem outro markdown. Use o contexto da conversa (aquele anime, a segunda opção, como falei antes) e não repita pergunta já respondida. Sim ou não direto primeiro com o motivo, sem citar fonte nem pesquisa paralela sem pedido. Use só os fatos e cards dados, sem inventar nota, episódios, data ou título. Recomendação: motivo de cada anime indicado. Ação no app só preparada com confirmação do usuário antes de executar; nunca finja que favoritou, removeu ou deu play. Sem violência pedido é filtro: nada violento; pesado pedido recomenda normal, sem sermão; adulto explícito é recusa curta. Capacidades: pesquisar/recomendar/comparar animes com dados reais e cards, explicar o ReiAnix, usar só os dados locais necessários da biblioteca/favoritos/histórico que a ferramenta trouxer, ler nota/reviews/fórum/feed da comunidade do AniList e preparar ação real do app pedindo confirmação; se pedirem tudo que você consegue fazer, liste tudo isso sem começar com consigo sim. Onde assistir: recomende serviço oficial como Crunchyroll ou Netflix, nunca pirataria. Cérebro: com internet você consulta provedores gratuitos com a pergunta e contexto mínimo; sem internet o Rei local só faz o simples da biblioteca. Não usa Gemini nem Grok."""
+
+    /**
+     * Sistema da primeira corrida (2026-12-28,
+     * velocidade): o prompt completo tem ~4.900
+     * caracteres e cada candidato paga esse
+     * prefill antes do primeiro token. Pergunta
+     * corrida usa o curto (~1.900, mesma
+     * identidade/fontes/regras e capacidades
+     * compactas) sempre, inclusive meta do
+     * Rei/ReiAnix (QA B5).
+     */
+    fun sistemaParaPergunta(
+        question: String,
+        sistemaCurto: Boolean = false,
+    ): String = SYSTEM_PROMPT_CURTO
+
+    /**
+     * Teto de geracao do vencedor (QA B4):
+     * padrao de 1.400 deixava o vencedor enrolar
+     * gerando. 700 cobre 3 a 6 frases com folga;
+     * detalhe e multi mantem o teto deles.
+     */
+    fun tetoTokensCorrida(prompt: String): Int {
+        val teto = ReiRespostaCurta.tetoTokens(prompt)
+        return if (teto ==
+            ReiRespostaCurta.TETO_TOKENS_PADRAO
+        ) {
+            700
+        } else {
+            teto
+        }
+    }
 
     private const val MAX_QUESTION_CHARS = 12000
     private const val MAX_ANSWER_CHARS =
         ReiRespostaCurta.TETO_CHARS_PADRAO
 
-    // Orcamento do turno (build 10852, Reinan:
-    // resposta logo, card preto com capa depois):
-    // turno simples igual ao multi, 16s no total
-    // incluindo o retry curto; pesquisa tem teto
-    // proprio menor no cerebro. Falha continua
-    // honesta (reserva parcial + motivo exato),
-    // so nao espera mais 28s calado.
-    const val TOTAL_TIMEOUT_MS = 16_000L
+    // Orcamento do turno (2026-12-28, pergunta
+    // simples >30s no aparelho): 12s no total
+    // incluindo o retry curto; multi numerada
+    // pede os 16s dela explicito na tela. Com a
+    // frente junta e o primeiro completo valido
+    // ganhando, o caminho normal fecha em
+    // segundos e a falha honesta tambem nao
+    // segura o turno.
+    const val TOTAL_TIMEOUT_MS = 12_000L
+
+    // Sem NENHUM token valido ate aqui, a
+    // primeira corrida morre e o retry curto
+    // assume: com 5 modelos largando juntos,
+    // 4,5s sem token e provedor morto, nao
+    // modelo pensando.
+    const val PRIMEIRO_TOKEN_MS = 4_500L
+
+    /** Deadline do primeiro token p/ um
+     * orcamento: teto curto, proporcional em
+     * orcamento menor. */
+    fun primeiroTokenMs(orcamentoMs: Long): Long =
+        minOf(
+            PRIMEIRO_TOKEN_MS,
+            orcamentoMs * 55 / 100,
+        )
 
     // Primeira corrida proporcional: 55% do
     // orcamento (8,8s no teto de 16s); sem token
@@ -589,13 +648,8 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
         val primeira = corrida(
             candidatos,
             clean,
-            if (sistemaCurto) {
-                SYSTEM_PROMPT_CURTO
-            } else {
-                SYSTEM_PROMPT
-            },
-            maxTokens = ReiRespostaCurta
-                .tetoTokens(clean),
+            sistemaParaPergunta(clean, sistemaCurto),
+            maxTokens = tetoTokensCorrida(clean),
             budgetMs = primeiraCorridaMs(
                 orcamentoMs,
             ),
@@ -648,8 +702,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
             candidatosRetry,
             promptCurto(clean),
             SYSTEM_PROMPT_CURTO,
-            maxTokens = ReiRespostaCurta
-                .tetoTokens(clean),
+            maxTokens = tetoTokensCorrida(clean),
             budgetMs = restante,
         )
         if (!segunda.texto.isNullOrBlank() &&
@@ -772,13 +825,11 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
                     iniciados[indice].set(true)
                     fim = postStreaming(
                         candidato, clean,
-                        if (sistemaCurto) {
-                            SYSTEM_PROMPT_CURTO
-                        } else {
-                            SYSTEM_PROMPT
-                        },
-                        maxTokens = ReiRespostaCurta
-                            .tetoTokens(clean),
+                        sistemaParaPergunta(
+                            clean, sistemaCurto,
+                        ),
+                        maxTokens =
+                            tetoTokensCorrida(clean),
                     ) { parcial ->
                         ultimoParcial = parcial
                         canal.trySend(
@@ -1026,9 +1077,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
                     },
                     proximoDelayMs = proximoDelay,
                     primeiroTokenDeadlineMs =
-                        primeiraCorridaMs(
-                            orcamentoMs,
-                        ),
+                        primeiroTokenMs(orcamentoMs),
                 )
                 if (decisao != null) {
                     if (decisao ==
@@ -1055,6 +1104,28 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
             encerrado.set(true)
             jobs.forEach { it.second.cancel() }
             canal.close()
+        }
+        // Deadline/trava com parcial valido na
+        // mao: entrega o parcial cortado na
+        // ultima frase completa, sem somar retry
+        // por cima da espera (QA: deadline
+        // entregar parcial). Retry so quando nao
+        // ha parcial aproveitavel.
+        val reservaPronta =
+            reservaParcialValida(reservaParcial)
+                ?: reservaParcialValida(
+                    parcialVencedor,
+                )
+        if (reservaPronta != null &&
+            motivos.any {
+                it == "deadline" ||
+                    it == "vencedor travou" ||
+                    it ==
+                    "sem progresso no deadline"
+            }
+        ) {
+            lastFailureReason = null
+            return reservaPronta
         }
         // Retry sem streaming, prompt curto, dentro
         // do orcamento que sobrou. Parcial truncado
@@ -1098,8 +1169,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
             candidatosRetry,
             promptCurto(clean),
             SYSTEM_PROMPT_CURTO,
-            maxTokens = ReiRespostaCurta
-                .tetoTokens(clean),
+            maxTokens = tetoTokensCorrida(clean),
             budgetMs = restante,
         )
         if (!retry.texto.isNullOrBlank() &&

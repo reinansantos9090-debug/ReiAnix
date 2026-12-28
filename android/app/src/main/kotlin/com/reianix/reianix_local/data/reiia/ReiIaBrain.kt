@@ -5509,10 +5509,44 @@ class ReiIaBrain(
         )
         val vistos = mutableSetOf<String>()
         val cards = mutableListOf<AiAnimeCard>()
-        for (m in Regex(
+        // Card fallback sem negrito (QA B6):
+        // modelo que lista sem **titulo** nao
+        // deixa a recomendacao sem card: linha
+        // de lista/numerada e titulo entre aspas
+        // viram candidato, mesma validacao.
+        val candidatos = Regex(
             """\*\*([^*\n]{2,90})\*\*""",
-        ).findAll(resposta)) {
-            var titulo = m.groupValues[1].trim()
+        ).findAll(resposta)
+            .map { it.groupValues[1] }
+            .toList()
+            .ifEmpty {
+                val deLista = resposta
+                    .lineSequence()
+                    .mapNotNull { linha ->
+                        Regex(
+                            """^\s*(?:[-•]|\d{1,2}[.)])\s+(.+)$""",
+                        ).find(linha)
+                            ?.groupValues?.get(1)
+                    }
+                    .map { item ->
+                        item.split(
+                            Regex(
+                                """\s+[-—]\s+""",
+                            ),
+                        ).first().trim()
+                    }
+                    .filter { it.length in 2..60 }
+                    .toList()
+                deLista.ifEmpty {
+                    Regex(
+                        """["“]([^"”\n]{2,60})["”]""",
+                    ).findAll(resposta)
+                        .map { it.groupValues[1] }
+                        .toList()
+                }
+            }
+        for (candidato in candidatos) {
+            var titulo = candidato.trim()
                 .replace(
                     Regex("""^\d{1,2}[.)]\s*"""),
                     "",
@@ -7461,7 +7495,16 @@ class ReiIaBrain(
                 diretoFalhouEmMs!! -
                     inicioTurnoMs >
                     orcamentoDiretoMs
-            if (!diretoFalhouTarde) {
+            // Orcamento unico do turno (QA B2):
+            // segunda chamada de provedor so se o
+            // direto falhou bem cedo (<=3s); senao
+            // ferramenta so busca card dentro do
+            // deadline e a resposta e honesta com
+            // os cards, sem somar outra espera.
+            if (!diretoFalhouTarde &&
+                diretoFalhouEmMs!! -
+                    inicioTurnoMs <= 3_000L
+            ) {
                 kiloTentado = false
             }
         }
@@ -7616,12 +7659,15 @@ class ReiIaBrain(
         // janela nova sem limite.
         val deadlinePesquisaMs =
             diretoFalhouEmMs?.let { falha ->
+                // Orcamento unico (QA B2): turno
+                // inteiro teto de 15s; ferramenta
+                // pos-direto fecha em inicio+10s
+                // pra sobrar provedor dentro do
+                // mesmo orcamento, nunca janela
+                // nova somando 23s+.
                 minOf(
                     falha + FERRAMENTA_SIMPLES_MS,
-                    inicioTurnoMs +
-                        orcamentoDiretoMs +
-                        FERRAMENTA_SIMPLES_MS +
-                        9_000L,
+                    inicioTurnoMs + 10_000L,
                 )
             } ?: (inicioTurnoMs +
                 FERRAMENTA_SIMPLES_MS)
@@ -7775,7 +7821,7 @@ class ReiIaBrain(
         // bom, o incompativel simplesmente sai no
         // filtro abaixo, sem pesquisar tudo de novo.
         if (tool != null && !privadaTurno &&
-            !diretoFalhouTarde &&
+            diretoFalhouEmMs == null &&
             !semAniList &&
             tituloCitadoOpiniao(qNormFontes) == null &&
             !pedidoKitsu(qNormFontes) &&
@@ -7992,7 +8038,7 @@ class ReiIaBrain(
         // episodios, formato, ano, nota) e troca
         // pelos novos; sem pool novo, mantem.
         if (tool != null && tool.cards.isNotEmpty() &&
-            !diretoFalhouTarde &&
+            diretoFalhouEmMs == null &&
             !privadaTurno && !semAniList &&
             tituloCitadoOpiniao(qNormFontes) == null &&
             reusoCards == null &&
@@ -8193,9 +8239,32 @@ class ReiIaBrain(
         notificarCardsProntos(
             tool?.cards.orEmpty(),
         )
-        val resposta = kiloPerguntar(
-            rawQuestion, session, tool,
-        )?.let {
+        val resposta = (
+            if (diretoFalhouEmMs != null) {
+                // Orcamento unico (QA B2): segunda
+                // chamada so dentro do restante
+                // ate inicio+15s do turno.
+                val restanteTurnoMs =
+                    inicioTurnoMs + 15_000L -
+                        System.currentTimeMillis()
+                if (restanteTurnoMs < 2_500L) {
+                    null
+                } else {
+                    withTimeoutOrNull(
+                        restanteTurnoMs,
+                    ) {
+                        kiloPerguntar(
+                            rawQuestion, session,
+                            tool,
+                        )
+                    }
+                }
+            } else {
+                kiloPerguntar(
+                    rawQuestion, session, tool,
+                )
+            }
+            )?.let {
             ReiRespostaCurta.limparFonteNaoPedida(
                 it, rawQuestion,
             )

@@ -712,4 +712,35 @@ class ReiModeloPrimeiroCardPretoTest {
             confirmado.coverUrl,
         )
     }
+
+    @Test
+    fun recomendacaoSemNegritoGeraCardFallback() {
+        // QA B6: lista sem **titulo** nao deixa
+        // a recomendacao sem card.
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val r = runBlocking {
+            brain(gw) {
+                "Eu indico esses:\n" +
+                    "- Horimiya - romance leve " +
+                    "e direto.\n" +
+                    "- Kaguya-sama: Love is War " +
+                    "- guerra mental engracada.\n" +
+                    "- Your Lie in April - " +
+                    "emociona com musica."
+            }.reply(
+                "recomenda um anime",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(
+            "cards=" + r.cards.map { it.title },
+            listOf(
+                "Horimiya",
+                "Kaguya-sama: Love is War",
+                "Your Lie in April",
+            ),
+            r.cards.map { it.title },
+        )
+    }
 }

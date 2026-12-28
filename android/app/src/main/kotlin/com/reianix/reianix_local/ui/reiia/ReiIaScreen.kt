@@ -387,8 +387,13 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var thinkingLong by remember { mutableStateOf(false) }
-    // Sem texto parcial visivel: pensando ate
-    // a mensagem final com os cards juntos.
+    // Parcial do vencedor visivel (QA B1):
+    // texto do Rei aparecendo enquanto gera,
+    // sem persistir; a mensagem final com os
+    // cards substitui o parcial.
+    var parcialRei by remember {
+        mutableStateOf("")
+    }
     LaunchedEffect(busy) {
         thinkingLong = false
         if (busy) {
@@ -808,6 +813,7 @@ draft = ""
         searching = reiQuestionLooksLikeSearch(question)
         celebrating = false
         busy = true
+        parcialRei = ""
         turnId += 1
         val myTurn = turnId
         val onlineTurno =
@@ -835,10 +841,18 @@ draft = ""
                         session.copy(history = current.messages.takeLast(60)),
                         withUser.memories,
                         true,
-                        // Parcial do provedor nunca
-                        // vira mensagem visivel:
-                        // pensando ate o final.
-                        onKiloPartial = { },
+                        // Parcial do vencedor na
+                        // tela na hora (QA B1):
+                        // so do turno atual, sem
+                        // persistir; final substitui.
+                        onKiloPartial = { parcial ->
+                            if (myTurn == turnId &&
+                                parcial.length >
+                                parcialRei.length
+                            ) {
+                                parcialRei = parcial
+                            }
+                        },
                         onCardsReady = { cards ->
                             prefetchJobs +=
                                 scope.launch {
@@ -921,8 +935,56 @@ draft = ""
                 // publica ja com os cards da
                 // resposta; enrich/prefetch rodam
                 // depois e so trocam a capa.
-                val cardsMensagem = reply.cards
+                var cardsMensagem = reply.cards
                     .take(REI_MAX_CARDS)
+                // Enrich antes de publicar (QA B6):
+                // placeholder preto/fallback tenta
+                // resolver identidade+capa em ate
+                // 1,2s antes da mensagem final (o
+                // parcial ja esta visivel, nao e
+                // espera calada); estourou, publica
+                // preto e o patch pos-publicacao
+                // continua igual.
+                if (cardsMensagem.any {
+                        it.ehPlaceholderReiResolvivel()
+                    }
+                ) {
+                    val perguntaNormPre =
+                        AiLibraryGateway.normalize(
+                            question,
+                        )
+                    val enriquecidos =
+                        withTimeoutOrNull(1_200L) {
+                            runCatching {
+                                gatewayForCardsDeferred
+                                    .await()
+                                    .enrichCards(
+                                        cardsMensagem,
+                                        session.context
+                                            .language
+                                            ?: "pt",
+                                        ReiFontes
+                                            .shikimoriPermitido(
+                                                perguntaNormPre,
+                                            ),
+                                        ReiFontes
+                                            .fallbackAniListPermitido(
+                                                perguntaNormPre,
+                                            ),
+                                        ReiFontes
+                                            .fallbackKitsuPermitido(
+                                                perguntaNormPre,
+                                            ),
+                                    )
+                            }.getOrNull()
+                        }
+                    if (enriquecidos != null &&
+                        enriquecidos.size ==
+                        cardsMensagem.size
+                    ) {
+                        cardsMensagem = enriquecidos
+                    }
+                }
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
@@ -1375,6 +1437,7 @@ draft = ""
                     busy = false
                     thinkingLong = false
                     searching = false
+                    parcialRei = ""
                     job = null
                 }
             }
@@ -1455,6 +1518,7 @@ draft = ""
             window = window,
             listState = listState,
             busy = busy,
+            parcialRei = parcialRei,
             thinkingLong = thinkingLong,
             searchShown = searchShown,
             celebrating = celebrating,
@@ -1484,6 +1548,7 @@ draft = ""
                 turnId += 1
                 job?.cancel()
                 job = null
+                parcialRei = ""
                 busy = false
                 thinkingLong = false
                 searching = false
@@ -2564,6 +2629,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
     window: ReiIaHistoryWindow.Window,
     listState: androidx.compose.foundation.lazy.LazyListState,
     busy: Boolean,
+    parcialRei: String,
     thinkingLong: Boolean,
     searchShown: Boolean,
     celebrating: Boolean,
@@ -2828,7 +2894,28 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                 },
             )
         }
-        if (busy) {
+        if (busy && parcialRei.isNotBlank()) {
+            // Parcial vencedor visivel (QA B1):
+            // mesmo texto largo do Rei, sem bolha,
+            // crescendo enquanto gera.
+            item(key = "rei-parcial") {
+                Text(
+                    parcialRei,
+                    style = ReiAnixTokens
+                        .TypographyTokens.body.copy(
+                            fontFamily =
+                                FontFamily.SansSerif,
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp,
+                        ),
+                    color = MaterialTheme
+                        .colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                )
+            }
+        } else if (busy) {
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
