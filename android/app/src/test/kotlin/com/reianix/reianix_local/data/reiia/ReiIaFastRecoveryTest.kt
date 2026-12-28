@@ -29,7 +29,7 @@ class ReiIaFastRecoveryTest {
         )
 
         val reply = brain.reply(
-            "Explique por que Kaguya-sama: Love is War é conhecido como comédia romântica.",
+            "Kaguya-sama: Love is War é bom?",
             ReiIaPersonality.AMIGAVEL,
             ReiIaSession(),
             emptyList(),
