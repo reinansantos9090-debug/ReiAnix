@@ -90,6 +90,35 @@ class ReiVelocidadeMultiTest {
     }
 
     @Test
+    fun negacaoIrmaNaoSomeDoContexto() {
+        // Print 2026-12-28: pessoa disse que
+        // a irma NAO gostou muito e o Rei
+        // entendeu que gostou, porque o
+        // marcador privado apagava a fala
+        // do resumo. Negacao preservada,
+        // parente anonimizado.
+        val hist = listOf(
+            ReiIaMessage(
+                "1", true,
+                "minha irmã não gostou " +
+                    "muito desse anime",
+            ),
+        )
+        val resumo = ReiContextoConversa
+            .resumoMinimo(
+                hist, "e agora?", null,
+            )
+        assertTrue(
+            "negacao no resumo: $resumo",
+            resumo.contains("não gostou"),
+        )
+        assertTrue(
+            "sem parente cru: $resumo",
+            !resumo.contains("irmã"),
+        )
+    }
+
+    @Test
     fun tetoTokensMultiSemTextao() {
         val prompt = "Pergunta atual: são 7 " +
             "perguntas numeradas numa " +

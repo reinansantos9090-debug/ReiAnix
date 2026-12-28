@@ -543,6 +543,68 @@ object ReiContextoConversa {
             mensagem.cards.all { cardPublico(it) }
     }
 
+    /** Contexto familiar anonimo (print
+     * 2026-12-28: "minha irma nao gostou
+     * muito" sumia do resumo pelo marcador
+     * privado e o modelo entendeu o
+     * contrario, que ela gostou). Fala da
+     * pessoa sobre parente + anime entra
+     * anonimizada (ela/ele), negacao
+     * preservada; biblioteca/favoritos/
+     * memoria continuam fora. */
+    private fun contextoFamiliarAnonimo(
+        mensagem: ReiIaMessage,
+    ): Boolean {
+        if (!mensagem.fromUser) return false
+        val t = ReiRespostaCurta.norm(
+            mensagem.text,
+        )
+        if (t.isBlank()) return false
+        if (ReiFontes.rotaPrivada(t)) {
+            return false
+        }
+        if (fatoPessoal.containsMatchIn(t)) {
+            return false
+        }
+        if (!vocabAnime.containsMatchIn(t) &&
+            !Regex(
+                "\\b(gostou|gosta|curtiu|" +
+                    "adorou|odiou|assistiu|viu)\\b",
+            ).containsMatchIn(t)
+        ) return false
+        // So marcador familiar passa; outro
+        // marcador privado continua vetando.
+        val semFamilia = t
+            .replace("minha irma", "ela")
+            .replace("meu irmao", "ele")
+            .replace("minha mae", "ela")
+            .replace("meu pai", "ele")
+            .replace("minha familia", "eles")
+        if (semFamilia == t) return false
+        return !marcadorPrivado
+            .containsMatchIn(semFamilia)
+    }
+
+    private fun anonimizarFamilia(
+        texto: String,
+    ): String = texto
+        .replace(
+            Regex("(?i)minha irm[aã]"), "ela",
+        )
+        .replace(
+            Regex("(?i)meu irm[aã]o"), "ele",
+        )
+        .replace(
+            Regex("(?i)minha m[aã]e"), "ela",
+        )
+        .replace(
+            Regex("(?i)meu pai"), "ele",
+        )
+        .replace(
+            Regex("(?i)minha fam[ií]lia"),
+            "eles",
+        )
+
     /**
      * Resumo minimo: ultimas 3 trocas (ate 6
      * falas, truncadas), opcao ordinal resolvida
@@ -557,7 +619,10 @@ object ReiContextoConversa {
     ): String {
         val uteis = historico
             .filter { it.text.isNotBlank() }
-            .filter { falaPermitida(it) }
+            .filter {
+                falaPermitida(it) ||
+                    contextoFamiliarAnonimo(it)
+            }
             .takeLast(6)
         if (uteis.isEmpty()) return ""
         val partes = mutableListOf<String>()
@@ -593,9 +658,10 @@ object ReiContextoConversa {
                 "Rei"
             }
             partes += "$quem: " +
-                m.text.replace(
-                    Regex("\\s+"), " ",
-                ).trim().take(280)
+                anonimizarFamilia(m.text)
+                    .replace(
+                        Regex("\\s+"), " ",
+                    ).trim().take(280)
         }
         return partes.joinToString(" ")
             .take(2200)
