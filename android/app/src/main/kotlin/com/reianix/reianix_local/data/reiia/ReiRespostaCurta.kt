@@ -434,12 +434,15 @@ object ReiRespostaCurta {
         val perguntaDeOpiniao = listOf(
             "vale a pena", "vale assistir", "vale ver",
             "e bom", "eh bom", "e boa", "eh boa",
-            "compensa assistir", "compensa ver",
+            "compensa assistir", "compensa ver", "presta",
+            "o que acha", "o que voce acha", "o que vc acha",
         ).any { it in q }
         if (!perguntaDeOpiniao) return null
         if (listOf(
-                "nao gosto", "nao quero", "sem ", "evita",
-                "prefiro", "gosto de", "nao curto",
+                "nao gosto", "nao quero", "nao curto",
+                "sem romance", "sem violencia", "sem violência",
+                "sem gore", "sem ecchi", "sem harem", "sem terror",
+                "evita", "prefiro", "gosto de",
                 "personagem", "episodio", "sinopse",
                 "temporada", "onde assistir", "qual a nota",
                 "por que", "porque", "mas ",
