@@ -248,4 +248,42 @@ class ReiAnixKitsuCatalogProviderTest {
         assertTrue((result as ReiAnixCatalogResult.Failure).error is ReiAnixCatalogError.InvalidResponse)
     }
 
+    @Test
+    fun discoverParsesCategoriesSubtypeAndGenres() = runBlocking {
+        val transport = FakeTransport(
+            ReiAnixCatalogHttpResponse(200, """
+                {"data":[{"id":"42","type":"anime",
+                  "attributes":{"canonicalTitle":"Romance Drama TV",
+                    "subtype":"TV","episodeCount":12,
+                    "averageRating":"84.0","status":"finished",
+                    "startDate":"2020-01-01"},
+                  "relationships":{"categories":{"data":[
+                    {"type":"categories","id":"1"},
+                    {"type":"categories","id":"2"}]}}}],
+                 "included":[
+                  {"id":"1","type":"categories",
+                   "attributes":{"title":"Romance"}},
+                  {"id":"2","type":"categories",
+                   "attributes":{"title":"Drama"}}]}
+            """.trimIndent(), emptyMap()),
+        )
+        val result = ReiAnixKitsuCatalogProvider(transport)
+            .discoverAnime(
+                categories = listOf("Romance", "Drama"),
+                subtype = "tv",
+                limit = 20,
+                offset = 20,
+            )
+        assertTrue(result is ReiAnixCatalogResult.Success)
+        val anime = (result as ReiAnixCatalogResult.Success)
+            .value.single()
+        assertEquals("TV", anime.format)
+        assertEquals(12, anime.episodes)
+        assertEquals(listOf("Romance", "Drama"), anime.genres)
+        val url = transport.requestedUrl.orEmpty()
+        assertTrue(url.contains("filter%5Bcategories%5D=romance%2Cdrama"))
+        assertTrue(url.contains("filter%5Bsubtype%5D=tv"))
+        assertTrue(url.contains("include=categories"))
+        assertTrue(url.contains("page%5Boffset%5D=20"))
+    }
 }

@@ -690,7 +690,10 @@ private fun AniListSearchResults(
                         contentDescription = stringResource(R.string.a11y_cover, anime.preferredTitle),
                         modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
                         identity = "anilist:" + anime.id,
-                        externalUrl = anime.coverExtraLargeUrl ?: anime.coverLargeUrl,
+                        // extraLarge pode não existir no CDN; large/banner são a reserva.
+                        externalUrl = anime.coverExtraLargeUrl ?: anime.coverLargeUrl ?: anime.bannerUrl,
+                        fallbackExternalUrl = anime.coverLargeUrl ?: anime.bannerUrl,
+                        secondFallbackExternalUrl = anime.bannerUrl,
                     )
                     Spacer(modifier = Modifier.height(ReiAnixTokens.Spacing.sm))
                     Text(

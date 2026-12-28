@@ -6,6 +6,7 @@ plugins {
     id("com.google.android.gms.oss-licenses-plugin")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 val reianixEnableR8 = providers.gradleProperty("reianixEnableR8")
@@ -130,6 +131,16 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // R20: mensagem do assert + stdout no log do CI
+        // (sem isso falha de harness e cega).
+        unitTests.all {
+            it.testLogging {
+                events("failed")
+                exceptionFormat =
+                    org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStandardStreams = true
+            }
+        }
     }
 
     defaultConfig {
@@ -255,6 +266,14 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:$coilVersion")
     implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Experimentos permanentes do Rei (2026-12-25):
+    // FuzzyKot (MIT, AAR 36 KB) parte do app normal.
+    "implementation"("com.github.terrakok:fuzzykot:1.0.0") {
+        exclude(group = "org.jetbrains.kotlin")
+    }
+    "testImplementation"("com.github.terrakok:fuzzykot:1.0.0") {
+        exclude(group = "org.jetbrains.kotlin")
+    }
     implementation("androidx.compose.material3:material3")
     // Backdrop-only glass blur for the floating navigation; compatible with Kotlin 2.2.
     implementation("dev.chrisbanes.haze:haze:1.6.10")
@@ -276,6 +295,13 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test")
     androidTestImplementation("androidx.navigation:navigation-testing:2.9.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Bibliotecas do Rei pedidas pelo Reinan (2026-12-26):
+    // SQLite FTS5, JTokkit, DataStore e Kotlinx Serialization.
+    implementation("androidx.sqlite:sqlite-ktx:2.5.0")
+    implementation("androidx.sqlite:sqlite-framework:2.5.0")
+    implementation("com.knuddels:jtokkit:1.1.0")
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.work:work-runtime-ktx:2.11.1")

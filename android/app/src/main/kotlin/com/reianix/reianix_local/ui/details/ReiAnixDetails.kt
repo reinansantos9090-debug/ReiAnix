@@ -981,7 +981,9 @@ private fun ColumnScope.ReiAnixDetailsReady(
                 Row(
                     modifier = Modifier.fillMaxWidth()
                         .height(selectionToolbarHeight)
-                        .padding(horizontal = 12.dp),
+                        // Respiro a direita: o Rei flutuante global nao
+                        // cobre a ultima acao da selecao.
+                        .padding(start = 12.dp, end = 88.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

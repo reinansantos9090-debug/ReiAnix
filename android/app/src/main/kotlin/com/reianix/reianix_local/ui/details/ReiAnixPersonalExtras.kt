@@ -705,14 +705,24 @@ fun ReiAnixMetadataCharacters(
             items(characters, key = { it.id }) { character ->
                 val coordinates = remember(character.id) { arrayOfNulls<LayoutCoordinates>(1) }
                 val loadedPortrait = remember(character.id, character.imageUrl) { arrayOfNulls<coil3.Image>(1) }
+                // Se a variante medium falhar no CDN, tenta a large em vez
+                // de deixar o círculo vazio com só o nome embaixo.
+                var portraitModel by remember(character.id, character.imageUrl, character.largeImageUrl) {
+                    mutableStateOf(character.imageUrl ?: character.largeImageUrl)
+                }
                 Column(
                     modifier = Modifier.width(cardWidth),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     AsyncImage(
-                        model = character.imageUrl,
+                        model = portraitModel,
                         onSuccess = { loadedPortrait[0] = it.result.image },
+                        onError = {
+                            if (portraitModel != character.largeImageUrl) {
+                                portraitModel = character.largeImageUrl
+                            }
+                        },
                         contentDescription = stringResource(R.string.a11y_character, character.name),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(portraitSize).clip(CircleShape)
@@ -785,7 +795,7 @@ private fun CharacterVoicePreview(
     com.reianix.reianix_local.ui.ReiAnixCharacterPreview(
         title = character.name,
         imageUrl = character.imageUrl,
-        largeImageUrl = details?.largeImageUrl,
+        largeImageUrl = details?.largeImageUrl ?: character.largeImageUrl,
         initialImage = initialImage,
         anchor = anchor,
         onDismiss = onDismiss,
@@ -821,8 +831,14 @@ private fun CharacterVoiceActors(actors: List<ReiAnixVoiceActor>) {
                 ) {
                     Box(Modifier.size(62.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)),
                         contentAlignment = Alignment.Center) {
+                        var actorModel by remember(actor.id, actor.imageUrl, actor.largeImageUrl) {
+                            mutableStateOf(actor.imageUrl ?: actor.largeImageUrl)
+                        }
                         AsyncImage(
-                            model = actor.imageUrl.takeIf { allowRemote },
+                            model = actorModel.takeIf { allowRemote },
+                            onError = {
+                                if (actorModel != actor.largeImageUrl) actorModel = actor.largeImageUrl
+                            },
                             contentDescription = actor.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(62.dp).clip(CircleShape),

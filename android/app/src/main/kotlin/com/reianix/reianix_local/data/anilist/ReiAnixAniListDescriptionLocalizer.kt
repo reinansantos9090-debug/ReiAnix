@@ -41,33 +41,54 @@ class ReiAnixAniListDescriptionLocalizer(
     private val keyLocks = ConcurrentHashMap<String, Mutex>()
 
     suspend fun localizeToPtBr(description: String, sourceLanguage: String? = null): String? =
-        withContext(Dispatchers.IO) { localizeToPtBrOnIo(description, sourceLanguage) }
+        localizeTo(description, TARGET_LANGUAGE, sourceLanguage)
 
-    private suspend fun localizeToPtBrOnIo(description: String, sourceLanguage: String?): String? {
+    /**
+     * Traduz para o idioma alvo ("pt-BR" ou "en"): comunidade do AniList
+     * responde no idioma de quem perguntou. Já no idioma alvo = original.
+     */
+    suspend fun localizeTo(
+        description: String,
+        targetLanguage: String,
+        sourceLanguage: String? = null,
+    ): String? = withContext(Dispatchers.IO) {
+        localizeOnIo(description, targetLanguage, sourceLanguage)
+    }
+
+    private suspend fun localizeOnIo(
+        description: String,
+        targetLanguage: String,
+        sourceLanguage: String?,
+    ): String? {
+        val target = if (targetLanguage.startsWith("en")) "en" else TARGET_LANGUAGE
         val original = normalizeDescription(description)
         if (original.isEmpty()) return null
 
         var source = normalizeSourceLanguage(sourceLanguage)
         if (source == "unknown") source = detectDescriptionLanguage(original).first
-        if (source == "unknown") return null
-        if (source == "pt") {
+        // Resumo curto de review nem sempre detecta: comunidade é
+        // majoritariamente inglês, então tenta inglês como fonte.
+        if (source == "unknown") source = "en"
+        if ((target == TARGET_LANGUAGE && source == "pt") ||
+            (target == "en" && source == "en")
+        ) {
             cacheEntry(
                 cacheKey(original, source),
                 JSONObject()
                     .put("status", "not_needed")
                     .put("translated", original)
-                    .put("source_language", "pt")
-                    .put("target_language", TARGET_LANGUAGE)
+                    .put("source_language", source)
+                    .put("target_language", target)
                     .put("updated_at", epochSeconds()),
             )
             return original
         }
 
-        val key = cacheKey(original, source)
+        val key = cacheKey(original, source, target)
         val lock = keyLocks.getOrPut(key) { Mutex() }
         return try {
             lock.withLock {
-                cachedTranslation(original, source)?.let { return@withLock it }
+                cachedTranslation(original, source, target)?.let { return@withLock it }
                 val now = epochSeconds()
                 val existing = readCacheEntry(key)
                 val retryAfter = existing?.optDouble("retry_after", 0.0) ?: 0.0
@@ -75,10 +96,10 @@ class ReiAnixAniListDescriptionLocalizer(
                     return@withLock null
                 }
 
-                val translated = translationPermits.withPermit { translateDescription(original, source) }
+                val translated = translationPermits.withPermit { translateDescription(original, source, target) }
                 if (translated != null &&
                     isValidTranslation(original, translated) &&
-                    isPtBrDescription(translated)
+                    isTargetLanguage(translated, target)
                 ) {
                     cacheEntry(
                         key,
@@ -86,7 +107,7 @@ class ReiAnixAniListDescriptionLocalizer(
                             .put("status", "ok")
                             .put("translated", translated)
                             .put("source_language", source)
-                            .put("target_language", TARGET_LANGUAGE)
+                            .put("target_language", target)
                             .put("updated_at", epochSeconds()),
                     )
                     translated
@@ -97,7 +118,7 @@ class ReiAnixAniListDescriptionLocalizer(
                         JSONObject()
                             .put("status", "failed")
                             .put("source_language", source)
-                            .put("target_language", TARGET_LANGUAGE)
+                            .put("target_language", target)
                             .put("updated_at", epochSeconds())
                             .put("retry_after", epochSeconds() + FAILED_RETRY_WINDOW_SECONDS),
                     )
@@ -224,7 +245,7 @@ class ReiAnixAniListDescriptionLocalizer(
         }
     }
 
-    private suspend fun translateDescription(original: String, source: String): String? {
+    private suspend fun translateDescription(original: String, source: String, target: String = TARGET_LANGUAGE): String? {
         val paragraphs = original.split("\n\n").filter(String::isNotBlank)
         if (paragraphs.isEmpty()) return null
         val translatedParagraphs = mutableListOf<String>()
@@ -232,7 +253,7 @@ class ReiAnixAniListDescriptionLocalizer(
             val chunks = splitUtf8Chunks(paragraph, MAX_TRANSLATION_BYTES) ?: return null
             val translatedChunks = mutableListOf<String>()
             for (chunk in chunks) {
-                val translated = translateChunk(chunk, source) ?: return null
+                val translated = translateChunk(chunk, source, target) ?: return null
                 translatedChunks += translated
             }
             translatedParagraphs += translatedChunks.joinToString(" ")
@@ -240,27 +261,27 @@ class ReiAnixAniListDescriptionLocalizer(
         return normalizeDescription(translatedParagraphs.joinToString("\n\n"))
     }
 
-    private suspend fun translateChunk(text: String, source: String): String? {
+    private suspend fun translateChunk(text: String, source: String, target: String = TARGET_LANGUAGE): String? {
         val encodedText = URLEncoder.encode(text, Charsets.UTF_8.name())
-        val langPair = URLEncoder.encode("$source|$TARGET_LANGUAGE", Charsets.UTF_8.name())
+        val langPair = URLEncoder.encode("$source|$target", Charsets.UTF_8.name())
         val url = "$TRANSLATION_ENDPOINT?q=$encodedText&langpair=$langPair&mt=1"
         var attempt = 0
         while (attempt < MAX_TRANSLATION_ATTEMPTS) {
             attempt++
             // Reserve before every attempt, including retries. Cache hits never spend quota.
-            if (!translationQuota.reserve(text.toByteArray(Charsets.UTF_8).size)) return null
+            if (!translationQuota.reserve(text.toByteArray(Charsets.UTF_8).size)) return googleTranslateChunk(text, source, target)
             val response = try {
                 transport.get(url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: IOException) {
-                return null
+                return googleTranslateChunk(text, source, target)
             } catch (_: Exception) {
-                return null
+                return googleTranslateChunk(text, source, target)
             }
             if (response.statusCode == 429 || response.statusCode == 403) {
                 translationQuota.pause(response.retryAfterSeconds)
-                return null
+                return googleTranslateChunk(text, source, target)
             }
             if (response.statusCode !in 200..299) {
                 // Retry only when the service explicitly asks the client to wait.
@@ -273,7 +294,7 @@ class ReiAnixAniListDescriptionLocalizer(
                     delay(retryAfter * 1000L)
                     continue
                 }
-                return null
+                return googleTranslateChunk(text, source, target)
             }
             val translated = try {
                 val payload = JSONObject(response.body)
@@ -284,7 +305,7 @@ class ReiAnixAniListDescriptionLocalizer(
                     }
                     // The translation endpoint returned an application-level failure
                     // without an HTTP Retry-After header. Do not add speculative delays.
-                    return null
+                    return googleTranslateChunk(text, source, target)
                 }
                 payload.optJSONObject("responseData")?.optString("translatedText")
                     ?.takeIf(String::isNotBlank)
@@ -292,10 +313,53 @@ class ReiAnixAniListDescriptionLocalizer(
                 null
             }
             if (translated != null && isValidTranslation(text, translated)) return normalizeDescription(translated)
+            return googleTranslateChunk(text, source, target)
+        }
+        return googleTranslateChunk(text, source, target)
+    }
+
+    /**
+     * Fallback sem cota quando o MyMemory falha ou a cota diária acaba
+     * (reviews em inglês no aparelho, 2026-12-22): mesmo texto público da
+     * comunidade, validado igual antes de usar.
+     */
+    private suspend fun googleTranslateChunk(text: String, source: String, target: String): String? {
+        val encoded = URLEncoder.encode(text, Charsets.UTF_8.name())
+        val url = "https://translate.googleapis.com/translate_a/single" +
+            "?client=gtx&sl=$source&tl=$target&dt=t&q=$encoded"
+        val response = try {
+            transport.get(url)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             return null
         }
-        return null
+        if (response.statusCode !in 200..299) return null
+        val translated = try {
+            val segments = JSONArray(response.body).optJSONArray(0) ?: return null
+            buildString {
+                for (i in 0 until segments.length()) {
+                    append(segments.optJSONArray(i)?.optString(0).orEmpty())
+                }
+            }.takeIf(String::isNotBlank)
+        } catch (_: Exception) {
+            null
+        }
+        return translated
+            ?.takeIf { isValidTranslation(text, it) }
+            ?.let { normalizeDescription(it) }
     }
+
+    private fun isTargetLanguage(text: String, target: String): Boolean =
+        if (target == "en") {
+            detectDescriptionLanguage(text).first == "en" ||
+                Regex("[\\p{L}]+").findAll(text.lowercase(Locale.ROOT))
+                    .map { it.value }.toSet()
+                    .intersect(setOf("the", "and", "with", "this", "that", "for", "story", "anime"))
+                    .size >= 2
+        } else {
+            isPtBrDescription(text)
+        }
 
     private fun splitUtf8Chunks(paragraph: String, maxBytes: Int): List<String>? {
         val words = paragraph.trim().split(Regex("\\s+")).filter(String::isNotBlank)
@@ -320,11 +384,11 @@ class ReiAnixAniListDescriptionLocalizer(
         return chunks
     }
 
-    private suspend fun cachedTranslation(original: String, source: String): String? {
-        val entry = readCacheEntry(cacheKey(original, source)) ?: return null
+    private suspend fun cachedTranslation(original: String, source: String, target: String = TARGET_LANGUAGE): String? {
+        val entry = readCacheEntry(cacheKey(original, source, target)) ?: return null
         if (entry.optString("status") != "ok") return null
         val translated = normalizeDescription(entry.optString("translated"))
-        return translated.takeIf { isValidTranslation(original, it) && isPtBrDescription(it) }
+        return translated.takeIf { isValidTranslation(original, it) && isTargetLanguage(it, target) }
     }
 
     private suspend fun readCacheEntry(key: String): JSONObject? = cacheMutex.withLock {
@@ -406,8 +470,8 @@ class ReiAnixAniListDescriptionLocalizer(
         }
     }
 
-    private fun cacheKey(description: String, source: String): String {
-        val material = "$source|$TARGET_LANGUAGE|$description"
+    private fun cacheKey(description: String, source: String, target: String = TARGET_LANGUAGE): String {
+        val material = "$source|$target|$description"
         return MessageDigest.getInstance("SHA-256")
             .digest(material.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }

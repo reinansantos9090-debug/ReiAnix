@@ -1,0 +1,750 @@
+package com.reianix.reianix_local.data.reiia
+
+import android.app.Application
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Modelo primeiro + card preto (Reinan
+ * 2026-12-28): opiniao de titulo citado e
+ * recomendacao simples respondem direto no
+ * provedor sem ferramenta antes, card preto
+ * junto da resposta e identidade resolvida
+ * depois na corrida AniList/Kitsu/Shikimori.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class ReiModeloPrimeiroCardPretoTest {
+
+    private fun brain(
+        gw: ReiIaBrainHarnessTest.FakeGateway,
+        orcamentoDiretoMs: Long = 7_000L,
+        kiloAsk: suspend (String) -> String?,
+    ) = ReiIaBrain(
+        gw,
+        ReiIaKnowledge(
+            RuntimeEnvironment.getApplication(),
+        ),
+        kiloAsk = kiloAsk,
+        kiloOnline = { true },
+        orcamentoDiretoMs = orcamentoDiretoMs,
+    )
+
+    @Test
+    fun tituloCitadoProvedorSemBuscaAntesCardPreto() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val prompts = mutableListOf<String>()
+        var chamadasGatewayNaChamada = -1
+        val r = runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                chamadasGatewayNaChamada =
+                    gw.calls.size
+                "Vale sim: e uma comedia " +
+                    "romantica de guerra mental " +
+                    "muito bem escrita, com " +
+                    "personagens orgulhosos " +
+                    "demais pra confessar. " +
+                    "Ritmo leve e final de " +
+                    "temporada satisfatorio."
+            }.reply(
+                "Kaguya-sama: Love is War é bom?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(1, prompts.size)
+        assertEquals(
+            "provedor antes de qualquer busca",
+            0, chamadasGatewayNaChamada,
+        )
+        assertTrue(
+            "sem gateway no turno direto: " +
+                gw.calls,
+            gw.calls.isEmpty(),
+        )
+        // O contrato novo prioriza respostas naturais e curtas.
+        assertTrue(
+            prompts.single()
+                .contains("1 a 3 frases curtas"),
+        )
+        assertEquals(1, r.cards.size)
+        val card = r.cards.single()
+        // Titulo da pergunta original:
+        // hifen, dois-pontos e caixa como
+        // escritos (item 7).
+        assertEquals(
+            "Kaguya-sama: Love is War",
+            card.title,
+        )
+        assertEquals(0L, card.animeId)
+        assertNull(card.aniListId)
+        assertNull(card.coverUrl)
+        assertTrue(card.ehPlaceholderRei())
+    }
+
+    @Test
+    fun recomendacaoDiretaQuantidadeENegritos() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val prompts = mutableListOf<String>()
+        val r = runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                "Um **romance leve** que " +
+                    "**vale muito a pena**, sem " +
+                    "**spoiler**: vai de " +
+                    "**Horimiya (2021)**, " +
+                    "romance leve e direto ao " +
+                    "ponto. E **Fruits Basket**, " +
+                    "mais emocional e com " +
+                    "familia no centro. " +
+                    "**Toradora** fica pra " +
+                    "depois."
+            }.reply(
+                "recomenda 2 animes",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "sem gateway: " + gw.calls,
+            gw.calls.isEmpty(),
+        )
+        assertTrue(
+            prompts.single()
+                .contains("exatamente 2"),
+        )
+        assertTrue(
+            prompts.single().contains("negrito"),
+        )
+        assertTrue(
+            "tamanho proporcional: " +
+                prompts.single(),
+            prompts.single()
+                .contains("proporcional"),
+        )
+        assertEquals(
+            listOf("Horimiya", "Fruits Basket"),
+            r.cards.map { it.title },
+        )
+        assertEquals(2021, r.cards[0].year)
+        assertTrue(
+            r.cards.all { it.ehPlaceholderRei() },
+        )
+    }
+
+    @Test
+    fun fonteExclusivaNaoEntraNoDireto() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val prompts = mutableListOf<String>()
+        runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                "Resposta com dado da fonte."
+            }.reply(
+                "recomenda 2 animes de romance " +
+                    "so do AniList",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "ferramenta buscou: " + gw.calls,
+            gw.calls.any {
+                it.startsWith("recomendarAniList")
+            },
+        )
+        assertTrue(
+            prompts.single()
+                .contains("Dados de ferramenta"),
+        )
+    }
+
+    @Test
+    fun privadaNaoEntraNoDiretoNemProvedor() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val prompts = mutableListOf<String>()
+        runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                "nao devia chamar"
+            }.reply(
+                "recomenda um anime da minha " +
+                    "biblioteca",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "privada sem provedor: $prompts",
+            prompts.isEmpty(),
+        )
+        assertTrue(gw.calls.isNotEmpty())
+    }
+
+    @Test
+    fun acaoMultiNaoEntraNoDireto() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val r = runBlocking {
+            brain(gw) {
+                "Preparei e recomendo romance."
+            }.reply(
+                "favorita Horimiya e recomenda " +
+                    "romance",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "multi com acao busca ferramenta: " +
+                gw.calls,
+            gw.calls.isNotEmpty(),
+        )
+        assertFalse(
+            r.cards.any { it.ehPlaceholderRei() },
+        )
+    }
+
+    @Test
+    fun provedorFalhaCaiNoCaminhoFerramenta() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        var chamadas = 0
+        val r = runBlocking {
+            brain(gw) {
+                chamadas++
+                if (chamadas == 1) {
+                    null
+                } else {
+                    "Resposta depois da busca."
+                }
+            }.reply(
+                "Horimiya é bom?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(2, chamadas)
+        assertTrue(
+            "buscou titulo citado: " + gw.calls,
+            gw.calls.any {
+                it.startsWith("buscarAniList")
+            },
+        )
+        assertEquals(
+            "Resposta depois da busca.",
+            r.text,
+        )
+        assertTrue(r.cards.isNotEmpty())
+        assertFalse(
+            r.cards.any { it.ehPlaceholderRei() },
+        )
+    }
+
+    @Test
+    fun kaguyaCasaRomajiPeloTituloIngles() {
+        val romaji = "Kaguya-sama wa " +
+            "Kokurasetai: Tensai-tachi no " +
+            "Renai Zunousen"
+        // Casamento por token: primeiro igual
+        // + metade dos significativos.
+        assertTrue(
+            AiLibraryGateway
+                .casamentoPlaceholder(
+                    "Kaguya Sama Love Is War",
+                    romaji,
+                ),
+        )
+        // Score de alias da perna AniList:
+        // ingles casa exato mesmo com card
+        // exibindo romaji.
+        assertTrue(
+            AiLibraryGateway.aliasScore(
+                "Kaguya Sama Love Is War",
+                listOf(
+                    romaji,
+                    "Kaguya-sama: Love Is War",
+                ),
+                emptyList(),
+            ) >= 0.60,
+        )
+        val escolhido = AiLibraryGateway
+            .escolherCandidatoPlaceholder(
+                "Kaguya Sama Love Is War",
+                listOf(
+                    AiAnimeCard(
+                        0, "Love Hina",
+                        aniListId = 1,
+                    ),
+                    AiAnimeCard(
+                        0, romaji,
+                        year = 2019,
+                        aniListId = 101921,
+                        coverUrl =
+                            "https://cdn.example/k.jpg",
+                        coverUrls = listOf(
+                            "https://cdn.example/k.jpg",
+                        ),
+                    ),
+                ),
+            )
+        assertEquals(101921, escolhido?.aniListId)
+        // Temporada divergente nao casa.
+        assertFalse(
+            AiLibraryGateway
+                .casamentoPlaceholder(
+                    "Horimiya Season 2",
+                    "Horimiya",
+                ),
+        )
+        // Ano conhecido divergente nao casa.
+        assertFalse(
+            AiLibraryGateway
+                .casamentoPlaceholder(
+                    "Horimiya", "Horimiya",
+                    anoBuscado = 2021,
+                    anoCandidato = 1999,
+                ),
+        )
+    }
+
+    @Test
+    fun corridaGatesEPrimeiroCertoVence() {
+        // Gates derivados da pergunta: sem
+        // Kitsu fecha Kitsu e Shikimori.
+        val q = "recomenda romance sem kitsu"
+        assertFalse(
+            ReiFontes.fallbackKitsuPermitido(q),
+        )
+        assertFalse(
+            ReiFontes.shikimoriPermitido(q),
+        )
+        assertTrue(
+            ReiFontes.fallbackAniListPermitido(q),
+        )
+        val placeholder = AiAnimeCard(
+            0, "Horimiya", year = 2021,
+        )
+        var aniChamadas = 0
+        var kitsuChamadas = 0
+        var shikiChamadas = 0
+        // So Kitsu ligado: outras pernas null
+        // nem sao chamadas.
+        val soKitsu = runBlocking {
+            AiLibraryGateway
+                .resolverPlaceholderCorrida(
+                    placeholder,
+                    aniList = null,
+                    kitsu = {
+                        kitsuChamadas++
+                        AiAnimeCard(
+                            0, "Horimiya",
+                            year = 2021,
+                            detail = "Fonte: Kitsu",
+                            coverUrl =
+                                "https://cdn.example/h.jpg",
+                            coverUrls = listOf(
+                                "https://cdn.example/h.jpg",
+                            ),
+                        )
+                    },
+                    shikimori = null,
+                )
+        }
+        assertEquals(1, kitsuChamadas)
+        assertEquals(0, aniChamadas)
+        assertEquals(0, shikiChamadas)
+        assertEquals(
+            "https://cdn.example/h.jpg",
+            soKitsu.coverUrl,
+        )
+        // Shikimori rapido + identidade dentro
+        // da graca: identidade vence e herda
+        // a capa se vier sem.
+        val identidade = runBlocking {
+            AiLibraryGateway
+                .resolverPlaceholderCorrida(
+                    placeholder,
+                    aniList = {
+                        delay(60)
+                        AiAnimeCard(
+                            0, "Horimiya",
+                            year = 2021,
+                            aniListId = 124080,
+                        )
+                    },
+                    kitsu = null,
+                    shikimori = {
+                        ReiShikimoriCover.CapaShikimori(
+                            "https://shikimori.example/h.jpg",
+                            ratingNaoAdultoConfirmado =
+                                false,
+                        )
+                    },
+                    gracaShikimoriMs = 500,
+                )
+        }
+        assertEquals(124080, identidade.aniListId)
+        assertEquals(
+            "https://shikimori.example/h.jpg",
+            identidade.coverUrl,
+        )
+        // Identidade lenta alem da graca:
+        // capa do Shikimori veste o
+        // placeholder sem segurar a tela.
+        val soCapa = runBlocking {
+            AiLibraryGateway
+                .resolverPlaceholderCorrida(
+                    placeholder,
+                    aniList = {
+                        delay(5_000)
+                        AiAnimeCard(
+                            0, "Horimiya",
+                            aniListId = 124080,
+                        )
+                    },
+                    kitsu = null,
+                    shikimori = {
+                        ReiShikimoriCover.CapaShikimori(
+                            "https://shikimori.example/h.jpg",
+                            ratingNaoAdultoConfirmado =
+                                true,
+                        )
+                    },
+                    gracaShikimoriMs = 80,
+                )
+        }
+        assertNull(soCapa.aniListId)
+        assertEquals(
+            "https://shikimori.example/h.jpg",
+            soCapa.coverUrl,
+        )
+        // Adulto bloqueado: identidade volta
+        // sem capa.
+        val adulto = runBlocking {
+            AiLibraryGateway
+                .resolverPlaceholderCorrida(
+                    placeholder,
+                    aniList = {
+                        AiAnimeCard(
+                            0, "Horimiya",
+                            genres = listOf("Hentai"),
+                            aniListId = 1,
+                            coverUrl =
+                                "https://cdn.example/x.jpg",
+                            coverUrls = listOf(
+                                "https://cdn.example/x.jpg",
+                            ),
+                        )
+                    },
+                    kitsu = null,
+                    shikimori = {
+                        ReiShikimoriCover.CapaShikimori(
+                            "https://shikimori.example/x.jpg",
+                            ratingNaoAdultoConfirmado =
+                                true,
+                        )
+                    },
+                )
+        }
+        assertNull(adulto.coverUrl)
+        assertTrue(adulto.coverUrls.isEmpty())
+        // Card local nunca e placeholder.
+        assertFalse(
+            AiAnimeCard(7, "Horimiya")
+                .ehPlaceholderRei(),
+        )
+    }
+
+    @Test
+    fun barreiraDiretoSoSimples() {
+        val perguntas = listOf(
+            "recomenda anime curto de romance",
+            "recomenda um filme",
+            "recomenda anime parecido com Demon Slayer",
+            "recomenda anime sem final triste",
+            "recomenda anime dublado pouco conhecido",
+            "recomenda anime de 2020 bem avaliado",
+            "recomenda anime fora da biblioteca",
+            "recomenda anime da minha biblioteca",
+            "não recomenda anime de romance",
+            "consegue recomendar um anime?",
+            "Horimiya tem dublagem, é bom?",
+            "segundo o pessoal, Horimiya é bom?",
+            "qual o anime de maior nota?",
+            "recomenda um que eu ainda não vi",
+            "recomenda parecido com os que eu já vi",
+            "recomenda um anime e salva o primeiro",
+            "recomenda um anime e abre o primeiro",
+        )
+        for (q in perguntas) {
+            val gw = ReiIaBrainHarnessTest.FakeGateway()
+            val r = runBlocking {
+                brain(gw) {
+                    "Vai de **Horimiya**, vale sim."
+                }.reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(), true,
+                )
+            }
+            assertFalse(
+                "nao direto: $q -> ${r.cards}",
+                r.cards.any { it.ehPlaceholderRei() },
+            )
+        }
+        // Opiniao pura continua direta.
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val r = runBlocking {
+            brain(gw) { "Vale sim, e otimo." }.reply(
+                "Horimiya é bom?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(gw.calls.isEmpty())
+        assertTrue(r.cards.single().ehPlaceholderRei())
+    }
+
+    @Test
+    fun quantidadeOitoInstrucaoEscala() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val prompts = mutableListOf<String>()
+        val titulos = (1..8).joinToString(" ") {
+            "**Obra Numero $it** motivo curto."
+        }
+        val r = runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                titulos
+            }.reply(
+                "recomenda 8 animes",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(
+            "cards=" + r.cards.map { it.title } +
+                " prompt=" + prompts,
+            8, r.cards.size,
+        )
+        assertTrue(prompts.single().contains("exatamente 8"))
+        assertTrue(prompts.single().contains("1 frase por titulo"))
+        assertFalse(
+            prompts.single().contains("3 a 6 frases no total"),
+        )
+    }
+
+    @Test
+    fun diretoFalhaPermiteUmaRecuperacaoLimitadaDepoisDaPesquisa() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        var chamadas = 0
+        val r = runBlocking {
+            brain(gw, orcamentoDiretoMs = 50L) {
+                chamadas++
+                delay(150)
+                null
+            }.reply(
+                "Horimiya é bom?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        // A primeira chamada expira aos 50 ms. A pesquisa
+        // local remota termina rapidamente e ainda há
+        // orçamento suficiente para uma única recuperação.
+        assertEquals(2, chamadas)
+        assertTrue(
+            "ferramenta buscou: " + gw.calls,
+            gw.calls.any { it.startsWith("buscarAniList") },
+        )
+        assertTrue(
+            r.text.contains("Não consegui responder agora"),
+        )
+        assertTrue(r.cards.isNotEmpty())
+        assertFalse(r.cards.any { it.ehPlaceholderRei() })
+    }
+
+    @Test
+    fun casamentoApertadoEAliasSeguro() {
+        fun casa(b: String, c: String) =
+            AiLibraryGateway.casamentoPlaceholder(b, c)
+        assertFalse(casa("Horimiya", "Horimiya Piece"))
+        assertFalse(casa("Horimiya Piece", "Horimiya"))
+        assertFalse(
+            casa(
+                "Fate Stay Night",
+                "Fate Stay Night Unlimited Blade Works",
+            ),
+        )
+        assertFalse(
+            casa("Sword Art Online", "Sword Art Online Alicization"),
+        )
+        assertFalse(casa("SAO", "Sword Art Online Alicization"))
+        assertTrue(casa("SAO", "Sword Art Online"))
+        assertFalse(casa("Naruto", "Naruto Shippuuden"))
+        assertFalse(casa("Naruto", "Naruto Shippuden"))
+        assertTrue(
+            casa(
+                "Demon Slayer",
+                "Demon Slayer: Kimetsu no Yaiba",
+            ),
+        )
+        assertTrue(casa("Demon Slayer", "Kimetsu no Yaiba"))
+        // Sinonimo sozinho nao identifica (Onigiri);
+        // titulo principal composto identifica.
+        assertTrue(
+            AiLibraryGateway.aliasScorePlaceholder(
+                "demon slayer",
+                listOf("Onigiri"),
+                listOf("Demon Cutter", "Demon Slayer"),
+            ) < 0.60,
+        )
+        assertTrue(
+            AiLibraryGateway.aliasScorePlaceholder(
+                "demon slayer",
+                listOf(
+                    "Kimetsu no Yaiba",
+                    "Demon Slayer: Kimetsu no Yaiba",
+                ),
+                listOf("Blade of Demon Destruction"),
+            ) >= 0.60,
+        )
+        assertTrue(
+            AiLibraryGateway.aliasScorePlaceholder(
+                "Kaguya-sama: Love is War",
+                listOf(
+                    "Kaguya-sama wa Kokurasetai: " +
+                        "Tensai-tachi no Renai Zunousen",
+                ),
+                emptyList(),
+            ) >= 0.60,
+        )
+    }
+
+    @Test
+    fun shikimoriRatingEIdentidadeNaoSePerde() {
+        fun json(rating: String?) =
+            """[{"name":"Horimiya","english":"Horimiya",""" +
+                """"aired_on":"2021-01-10",""" +
+                (if (rating == null) "" else
+                    """"rating":"$rating",""") +
+                """"image":{"preview":"/h.jpg"}}]"""
+        assertNull(
+            ReiShikimoriCover.capaComRatingDoJson(
+                json("rx"), "Horimiya", 2021,
+            ),
+        )
+        assertNull(
+            ReiShikimoriCover.capaComRatingDoJson(
+                json("r_plus"), "Horimiya", 2021,
+            ),
+        )
+        assertTrue(
+            ReiShikimoriCover.capaComRatingDoJson(
+                json("pg_13"), "Horimiya", 2021,
+            )!!.ratingNaoAdultoConfirmado,
+        )
+        assertFalse(
+            ReiShikimoriCover.capaComRatingDoJson(
+                json(null), "Horimiya", 2021,
+            )!!.ratingNaoAdultoConfirmado,
+        )
+        val comCapa = AiAnimeCard(
+            0, "Horimiya", year = 2021,
+            coverUrl = "https://shikimori.example/h.jpg",
+            coverUrls = listOf(
+                "https://shikimori.example/h.jpg",
+            ),
+        )
+        assertFalse(comCapa.ehPlaceholderRei())
+        assertTrue(comCapa.ehPlaceholderReiResolvivel())
+        assertFalse(
+            comCapa.copy(detail = "Fonte: Kitsu")
+                .ehPlaceholderReiResolvivel(),
+        )
+        // Sem prova de rating e sem identidade:
+        // preto, sem capa (nem a anterior).
+        val semProva = runBlocking {
+            AiLibraryGateway.resolverPlaceholderCorrida(
+                comCapa,
+                aniList = { null },
+                kitsu = { null },
+                shikimori = {
+                    ReiShikimoriCover.CapaShikimori(
+                        "https://shikimori.example/h.jpg",
+                        ratingNaoAdultoConfirmado = false,
+                    )
+                },
+            )
+        }
+        assertNull(semProva.coverUrl)
+        assertTrue(semProva.coverUrls.isEmpty())
+        // Sem prova, mas identidade nao-adulta
+        // confirma: capa veste o card com id.
+        val confirmado = runBlocking {
+            AiLibraryGateway.resolverPlaceholderCorrida(
+                AiAnimeCard(0, "Horimiya", year = 2021),
+                aniList = {
+                    delay(120)
+                    AiAnimeCard(
+                        0, "Horimiya", year = 2021,
+                        genres = listOf("Romance"),
+                        aniListId = 124080,
+                    )
+                },
+                kitsu = null,
+                shikimori = {
+                    ReiShikimoriCover.CapaShikimori(
+                        "https://shikimori.example/h.jpg",
+                        ratingNaoAdultoConfirmado = false,
+                    )
+                },
+                gracaShikimoriMs = 30,
+            )
+        }
+        assertEquals(124080, confirmado.aniListId)
+        assertEquals(
+            "https://shikimori.example/h.jpg",
+            confirmado.coverUrl,
+        )
+    }
+
+    @Test
+    fun recomendacaoSemNegritoGeraCardFallback() {
+        // QA B6: lista sem **titulo** nao deixa
+        // a recomendacao sem card.
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val r = runBlocking {
+            brain(gw) {
+                "Eu indico esses:\n" +
+                    "- Horimiya - romance leve " +
+                    "e direto.\n" +
+                    "- Kaguya-sama: Love is War " +
+                    "- guerra mental engracada.\n" +
+                    "- Your Lie in April - " +
+                    "emociona com musica."
+            }.reply(
+                "recomenda um anime",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(
+            "cards=" + r.cards.map { it.title },
+            listOf(
+                "Horimiya",
+                "Kaguya-sama: Love is War",
+                "Your Lie in April",
+            ),
+            r.cards.map { it.title },
+        )
+    }
+}

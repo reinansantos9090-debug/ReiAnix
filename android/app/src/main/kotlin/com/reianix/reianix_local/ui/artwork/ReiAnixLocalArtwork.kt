@@ -427,6 +427,7 @@ fun ReiAnixLocalArtwork(
     fallbackLocalPath: String? = null,
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
+    secondFallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
@@ -441,7 +442,7 @@ fun ReiAnixLocalArtwork(
     // Source selection, identity and the Coil loader are independent of layout.
     // Hoist them out of BoxWithConstraints so each lazy item subcomposes only
     // the image request whose first-frame dimensions must remain exact.
-    val candidates = remember(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, artworkType, remoteAllowed, smartHomeCrop) {
+    val candidates = remember(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, secondFallbackExternalUrl, artworkType, remoteAllowed, smartHomeCrop) {
         if (smartHomeCrop) homeHeroCandidates(localPath, fallbackLocalPath, externalUrl, fallbackExternalUrl, remoteAllowed)
         else artworkCandidatesForType(
             artworkType = artworkType,
@@ -449,6 +450,7 @@ fun ReiAnixLocalArtwork(
             fallbackLocalPath = fallbackLocalPath,
             externalUrl = externalUrl,
             fallbackExternalUrl = fallbackExternalUrl,
+            secondFallbackExternalUrl = secondFallbackExternalUrl,
             allowRemoteArtwork = remoteAllowed,
         )
     }
@@ -458,6 +460,7 @@ fun ReiAnixLocalArtwork(
         fallbackLocalPath,
         externalUrl,
         fallbackExternalUrl,
+        secondFallbackExternalUrl,
     ) {
         identity?.trim().takeUnless { it.isNullOrEmpty() }
             ?: candidates.firstOrNull().orEmpty()
@@ -782,6 +785,7 @@ internal fun artworkCandidatesForType(
     fallbackLocalPath: String?,
     externalUrl: String?,
     fallbackExternalUrl: String?,
+    secondFallbackExternalUrl: String? = null,
     allowRemoteArtwork: Boolean = true,
 ): List<String> = if (artworkType.equals("episode_thumbnail", ignoreCase = true)) {
     localArtworkCandidates(localPath, fallbackLocalPath)
@@ -790,6 +794,7 @@ internal fun artworkCandidatesForType(
         localPath, fallbackLocalPath,
         externalUrl.takeIf { allowRemoteArtwork },
         fallbackExternalUrl.takeIf { allowRemoteArtwork },
+        secondFallbackExternalUrl.takeIf { allowRemoteArtwork },
     )
 }
 
@@ -799,9 +804,10 @@ internal fun artworkCandidates(
     fallbackLocalPath: String?,
     externalUrl: String?,
     fallbackExternalUrl: String?,
+    secondFallbackExternalUrl: String? = null,
 ): List<String> {
     val local = localArtworkCandidates(localPath, fallbackLocalPath)
-    val remote = listOf(externalUrl, fallbackExternalUrl)
+    val remote = listOf(externalUrl, fallbackExternalUrl, secondFallbackExternalUrl)
         .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
         .filter { it.startsWith("https://", ignoreCase = true) }
     return (local + remote).distinct()
@@ -860,6 +866,7 @@ fun ReiAnixPoster(
     maxDimensionPx: Int = 512,
     externalUrl: String? = null,
     fallbackExternalUrl: String? = null,
+    secondFallbackExternalUrl: String? = null,
     sourceRevisions: Map<String, String> = emptyMap(),
     clipArtwork: Boolean = true,
     posterDecoration: Boolean = false,
@@ -881,6 +888,7 @@ fun ReiAnixPoster(
         fallbackLocalPath = fallbackLocalPath,
         externalUrl = externalUrl,
         fallbackExternalUrl = fallbackExternalUrl,
+        secondFallbackExternalUrl = secondFallbackExternalUrl,
         sourceRevisions = sourceRevisions,
     )
 }

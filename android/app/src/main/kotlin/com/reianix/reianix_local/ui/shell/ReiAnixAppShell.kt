@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.ui.shell
 
+import com.reianix.reianix_local.ui.reiia.ReiFloatingButtonOverlay
+import com.reianix.reianix_local.ui.reiia.ReiFloatingNavBar
+import com.reianix.reianix_local.ui.reiia.reiFloatingContentClearance
 import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformance
 import com.reianix.reianix_local.ui.diagnostics.RenderPerformanceMode
 import com.reianix.reianix_local.ui.diagnostics.AnimeCardRenderStyle
@@ -167,6 +170,8 @@ fun ReiAnixAppShell(
     lightweightCards: Boolean = false,
     flatCards: Boolean = false,
     hideBarForComparison: Boolean = false,
+    showReiFloatingButton: Boolean = false,
+    onReiFloatingButtonClick: () -> Unit = {},
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val visible = showBottomNavigation && bottomDestinations.isNotEmpty()
@@ -174,6 +179,13 @@ fun ReiAnixAppShell(
     val floating = visible && navigationStyle != "classic" && !capsules
     val classic = visible && !floating && !capsules
     val showBar = floating && !hideBarForComparison
+    val reiNavBar = when {
+        capsules -> ReiFloatingNavBar.CAPSULES
+        floating -> ReiFloatingNavBar.FLOATING
+        classic -> ReiFloatingNavBar.CLASSIC
+        else -> ReiFloatingNavBar.NONE
+    }
+    val reiButtonVisible = showReiFloatingButton && !hideBarForComparison
     val cardStyle = when {
         flatCards -> AnimeCardRenderStyle.FLAT
         lightweightCards -> AnimeCardRenderStyle.LIGHT
@@ -213,7 +225,7 @@ fun ReiAnixAppShell(
             ),
         ) { innerPadding ->
             CompositionLocalProvider(
-                LocalFloatingNavClearance provides if (floating) 78.dp else 0.dp,
+                LocalFloatingNavClearance provides reiFloatingContentClearance(reiNavBar, reiButtonVisible),
                 LocalAnimeCardRenderStyle provides cardStyle,
             ) {
                 navigationContent(innerPadding)
@@ -230,6 +242,12 @@ fun ReiAnixAppShell(
                 modifier = Modifier.align(Alignment.BottomCenter).reiAnixLandscapeSafeSides().navigationBarsPadding().padding(bottom = 14.dp),
             )
         }
+        ReiFloatingButtonOverlay(
+            visible = reiButtonVisible,
+            navBar = reiNavBar,
+            motionEnabled = true, // reduced-motion do sistema continua valendo dentro do overlay
+            onClick = onReiFloatingButtonClick,
+        )
         androidx.activity.compose.BackHandler(enabled = visible && hideBarForComparison) {
             ReiAnixRenderPerformance.select(RenderPerformanceMode.LIGHT)
         }

@@ -5,4 +5,5 @@
     <!-- Removable SD cards under /storage/ are also scanned by the local library. -->
     <root-path name="sdcard-videos" path="storage/" />
     <cache-path name="cached-videos" path="video_exports/" />
+    <cache-path name="rei-export" path="rei_export/" />
 </paths>

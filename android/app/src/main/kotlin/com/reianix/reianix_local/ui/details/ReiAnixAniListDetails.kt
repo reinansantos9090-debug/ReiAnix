@@ -128,12 +128,22 @@ private fun RemoteAniListDetailsContent(
         verticalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm),
     ) {
         Spacer(modifier = Modifier.height(ReiAnixTokens.Spacing.xs))
+        // A variante extraLarge nem sempre existe no CDN da AniList (o card
+        // do Rei usa a large e carrega); sem reserva, a falha dela deixava
+        // este topo preto/vazio. Cadeia: extraLarge -> large -> banner.
+        val coverCandidates = listOfNotNull(
+            anime.coverExtraLargeUrl,
+            anime.coverLargeUrl,
+            anime.bannerUrl,
+        ).distinct()
         ReiAnixPoster(
             localPath = null,
             contentDescription = stringResource(R.string.a11y_cover, anime.preferredTitle),
             modifier = Modifier.fillMaxWidth().height(300.dp),
             identity = "anilist:${anime.id}",
-            externalUrl = anime.coverExtraLargeUrl ?: anime.coverLargeUrl,
+            externalUrl = coverCandidates.getOrNull(0),
+            fallbackExternalUrl = coverCandidates.getOrNull(1),
+            secondFallbackExternalUrl = coverCandidates.getOrNull(2),
         )
         Text(
             text = anime.preferredTitle.ifBlank { "Anime AniList #${anime.id}" },
@@ -178,12 +188,15 @@ private fun RemoteAniListDetailsContent(
             Text(stringResource(R.string.profile_remote_rating, it), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface)
         }
-        anime.description?.takeIf { it.isNotBlank() }?.let {
+        anime.description?.let { cleanAniListSynopsis(it) }?.takeIf { it.isNotBlank() }?.let { synopsis ->
             Text(stringResource(R.string.ui_synopsis), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface)
-            Text(it, style = MaterialTheme.typography.bodyMedium,
+            Text(synopsis, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // Personagens principais (foto/nome/papel) via API do AniList,
+        // reaproveitando a seção que os detalhes locais já têm.
+        ReiAnixMetadataCharacters(aniListId = anime.id, associationRevision = 0L)
         associatedLocalAnimeIds.singleOrNull()?.let { localAnimeId ->
             ReiAnixPrimaryButton(
                 text = stringResource(R.string.more_open_library_details),
@@ -211,4 +224,24 @@ private fun RemoteAniListDetailsContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** Sinopse como vem do AniList, limpa: sem <br>/<i>/HTML cru nem entidades. */
+private fun cleanAniListSynopsis(raw: String): String {
+    var text = raw
+        .replace(Regex("(?i)<br\\s*/?>"), "\n\n")
+        .replace(Regex("(?i)</p>"), "\n\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace(Regex("~![\\s\\S]*?!~"), "")
+    val entities = mapOf(
+        "&amp;" to "&", "&lt;" to "<", "&gt;" to ">", "&quot;" to "\"",
+        "&#39;" to "'", "&apos;" to "'", "&nbsp;" to " ",
+    )
+    entities.forEach { (entity, value) -> text = text.replace(entity, value) }
+    text = text.replace(Regex("&#(\\d+);")) { match ->
+        match.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: ""
+    }
+    return text.replace(Regex("[ \\t]+"), " ")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
 }
