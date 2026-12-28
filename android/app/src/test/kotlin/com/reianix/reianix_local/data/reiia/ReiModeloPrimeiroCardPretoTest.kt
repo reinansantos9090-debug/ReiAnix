@@ -72,6 +72,7 @@ class ReiModeloPrimeiroCardPretoTest {
                 gw.calls,
             gw.calls.isEmpty(),
         )
+        // O contrato novo prioriza respostas naturais e curtas.
         assertTrue(
             prompts.single()
                 .contains("1 a 3 frases curtas"),
