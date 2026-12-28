@@ -138,13 +138,13 @@ object ReiAcao {
     fun semAlegacaoAcao(texto: String): String {
         fun alega(frase: String): Boolean =
             Regex(
-                "\b(preparei|confirma no botao|" +
+                "\\b(preparei|confirma no botao|" +
                     "confirme no botao|" +
                     "ja favoritei|favoritei|" +
                     "desfavoritei|" +
                     "adicionei aos favoritos|" +
                     "tirei dos favoritos|" +
-                    "removi dos favoritos)\b",
+                    "removi dos favoritos)\\b",
             ).containsMatchIn(
                 ReiRespostaCurta.norm(frase),
             )
@@ -152,12 +152,11 @@ object ReiAcao {
         // Preserva linhas/markdown: limpa so a
         // frase que alega, linha a linha.
         return texto.lineSequence().map { linha ->
-            linha.split(Regex("(?<=[.!?])\s+"))
+            linha.split(Regex("(?<=[.!?])\\s+"))
                 .filter { !alega(it) }
                 .joinToString(" ").trim()
         }.filter { it.isNotBlank() }
-            .joinToString("
-").trim()
+            .joinToString("\n").trim()
     }
 
     fun pedido(qNorm: String): ReiPedidoAcao? {
