@@ -7412,7 +7412,12 @@ class ReiIaBrain(
                 kiloPerguntar(
                     rawQuestion, session,
                     instrucaoTurno = instrucaoDireta,
-                    orcamentoMs = orcamentoDiretoMs,
+                    // Pequena margem para o cliente encerrar a
+                    // propria corrida e devolver o resultado antes
+                    // do limite externo cancelar a coroutine.
+                    orcamentoMs =
+                        (orcamentoDiretoMs - 150L)
+                            .coerceAtLeast(1L),
                 )
             }?.let {
                 ReiRespostaCurta
@@ -8267,7 +8272,8 @@ class ReiIaBrain(
                             rawQuestion, session,
                             tool,
                             orcamentoMs =
-                                restanteTurnoMs,
+                                (restanteTurnoMs - 150L)
+                                    .coerceAtLeast(1L),
                         )
                     }
                 }
