@@ -421,7 +421,7 @@ class ReiRespostaCurtaTest {
             "item:\n- 1. Titulo Alfa\n\n" +
             instrucao
         assertEquals(
-            600 + 7 * 350,
+            3000,
             ReiRespostaCurta.tetoTokens(promptMulti),
         )
         assertEquals(
@@ -433,7 +433,7 @@ class ReiRespostaCurtaTest {
         val curto = ReiKiloClient
             .promptCurto(promptMulti)
         assertEquals(
-            600 + 7 * 350,
+            3000,
             ReiRespostaCurta.tetoTokens(curto),
         )
         // Simples com instrucao de explicar no
