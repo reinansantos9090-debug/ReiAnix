@@ -8258,6 +8258,20 @@ class ReiIaBrain(
             )
             return comAcaoMulti(respostaEpisodios)
         }
+        // Opiniao simples: usa apenas genero/nota que ja estao
+        // confirmados no card publico. Evita o modelo inventar elenco
+        // ou historia numa pergunta que so pediu "é bom?".
+        val respostaOpiniao = tool?.let {
+            ReiRespostaCurta.respostaOpiniaoConfirmada(
+                rawQuestion, it.cards,
+            )
+        }
+        if (respostaOpiniao != null && tool != null) {
+            notificarCardsProntos(tool.cards)
+            return comAcaoMulti(
+                tool.copy(text = respostaOpiniao),
+            )
+        }
         // Cards finais ja conhecidos: capas
         // pre-carregam enquanto o provedor
         // responde, mensagem e card juntos.
@@ -53157,9 +53171,13 @@ class ReiIaBrain(
                         "personagens principais dele não vieram no " +
                         "cadastro que eu consulto, então não vou " +
                         "chutar o protagonista."
-                    val id = card.aniListId ?: return semDado
                     val principais = when (
-                        val r = gateway.personagensAniList(id, tituloFallback = card.title)
+                        val r = gateway.personagensAniList(
+                            card.aniListId ?: 0,
+                            tituloFallback = card.title,
+                            permitirFallbackKitsu =
+                                ReiFontes.fallbackKitsuPermitido(q),
+                        )
                     ) {
                         is AiResult.Ok -> r.value.filter {
                             it.role == "Principal"
