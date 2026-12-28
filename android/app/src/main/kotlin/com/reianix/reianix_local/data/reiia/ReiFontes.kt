@@ -116,6 +116,149 @@ object ReiFontes {
     }
 
 
+    /**
+     * Identidade real do card (QA 10829): card
+     * AniList nunca traz "Fonte: AniList" no
+     * detail (traz aniListId e, quando tem,
+     * "Sinopse do AniList"); filtrar so pelo
+     * texto deixava card AniList passar em
+     * "sem AniList"/"so Kitsu". Card Kitsu traz
+     * "Fonte: Kitsu"/"Source: Kitsu".
+     */
+    fun cardEhAniList(card: AiAnimeCard): Boolean =
+        (card.aniListId ?: 0) > 0 ||
+            card.detail?.contains(
+                "Fonte: AniList", true,
+            ) == true ||
+            card.detail?.contains(
+                "Source: AniList", true,
+            ) == true ||
+            card.detail?.contains(
+                "Sinopse do AniList", true,
+            ) == true ||
+            card.detail?.contains(
+                "AniList synopsis", true,
+            ) == true
+
+    fun cardEhKitsu(card: AiAnimeCard): Boolean =
+        card.detail?.contains(
+            "Fonte: Kitsu", true,
+        ) == true ||
+            card.detail?.contains(
+                "Source: Kitsu", true,
+            ) == true ||
+            card.detail?.contains(
+                "Sinopse do Kitsu", true,
+            ) == true ||
+            card.detail?.contains(
+                "Kitsu synopsis", true,
+            ) == true
+
+    /** Card publico de fonte externa (nunca
+     * card local da biblioteca/favoritos). */
+    fun cardPublico(card: AiAnimeCard): Boolean =
+        cardEhAniList(card) || cardEhKitsu(card)
+
+    /**
+     * Wikipedia/Wikidata por item da multi
+     * (QA 10829): "so Wikipedia"/"sem
+     * Wikipedia" ditos em qualquer item valem
+     * pros itens sem fonte propria, igual
+     * AniList/Kitsu. Item com fonte exclusiva
+     * propria manda nele.
+     */
+    fun wikipediaPermitidaItem(
+        item: String,
+        mensagemToda: String,
+    ): Boolean {
+        val unica = fonteUnicaItem(
+            item, mensagemToda,
+        )
+        if (unica != null &&
+            unica != FonteUnica.WIKIPEDIA
+        ) return false
+        val excluido = excluida(
+            item, FonteUnica.WIKIPEDIA,
+        ) || (fonteUnica(item) == null &&
+            excluida(
+                mensagemToda,
+                FonteUnica.WIKIPEDIA,
+            ))
+        return !excluido
+    }
+
+    fun wikidataPermitidaItem(
+        item: String,
+        mensagemToda: String,
+    ): Boolean {
+        val unica = fonteUnicaItem(
+            item, mensagemToda,
+        )
+        if (unica != null &&
+            unica != FonteUnica.WIKIDATA
+        ) return false
+        val excluido = excluida(
+            item, FonteUnica.WIKIDATA,
+        ) || (fonteUnica(item) == null &&
+            excluida(
+                mensagemToda,
+                FonteUnica.WIKIDATA,
+            ))
+        return !excluido
+    }
+
+    /**
+     * Sufixo de fonte propagado pro item da
+     * multi sem fonte propria: a ferramenta
+     * do item enxerga a ordem dita em outro
+     * item ("so Wikipedia", "sem Wikipedia",
+     * "so AniList"...). Vazio sem ordem.
+     */
+    fun sufixoFonteItem(
+        item: String,
+        mensagemToda: String,
+    ): String {
+        if (fonteUnica(item) != null) return ""
+        return when (fonteUnica(mensagemToda)) {
+            FonteUnica.ANILIST -> " so do AniList"
+            FonteUnica.KITSU -> " so do Kitsu"
+            FonteUnica.WIKIPEDIA ->
+                " so da Wikipedia"
+            FonteUnica.WIKIDATA ->
+                " so do Wikidata"
+            null -> buildString {
+                if (excluida(
+                        mensagemToda,
+                        FonteUnica.ANILIST,
+                    ) && !excluida(
+                        item, FonteUnica.ANILIST,
+                    )
+                ) append(" sem AniList")
+                if (excluida(
+                        mensagemToda,
+                        FonteUnica.KITSU,
+                    ) && !excluida(
+                        item, FonteUnica.KITSU,
+                    )
+                ) append(" sem Kitsu")
+                if (excluida(
+                        mensagemToda,
+                        FonteUnica.WIKIPEDIA,
+                    ) && !excluida(
+                        item, FonteUnica.WIKIPEDIA,
+                    )
+                ) append(" sem Wikipedia")
+                if (excluida(
+                        mensagemToda,
+                        FonteUnica.WIKIDATA,
+                    ) && !excluida(
+                        item, FonteUnica.WIKIDATA,
+                    )
+                ) append(" sem Wikidata")
+            }
+        }
+    }
+
     /** Fallback Kitsu permitido: so bloqueia
      * fonte exclusiva de outra fonte ou Kitsu
      * excluido pelo nome. */

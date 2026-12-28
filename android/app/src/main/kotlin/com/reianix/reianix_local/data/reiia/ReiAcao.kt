@@ -70,28 +70,99 @@ object ReiAcao {
             ).containsMatchIn(q)
     }
 
-    fun pedido(qNorm: String): ReiPedidoAcao? {
+    private val verboAcao =
+        "(favorita|favoritar|desfavorita|" +
+            "desfavoritar|adiciona|adicionar|" +
+            "coloca|colocar|remove|remover|" +
+            "tira|tirar|exclui|excluir|salva|" +
+            "salvar|poe)"
+
+    /**
+     * Acao negada (QA 10829): negacao antes
+     * ("nao favorita X") E depois do verbo
+     * ("favorita Horimiya nao", "adiciona X
+     * aos favoritos nao", "favorita nao").
+     * "Nao esquece de favoritar" e positivo.
+     */
+    fun acaoNegada(qNorm: String): Boolean {
         val q = qNorm.trim()
-        // Negacao nao vira acao (QA): "nao
-        // favorita X", "nunca remove Y dos
-        // favoritos", "sem favoritar".
-        // Excecao: "nao esquece de favoritar"
-        // e pedido positivo.
-        val naoEsquece = Regex(
-            "\\bnao (esquece|esqueca) de\\b",
-        ).containsMatchIn(q)
-        if (!naoEsquece && Regex(
+        if (Regex(
+                "\\bnao (esquece|esqueca) de\\b",
+            ).containsMatchIn(q)
+        ) return false
+        if (Regex(
                 "\\b(nao|nunca|jamais|nem|sem|" +
                     "para de|pare de)\\b" +
-                    "[^.?!]{0,25}\\b(favorita|" +
-                    "favoritar|desfavorita|" +
-                    "desfavoritar|adiciona|" +
-                    "adicionar|coloca|colocar|" +
-                    "remove|remover|tira|tirar|" +
-                    "exclui|excluir|salva|salvar|" +
-                    "poe)\\b",
+                    "[^.?!]{0,25}\\b" +
+                    verboAcao + "\\b",
             ).containsMatchIn(q)
-        ) return null
+        ) return true
+        return Regex(
+            "\\b" + verboAcao +
+                "\\b[^.?!]{0,40}" +
+                "\\b(nao|nunca|jamais)\\b",
+        ).containsMatchIn(q)
+    }
+
+    /**
+     * Clausula de acao dentro de multi-clausula
+     * (QA 10829): "favorita horimiya e
+     * recomenda romance" -> "favorita
+     * horimiya"; "recomenda romance, depois
+     * remove toradora dos favoritos" -> a
+     * segunda. Null sem acao ou com negacao.
+     */
+    fun clausulaAcao(qNorm: String): String? {
+        val partes = qNorm.split(
+            Regex(
+                "\\s*(?:,|;|\\be\\b|\\btambem\\b|" +
+                    "\\bdepois\\b|\\balem disso\\b)" +
+                    "\\s*",
+            ),
+        ).map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (partes.size < 2) return null
+        return partes.firstOrNull {
+            pedido(it) != null
+        }
+    }
+
+    /**
+     * Tira alegacao de acao do texto do
+     * provedor (QA 10829): "preparei, confirma
+     * no botao"/"ja favoritei" sem botao real
+     * nunca fica na mensagem final. Quem
+     * afirma acao e so o texto local com
+     * acaoPreparada anexada.
+     */
+    fun semAlegacaoAcao(texto: String): String {
+        val frases = texto.split(
+            Regex("(?<=[.!?])\\s+|\\n+"),
+        )
+        val limpas = frases.filter { frase ->
+            val f = ReiRespostaCurta.norm(frase)
+            !Regex(
+                "\\b(preparei|confirma no botao|" +
+                    "confirme no botao|" +
+                    "ja favoritei|favoritei|" +
+                    "desfavoritei|" +
+                    "adicionei aos favoritos|" +
+                    "tirei dos favoritos|" +
+                    "removi dos favoritos)\\b",
+            ).containsMatchIn(f)
+        }
+        return limpas.joinToString(" ")
+            .replace(Regex("\\s+"), " ").trim()
+    }
+
+    fun pedido(qNorm: String): ReiPedidoAcao? {
+        val q = qNorm.trim()
+        // Negacao nao vira acao (QA 10829):
+        // antes ("nao favorita X") e depois do
+        // verbo ("favorita Horimiya nao").
+        // Excecao: "nao esquece de favoritar"
+        // e pedido positivo.
+        if (acaoNegada(q)) return null
         // Interrogativa de informacao nao vira
         // acao: passado ("voce favoritou X?"),
         // hipotese ("se eu favoritar..."),

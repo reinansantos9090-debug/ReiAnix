@@ -208,6 +208,30 @@ class ReiIaBrain(
             // Acao real preparada (favoritar etc.):
             // local, nunca provedor, so executa apos
             // confirmacao do usuario na tela.
+            // Acao negada (QA 10829): "favorita
+            // Horimiya nao" nao prepara nada e o
+            // provedor nao finge que preparou.
+            if (!kiloToolMode &&
+                ReiRespostaCurta
+                    .segmentarNumeradas(rawQuestion)
+                    .size < 2 &&
+                !ReiAcao.ehMultiPedido(
+                    normalizeInformal(rawQuestion),
+                ) &&
+                ReiAcao.acaoNegada(
+                    normalizeInformal(rawQuestion),
+                )
+            ) {
+                return ReiIaReply(
+                    text = "Entendido, não vou " +
+                        "mexer nos seus favoritos " +
+                        "nem preparei ação " +
+                        "nenhuma. Se quiser outra " +
+                        "coisa, me fala.",
+                    chips = defaultChips(),
+                    context = session.context,
+                )
+            }
             if (!kiloToolMode &&
                 ReiRespostaCurta
                     .segmentarNumeradas(rawQuestion)
@@ -4517,8 +4541,9 @@ class ReiIaBrain(
         val card = cardNota ?: cardBusca
         val nome = card?.title ?: titulo
         val status = card?.statusLabel?.uppercase()
-        val fonteKitsu = card?.detail
-            ?.contains("Fonte: Kitsu") == true
+        val fonteKitsu = card?.let {
+            ReiFontes.cardEhKitsu(it)
+        } == true
         val fonte = if (fonteKitsu) "Kitsu" else "AniList"
         val texto = when {
             status in setOf(
@@ -5160,9 +5185,9 @@ class ReiIaBrain(
             cards = listOfNotNull(card),
             chips = defaultChips(),
             originLabel = if (
-                card?.detail?.contains(
-                    "Fonte: Kitsu", true,
-                ) == true
+                card?.let {
+                    ReiFontes.cardEhKitsu(it)
+                } == true
             ) {
                 "Consulta ao Kitsu"
             } else {
@@ -5382,13 +5407,7 @@ class ReiIaBrain(
         }
         val cardsResumo = if (privada) {
             tool.cards.filter {
-                it.aniListId != null ||
-                    it.detail?.contains(
-                        "Fonte: Kitsu", true,
-                    ) == true ||
-                    it.detail?.contains(
-                        "Fonte: AniList", true,
-                    ) == true
+                ReiFontes.cardPublico(it)
             }
         } else {
             tool.cards
@@ -5918,52 +5937,21 @@ class ReiIaBrain(
                     qTodaNorm,
                 )
             return cards.filter { card ->
-                val ehKitsu = card.detail
-                    ?.contains(
-                        "Fonte: Kitsu", true,
-                    ) == true
-                val ehAni = card.detail
-                    ?.contains(
-                        "Fonte: AniList", true,
-                    ) == true
+                val ehKitsu =
+                    ReiFontes.cardEhKitsu(card)
+                val ehAni =
+                    ReiFontes.cardEhAniList(card)
                 (permiteKitsu || !ehKitsu) &&
                     (permiteAni || !ehAni)
             }
         }
         fun textoFerramentaItem(
             itemTexto: String,
-        ): String {
-            val qItem = normalizeInformal(itemTexto)
-            val unica = ReiFontes.fonteUnicaItem(
-                qItem, qTodaNorm,
+        ): String = itemTexto +
+            ReiFontes.sufixoFonteItem(
+                normalizeInformal(itemTexto),
+                qTodaNorm,
             )
-            val sufixo = when {
-                unica ==
-                    ReiFontes.FonteUnica.ANILIST &&
-                    ReiFontes.fonteUnica(qItem) ==
-                    null -> " so do AniList"
-                unica ==
-                    ReiFontes.FonteUnica.KITSU &&
-                    ReiFontes.fonteUnica(qItem) ==
-                    null -> " so do Kitsu"
-                !ReiFontes
-                    .fallbackKitsuPermitidoItem(
-                        qItem, qTodaNorm,
-                    ) && !ReiFontes.excluida(
-                    qItem,
-                    ReiFontes.FonteUnica.KITSU,
-                ) -> " sem Kitsu"
-                !ReiFontes
-                    .fallbackAniListPermitidoItem(
-                        qItem, qTodaNorm,
-                    ) && !ReiFontes.excluida(
-                    qItem,
-                    ReiFontes.FonteUnica.ANILIST,
-                ) -> " sem AniList"
-                else -> ""
-            }
-            return itemTexto + sufixo
-        }
         for (item in itens) {
             val q = normalizeInformal(item.texto)
             val fatoApagarBiblioteca =
@@ -6035,6 +6023,16 @@ class ReiIaBrain(
                         "${segundo.title}."
                     itensParaProvedor += item
                 }
+                ReiAcao.acaoNegada(q) &&
+                    !ReiAcao.ehMultiPedido(q) -> {
+                    // Item negado nao prepara nada
+                    // nem vai ao provedor fingir.
+                    falhas[item.numero] =
+                        "Entendido, nesse item " +
+                        "não mexo nos seus " +
+                        "favoritos nem preparei " +
+                        "ação nenhuma."
+                }
                 ReiAcao.pedido(q) != null &&
                     !ReiAcao.ehMultiPedido(q) -> {
                     // Acao no item da multi: prepara
@@ -6050,10 +6048,38 @@ class ReiIaBrain(
                         if (acaoMulti == null) {
                             acaoMulti =
                                 local.acaoPreparada
+                            cardsTodos += local.cards
+                            falhas[item.numero] =
+                                local.text.trim()
+                        } else if (
+                            local.acaoPreparada !=
+                            null
+                        ) {
+                            // 2a acao (QA 10829): um
+                            // botao so por mensagem.
+                            // Texto nao alega
+                            // "preparei, confirma"
+                            // sem botao dela; pede de
+                            // novo apos confirmar a
+                            // primeira.
+                            falhas[item.numero] =
+                                "Essa eu seguro por " +
+                                "enquanto: já tem " +
+                                "uma ação preparada " +
+                                "nesta mensagem " +
+                                "esperando sua " +
+                                "confirmação no " +
+                                "botão. Confirma ela " +
+                                "e me pede essa de " +
+                                "novo que eu preparo " +
+                                "com o botão dela — " +
+                                "ainda não mexi em " +
+                                "nada aqui."
+                        } else {
+                            cardsTodos += local.cards
+                            falhas[item.numero] =
+                                local.text.trim()
                         }
-                        cardsTodos += local.cards
-                        falhas[item.numero] =
-                            local.text.trim()
                     } else {
                         itensParaProvedor += item
                     }
@@ -6325,7 +6351,16 @@ class ReiIaBrain(
                 .resumoMinimo(
                     session.history,
                     perguntaJunta,
-                    tituloVivoConversa(session),
+                    // Foco privado nao sai nem no
+                    // multi (QA 10829).
+                    ReiContextoConversa
+                        .tituloFocoPermitido(
+                            session.history,
+                            tituloVivoConversa(
+                                session,
+                            ),
+                            cardsTodos,
+                        ),
                 )
             if (resumoMulti.isNotBlank()) {
                 appendLine(resumoMulti)
@@ -6404,8 +6439,11 @@ class ReiIaBrain(
             }?.trim()?.takeIf { it.isNotBlank() }
         }
         val limpa = resposta?.let {
-            ReiRespostaCurta.limparFonteNaoPedida(
-                it, perguntaJunta,
+            ReiAcao.semAlegacaoAcao(
+                ReiRespostaCurta
+                    .limparFonteNaoPedida(
+                        it, perguntaJunta,
+                    ),
             )
         }
         return ReiIaReply(
@@ -6451,6 +6489,69 @@ class ReiIaBrain(
             return multiNumeradaOnline(
                 itensNumerados, personality,
                 session, memories, memoryEnabled,
+            )
+        }
+        // Multi-clausula com acao (QA 10829):
+        // "favorita X e recomenda romance"
+        // prepara a acao LOCAL com botao real
+        // anexado a resposta final; provedor
+        // nunca alega "preparei, confirma" sem
+        // botao. Acao negada na clausula nao
+        // prepara e a alegacao sai do texto.
+        val qNormMulti = normalizeInformal(
+            rawQuestion,
+        )
+        val clausulaAcaoMulti =
+            if (ReiAcao.ehMultiPedido(qNormMulti)) {
+                ReiAcao.clausulaAcao(qNormMulti)
+            } else {
+                null
+            }
+        val acaoMultiClausula =
+            clausulaAcaoMulti?.let { clausula ->
+                runCatching {
+                    acaoPreparadaReply(
+                        clausula, session,
+                    )
+                }.getOrNull()
+            }
+        val acaoNegadaMulti =
+            ReiAcao.ehMultiPedido(qNormMulti) &&
+                clausulaAcaoMulti == null &&
+                ReiAcao.acaoNegada(qNormMulti)
+        fun comAcaoMulti(
+            reply: ReiIaReply,
+        ): ReiIaReply {
+            val local = acaoMultiClausula
+            if (local == null) {
+                return if (acaoNegadaMulti) {
+                    reply.copy(
+                        text = ReiAcao
+                            .semAlegacaoAcao(
+                                reply.text,
+                            ),
+                        acaoPreparada = null,
+                    )
+                } else {
+                    reply
+                }
+            }
+            val textoProvedor = ReiAcao
+                .semAlegacaoAcao(reply.text)
+            return reply.copy(
+                text = listOf(
+                    textoProvedor,
+                    local.text.trim(),
+                ).filter { it.isNotBlank() }
+                    .joinToString("\n\n"),
+                cards = (
+                    local.cards + reply.cards
+                    ).distinctBy {
+                        it.aniListId
+                            ?: it.title.lowercase()
+                    }.take(REI_MAX_CARDS),
+                acaoPreparada =
+                    local.acaoPreparada,
             )
         }
         val inicioTurnoMs = System.currentTimeMillis()
@@ -6950,9 +7051,7 @@ class ReiIaBrain(
         // nao entra nem pelo fallback do gateway.
         if (tool != null && (soAniList || semKitsu)) {
             val semCardsKitsu = tool.cards.filter {
-                it.detail?.contains(
-                    "Fonte: Kitsu", true,
-                ) != true
+                !ReiFontes.cardEhKitsu(it)
             }
             if (semCardsKitsu.size != tool.cards.size) {
                 tool = tool.copy(
@@ -6977,9 +7076,7 @@ class ReiIaBrain(
         // nem por reuso/fallback (rodada 3).
         if (tool != null && semAniList) {
             val semCardsAni = tool.cards.filter {
-                it.detail?.contains(
-                    "Fonte: AniList", true,
-                ) != true
+                !ReiFontes.cardEhAniList(it)
             }
             if (semCardsAni.size != tool.cards.size) {
                 tool = tool.copy(
@@ -7211,13 +7308,13 @@ class ReiIaBrain(
                         inicioTurnoMs) +
                     " rotaPrivadaLocal=true",
             )
-            return local.copy(
+            return comAcaoMulti(local.copy(
                 chips = local.chips.ifEmpty {
                     defaultChips()
                 },
                 context = local.context
                     ?: session.context,
-            )
+            ))
         }
         // Cards finais ja conhecidos: capas
         // pre-carregam enquanto o provedor
@@ -7265,7 +7362,7 @@ class ReiIaBrain(
                         "wikidata" in it.lowercase()
                 }
                 .joinToString("\n")
-            return base.copy(
+            return comAcaoMulti(base.copy(
                 text = (if (fatoWiki.isBlank()) {
                     ""
                 } else {
@@ -7293,10 +7390,10 @@ class ReiIaBrain(
                         rawQuestion.trim().take(300),
                     fallbackStreak = 0,
                 ),
-            )
+            ))
         }
         if (tool != null) {
-            return tool.copy(
+            return comAcaoMulti(tool.copy(
                 text = resposta,
                 originLabel = tool.originLabel
                     ?.takeIf {
@@ -7317,9 +7414,9 @@ class ReiIaBrain(
                 context = (
                     tool.context ?: session.context
                     ).copy(fallbackStreak = 0),
-            )
+            ))
         }
-        return ReiIaReply(
+        return comAcaoMulti(ReiIaReply(
             text = resposta,
             chips = chipsContextuais(
                 rawQuestion, emptyList(), titulo,
@@ -7337,7 +7434,7 @@ class ReiIaBrain(
                 seedTitle = titulo
                     ?: session.context.seedTitle,
             ),
-        )
+        ))
     }
 
     /** Rotulo de fonte privado (B6): "Na sua
@@ -7541,11 +7638,21 @@ class ReiIaBrain(
             tool?.memoryDismiss != null ||
             tool?.memoryForget != null ||
             sourceLabelPrivado(tool?.sourceLabel)
+        // Foco privado nao sai (QA 10829):
+        // titulo so vai se ja apareceu em fala
+        // permitida ou card publico do turno.
         val titulo = if (privada) {
             null
         } else {
-            tool?.focusTitle
-                ?: tituloVivoConversa(session)
+            ReiContextoConversa
+                .tituloFocoPermitido(
+                    session.history,
+                    tool?.focusTitle
+                        ?: tituloVivoConversa(
+                            session,
+                        ),
+                    tool?.cards.orEmpty(),
+                )
         }
         val ultimaFalaRei = if (
             !privada && (
@@ -7557,9 +7664,13 @@ class ReiIaBrain(
                     )
                 )
         ) {
-            session.history.asReversed()
-                .firstOrNull { !it.fromUser }?.text
-                ?.trim()?.take(600)
+            // Allowlist (QA 10829): ultima fala
+            // listando favoritos/biblioteca/
+            // memoria nunca vai ao provedor.
+            ReiContextoConversa
+                .ultimaFalaPermitida(
+                    session.history,
+                )?.take(600)
         } else null
         val contexto = buildString {
             append(
@@ -7573,9 +7684,14 @@ class ReiIaBrain(
                 val ctx = session.context
                 val partesCtx = listOfNotNull(
                     ctx.genre?.let { "genero $it" },
-                    ctx.seedTitle?.let {
-                        "anime semente $it"
-                    },
+                    ReiContextoConversa
+                        .tituloFocoPermitido(
+                            session.history,
+                            ctx.seedTitle,
+                            tool?.cards.orEmpty(),
+                        )?.let {
+                            "anime semente $it"
+                        },
                     ctx.lastQuantity?.let {
                         "ultima quantidade $it"
                     },

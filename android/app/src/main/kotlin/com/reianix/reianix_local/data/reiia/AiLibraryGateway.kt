@@ -3018,9 +3018,8 @@ class AiLibraryGateway(
                 // capa busca o poster pelo titulo
                 // na propria fonte; achou, so os
                 // campos de capa mudam.
-                val ehKitsu = card.detail?.contains(
-                    "Fonte: Kitsu", true,
-                ) == true
+                val ehKitsu =
+                    ReiFontes.cardEhKitsu(card)
                 if (!ehKitsu) {
                     semPodre
                 } else {

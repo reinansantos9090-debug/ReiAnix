@@ -21,7 +21,12 @@ object ReiIaHistoryWindow {
     const val MAX_LINK_MEDIA_TITLE = 120
     const val MAX_LINK_COVER = 200
     const val MAX_LINK_SCORE = 16
-    const val MAX_TEXT = 4000
+    // Mesmo teto maximo da resposta (multi
+    // numerada): tela/historico/store nunca
+    // cortam em 4000 o que o teto novo de
+    // 12000/16000/24000 permitiu (QA 10829).
+    const val MAX_TEXT =
+        ReiRespostaCurta.TETO_CHARS_MULTI_MAX
     const val MAX_CHIPS = 6
     const val MAX_CHIP = 120
 

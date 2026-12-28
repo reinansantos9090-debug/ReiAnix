@@ -532,7 +532,7 @@ class ReiIaStore(context: Context) {
 
     /**
      * Subarvore pequena (1 mensagem/contexto/settings) com
-     * tetos: string ate 4000, array ate [arrayCap], objeto
+     * tetos: string ate MAX_TEXT (24000), array ate [arrayCap], objeto
      * ate 64 chaves, profundidade ate 12. Nunca o arquivo.
      */
     private fun readValue(
@@ -850,7 +850,7 @@ class ReiIaStore(context: Context) {
             val item = JSONObject()
                 .put("id", message.id)
                 .put("fromUser", message.fromUser)
-                .put("text", message.text.take(4000))
+                .put("text", message.text.take(ReiIaHistoryWindow.MAX_TEXT))
                 .put("source", message.sourceLabel ?: "")
                 .put("origin", message.originLabel ?: "")
                 .put("at", message.createdAtMs)

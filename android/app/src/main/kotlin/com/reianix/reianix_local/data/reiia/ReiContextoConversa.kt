@@ -88,13 +88,67 @@ object ReiContextoConversa {
 
     private fun cardPublico(
         card: AiAnimeCard,
-    ): Boolean = card.aniListId != null ||
-        card.detail?.contains(
-            "Fonte: AniList", true,
-        ) == true ||
-        card.detail?.contains(
-            "Fonte: Kitsu", true,
-        ) == true
+    ): Boolean = ReiFontes.cardPublico(card)
+
+    /**
+     * Ultima fala do Rei pro provedor (QA
+     * 10829): so entra se passar na mesma
+     * allowlist do resumo. Lista de
+     * favoritos/biblioteca/memoria guardada
+     * nunca sai, nem como "sua ultima fala
+     * foi". Sem fala permitida, null (nao
+     * volta pra fala antiga).
+     */
+    fun ultimaFalaPermitida(
+        historico: List<ReiIaMessage>,
+    ): String? {
+        val ultima = historico.asReversed()
+            .firstOrNull { !it.fromUser }
+            ?: return null
+        if (!falaPermitida(ultima)) return null
+        return ultima.text.trim()
+            .takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Titulo em foco pro provedor (QA 10829):
+     * foco vindo de card privado
+     * (biblioteca/favoritos) ou de fala
+     * privada nao sai. So sai titulo que ja
+     * apareceu em fala permitida ou em card
+     * publico da ferramenta deste turno.
+     */
+    fun tituloFocoPermitido(
+        historico: List<ReiIaMessage>,
+        titulo: String?,
+        cardsFerramenta: List<AiAnimeCard> =
+            emptyList(),
+    ): String? {
+        val limpo = titulo?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        val alvo = ReiRespostaCurta.norm(limpo)
+        if (cardsFerramenta.any {
+                cardPublico(it) &&
+                    ReiRespostaCurta.norm(
+                        it.title,
+                    ) == alvo
+            }
+        ) return limpo
+        val aparece = historico.any { msg ->
+            falaPermitida(msg) && (
+                alvo in ReiRespostaCurta.norm(
+                    msg.text,
+                ) || msg.cards.any {
+                    cardPublico(it) &&
+                        ReiRespostaCurta.norm(
+                            it.title,
+                        ) == alvo
+                }
+                )
+        }
+        return limpo.takeIf { aparece }
+    }
 
     private val marcadorPrivado = Regex(
         "\\b(favoritos?|biblioteca|historico|" +
