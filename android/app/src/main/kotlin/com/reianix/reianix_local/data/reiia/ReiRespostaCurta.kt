@@ -407,18 +407,15 @@ object ReiRespostaCurta {
         // AniList e Kitsu podem aparecer juntos para a mesma obra.
         // Só responde quando todos os cards que casam com o título
         // concordam no total; nunca escolhe um valor conflitante.
+        if (correspondentes.isEmpty()) return null
         val totais = correspondentes.mapNotNull {
             it.episodesOrDetail
         }.distinct()
-        val total = totais.singleOrNull()
-        return if (correspondentes.isNotEmpty() && total != null) {
-            if (total == 1) {
-                "Tem 1 episódio no total!"
-            } else {
-                "Tem $total episódios no total!"
-            }
+        val total = totais.singleOrNull() ?: return null
+        return if (total == 1) {
+            "Tem 1 episódio no total!"
         } else {
-            "Ainda não tenho esse total confirmado."
+            "Tem $total episódios no total!"
         }
     }
 
