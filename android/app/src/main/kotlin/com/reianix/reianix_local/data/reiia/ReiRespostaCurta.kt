@@ -378,20 +378,20 @@ object ReiRespostaCurta {
         ) return false
         val q = norm(pergunta)
         if (Regex(
-                "\b(vale a pena|e bom|e boa|" +
-                    "recomenda\w*|indica\w*|" +
+                "\\b(vale a pena|e bom|e boa|" +
+                    "recomenda\\w*|indica\\w*|" +
                     "sugere|sugestao|opiniao|acha|" +
-                    "sinopse|resume|resumir|resumo)\b",
+                    "sinopse|resume|resumir|resumo)\\b",
             ).containsMatchIn(q)
         ) return false
         return Regex(
-            "\b(quantos|quantas|quando|ano|" +
+            "\\b(quantos|quantas|quando|ano|" +
                 "nota|estudio|autor|autora|" +
                 "generos?|duracao|status|data|" +
                 "quem fez|quem criou|criou|" +
                 "escreveu|dubla|dublador|" +
                 "dubladora|onde assistir|" +
-                "temporadas?|episodios tem)\b",
+                "temporadas?|episodios tem)\\b",
         ).containsMatchIn(q)
     }
 
