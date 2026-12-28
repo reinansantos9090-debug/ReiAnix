@@ -434,6 +434,8 @@ object ReiRespostaCurta {
         )
         val opiniao = jaPerguntou(
             "vale a pena", "e bom", "eh bom", "compensa", "presta",
+            "devo assistir", "devo ver", "acha que devo",
+            "melhor eu assistir", "melhor assistir",
         )
 
         val disponiveis = cards.filterNot { it.gone }
