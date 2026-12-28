@@ -1592,7 +1592,8 @@ class ReiIaBrainHarnessTest {
                     "a mensagem de fonte exclusiva."
             },
             kiloOnline = { true },
-            wikiAsk = { _, fonte ->
+            wikiAsk = { termo, fonte ->
+                assertEquals("isekai", termo)
                 assertEquals("wikidata", fonte)
                 null
             },
