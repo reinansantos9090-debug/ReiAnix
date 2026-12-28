@@ -75,15 +75,6 @@ class ReiIaBrain(
     private val kiloStreamAsk:
         (suspend (String, (String) -> Unit) ->
             String?)? = null,
-    /** Chamadas com deadline explicito: o timeout
-     * do cliente acompanha o deadline do turno,
-     * em vez de deixar uma corrida interna de 12s
-     * ser cancelada por fora aos 7s. */
-    private val kiloAskComOrcamento:
-        (suspend (String, Long) -> String?)? = null,
-    private val kiloStreamAskComOrcamento:
-        (suspend (String, (String) -> Unit, Long) ->
-            String?)? = null,
     /** Multi-numerada rapida (print 10840:
      * pensando >1min): orcamento curto e
      * sistema curto no provedor; null = usa
@@ -100,6 +91,14 @@ class ReiIaBrain(
      * Injetavel pro harness provar sem
      * esperar o teto real. */
     private val orcamentoDiretoMs: Long = 7_000L,
+    /** Callbacks opcionais adicionados ao fim para
+     * preservar a ordem dos parametros posicionais
+     * existentes nos testes e integrações antigas. */
+    private val kiloAskComOrcamento:
+        (suspend (String, Long) -> String?)? = null,
+    private val kiloStreamAskComOrcamento:
+        (suspend (String, (String) -> Unit, Long) ->
+            String?)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
