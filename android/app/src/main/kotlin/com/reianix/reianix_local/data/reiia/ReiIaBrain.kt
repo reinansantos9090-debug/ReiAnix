@@ -75,6 +75,15 @@ class ReiIaBrain(
     private val kiloStreamAsk:
         (suspend (String, (String) -> Unit) ->
             String?)? = null,
+    /** Multi-numerada rapida (print 10840:
+     * pensando >1min): orcamento curto e
+     * sistema curto no provedor; null = usa
+     * as lambdas normais (harness). */
+    private val kiloAskRapido:
+        (suspend (String) -> String?)? = null,
+    private val kiloStreamAskRapido:
+        (suspend (String, (String) -> Unit) ->
+            String?)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -5957,6 +5966,17 @@ class ReiIaBrain(
                 normalizeInformal(itemTexto),
                 qTodaNorm,
             )
+        // Velocidade multi (print 10840 >1min):
+        // ferramentas de todos os itens dividem
+        // UM deadline de 9s, igual ao turno
+        // simples; estouro nao trava os demais
+        // nem o provedor (item vai sem dado).
+        val deadlineFerramentasMs =
+            System.currentTimeMillis() + 9_000L
+        fun restanteFerramentasMs(): Long =
+            (deadlineFerramentasMs -
+                System.currentTimeMillis())
+                .coerceAtLeast(1L)
         for (item in itens) {
             val q = normalizeInformal(item.texto)
             val fatoApagarBiblioteca =
@@ -6126,14 +6146,18 @@ class ReiIaBrain(
                     itensParaProvedor += item
                     val titulo = tituloCitadoOpiniao(q)!!
                     val tool = runCatching {
-                        tituloCitadoToolReply(
-                            titulo,
-                            permitirFallbackKitsu =
-                                ReiFontes
-                                    .fallbackKitsuPermitidoItem(
-                                        q, qTodaNorm,
-                                    ),
-                        )
+                        withTimeoutOrNull(
+                            restanteFerramentasMs(),
+                        ) {
+                            tituloCitadoToolReply(
+                                titulo,
+                                permitirFallbackKitsu =
+                                    ReiFontes
+                                        .fallbackKitsuPermitidoItem(
+                                            q, qTodaNorm,
+                                        ),
+                            )
+                        }
                     }.getOrNull()
                     val cards = filtrarFonteItem(
                         tool?.cards.orEmpty(),
@@ -6142,6 +6166,11 @@ class ReiIaBrain(
                     if (cards.isNotEmpty()) {
                         listaAnterior = cards
                         cardsTodos += cards
+                        // Capa comeca a carregar ja,
+                        // nao so no fim das
+                        // ferramentas (Reinan:
+                        // demora atras das capas).
+                        notificarCardsProntos(cards)
                         dadosPorItem +=
                             "[${item.numero}] Card do " +
                             "titulo citado, sem " +
@@ -6178,6 +6207,35 @@ class ReiIaBrain(
                             }.joinToString("\n")
                     }
                 }
+                // Conceitual/opiniao pura no multi
+                // nao busca: provedor ja sabe
+                // (shounen/seinen, nota 8,5,
+                // compensa pelo tempo); busca
+                // serial por item era a maior
+                // fatia do >1min. Fonte nomeada
+                // ou exclusiva continua buscando.
+                (precisaWikipedia(q) ||
+                    containsAny(
+                        q, "compensa comecar",
+                        "compensa assistir",
+                        "qual a diferenca",
+                        "diferenca entre",
+                        "sempre melhor",
+                    )) &&
+                    !ReiFontes
+                        .pesquisaExternaAnime(q) &&
+                    tituloCitadoOpiniao(q) == null &&
+                    !pedidoKitsu(q) &&
+                    ReiFontes.fonteUnicaItem(
+                        q, qTodaNorm,
+                    ) == null &&
+                    !containsAny(
+                        q, "wikipedia",
+                        "wikidata", "wikimedia",
+                        "anilist", "kitsu",
+                    ) -> {
+                    itensParaProvedor += item
+                }
                 kiloPrecisaFerramenta(
                     item.texto, session,
                 ) -> {
@@ -6185,14 +6243,19 @@ class ReiIaBrain(
                     val tool = runCatching {
                         kiloToolMode = true
                         try {
-                            reply(
-                                textoFerramentaItem(
-                                    item.texto,
-                                ),
-                                personality, session,
-                                memories,
-                                memoryEnabled,
-                            )
+                            withTimeoutOrNull(
+                                restanteFerramentasMs(),
+                            ) {
+                                reply(
+                                    textoFerramentaItem(
+                                        item.texto,
+                                    ),
+                                    personality,
+                                    session,
+                                    memories,
+                                    memoryEnabled,
+                                )
+                            }
                         } finally {
                             kiloToolMode = false
                         }
@@ -6224,6 +6287,9 @@ class ReiIaBrain(
                         val c = recConstraints(q)
                         val extras = when (
                             val r = runCatching {
+                                withTimeoutOrNull(
+                                    restanteFerramentasMs(),
+                                ) {
                                 gateway
                                     .recomendarAniList(
                                         genre = generos
@@ -6264,6 +6330,7 @@ class ReiIaBrain(
                                                 q, qTodaNorm,
                                             ),
                                     )
+                                }
                             }.getOrNull()
                         ) {
                             is AiResult.Ok -> r.value
@@ -6286,6 +6353,7 @@ class ReiIaBrain(
                     if (cards.isNotEmpty()) {
                         listaAnterior = cards
                         cardsTodos += cards
+                        notificarCardsProntos(cards)
                         dadosPorItem +=
                             "[${item.numero}] Cards " +
                             "deste item, nesta " +
@@ -6403,7 +6471,9 @@ class ReiIaBrain(
                 ),
             )
             append(
-                " Item de recomendacao: liste " +
+                " Cada item em 2 a 4 frases " +
+                    "curtas e diretas, sem textao. " +
+                    "Item de recomendacao: liste " +
                     "os titulos dos cards dele " +
                     "com motivo curto de cada um. " +
                     "Nao pule nenhum numero.",
@@ -6420,8 +6490,9 @@ class ReiIaBrain(
         } else {
             kiloTentado = true
             val parcial = onKiloPartialAtual
-            val streamAsk = kiloStreamAsk
-            val ask = kiloAsk
+            val streamAsk = kiloStreamAskRapido
+                ?: kiloStreamAsk
+            val ask = kiloAskRapido ?: kiloAsk
             try {
                 when {
                     parcial != null &&

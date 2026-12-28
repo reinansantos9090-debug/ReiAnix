@@ -344,6 +344,23 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     pergunta, parcial,
                 )
             },
+            // Multi-numerada: teto total 16s e
+            // sistema curto (print 10840 >1min;
+            // Nyx responde em segundos).
+            kiloAskRapido = { pergunta ->
+                ReiKiloClient.ask(
+                    pergunta,
+                    orcamentoMs = 16_000L,
+                    sistemaCurto = true,
+                )
+            },
+            kiloStreamAskRapido = { pergunta, parcial ->
+                ReiKiloClient.askStreaming(
+                    pergunta, parcial,
+                    orcamentoMs = 16_000L,
+                    sistemaCurto = true,
+                )
+            },
             kiloOnline = {
                 reiEstaOnline(context.applicationContext)
             },

@@ -1,0 +1,105 @@
+package com.reianix.reianix_local.data.reiia
+
+import android.app.Application
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Velocidade multi (print build 10840,
+ * Reinan: pensando >1min, Nyx em segundos;
+ * resposta boa, demora atras das capas).
+ * Item conceitual/opiniao nao busca wiki
+ * nem ferramenta serial; teto de geracao
+ * do multi nao convida textao.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class ReiVelocidadeMultiTest {
+
+    @Test
+    fun conceitualNaoBuscaWikiNoMulti() {
+        val prompts = mutableListOf<String>()
+        val wiki = mutableListOf<Pair<String, String>>()
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val r = runBlocking {
+            ReiIaBrain(
+                gw,
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = { pergunta ->
+                    prompts += pergunta
+                    "3. Melhor um anime fechado " +
+                        "pelo seu tempo.\n" +
+                        "4. Shounen e pra garotos, " +
+                        "seinen pra adultos e " +
+                        "shoujo pra garotas.\n" +
+                        "5. Nao sempre: nota e " +
+                        "media de quem assistiu.\n" +
+                        "8. Nao some nao: o " +
+                        "arquivo continua no " +
+                        "celular."
+                },
+                kiloOnline = { true },
+                wikiAsk = { termo, fonte ->
+                    wiki.add(termo to fonte)
+                    "Fato da wiki sobre $termo."
+                },
+            ).reply(
+                "3. Se eu só tenho uma hora " +
+                    "por dia, compensa começar " +
+                    "One Piece ou melhor pegar " +
+                    "um anime fechado? Me " +
+                    "responde pensando no meu " +
+                    "tempo.\n" +
+                    "4. Qual a diferença entre " +
+                    "shounen, seinen e shoujo? " +
+                    "Me dá um exemplo de cada " +
+                    "sem enrolar.\n" +
+                    "5. Um anime com nota 8,5 é " +
+                    "sempre melhor que um com " +
+                    "nota 7,8? Por quê?\n" +
+                    "8. Se eu apagar um anime da " +
+                    "biblioteca, o arquivo some " +
+                    "do celular também?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(
+            "uma chamada so: $prompts",
+            1, prompts.size,
+        )
+        assertEquals(
+            "conceitual nao busca wiki: $wiki",
+            0, wiki.size,
+        )
+        assertTrue(r.text.contains("3."))
+        assertTrue(r.text.contains("8."))
+        assertTrue(
+            prompts.single().contains(
+                "2 a 4 frases",
+            ),
+        )
+    }
+
+    @Test
+    fun tetoTokensMultiSemTextao() {
+        val prompt = "Pergunta atual: são 7 " +
+            "perguntas numeradas numa " +
+            "mensagem so.\n" +
+            (2..8).joinToString("\n") {
+                "$it. pergunta numero $it?"
+            }
+        assertEquals(
+            3000,
+            ReiRespostaCurta.tetoTokens(prompt),
+        )
+    }
+}

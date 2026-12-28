@@ -555,7 +555,11 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
      * com lastFailureReason preenchido. Cancelamento
      * do usuario propaga na hora.
      */
-    suspend fun ask(question: String): String? {
+    suspend fun ask(
+        question: String,
+        orcamentoMs: Long = TOTAL_TIMEOUT_MS,
+        sistemaCurto: Boolean = false,
+    ): String? {
         val clean = question.trim().take(MAX_QUESTION_CHARS)
         if (clean.isEmpty()) return null
         val inicio = System.currentTimeMillis()
@@ -574,10 +578,18 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
         }
         val primeira = corrida(
             candidatos,
-            clean, SYSTEM_PROMPT,
+            clean,
+            if (sistemaCurto) {
+                SYSTEM_PROMPT_CURTO
+            } else {
+                SYSTEM_PROMPT
+            },
             maxTokens = ReiRespostaCurta
                 .tetoTokens(clean),
-            budgetMs = FIRST_RACE_MS,
+            budgetMs = minOf(
+                FIRST_RACE_MS,
+                orcamentoMs * 55 / 100,
+            ),
         )
         if (!primeira.texto.isNullOrBlank() &&
             primeira.completo
@@ -595,7 +607,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
         // mesmo orcamento: pergunta enxuta mantendo os
         // cards, sistema curto, ordem de modelos
         // girada. Nao repesquisa nada.
-        val restante = TOTAL_TIMEOUT_MS -
+        val restante = orcamentoMs -
             (System.currentTimeMillis() - inicio)
         if (restante < 3_000L) {
             if (reserva != null) {
@@ -691,6 +703,8 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
     suspend fun askStreaming(
         question: String,
         onPartial: (String) -> Unit,
+        orcamentoMs: Long = TOTAL_TIMEOUT_MS,
+        sistemaCurto: Boolean = false,
     ): String? {
         val clean = question.trim()
             .take(MAX_QUESTION_CHARS)
@@ -700,7 +714,10 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
             candidatosDisponiveis(
                 candidatosParaCorrida(retry = false),
             ),
-            FIRST_RACE_MS,
+            minOf(
+                FIRST_RACE_MS,
+                orcamentoMs * 55 / 100,
+            ),
         )
         if (candidatos.isEmpty()) {
             registrarFalha(
@@ -722,7 +739,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
         }
         fun acelerarProximo() {
             if (encerrado.get()) return
-            val restante = TOTAL_TIMEOUT_MS -
+            val restante = orcamentoMs -
                 (System.currentTimeMillis() - inicio)
             if (restante < 3_000L) return
             val proximo = candidatos.indices
@@ -748,7 +765,12 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
                     }
                     iniciados[indice].set(true)
                     fim = postStreaming(
-                        candidato, clean, SYSTEM_PROMPT,
+                        candidato, clean,
+                        if (sistemaCurto) {
+                            SYSTEM_PROMPT_CURTO
+                        } else {
+                            SYSTEM_PROMPT
+                        },
                         maxTokens = ReiRespostaCurta
                             .tetoTokens(clean),
                     ) { parcial ->
@@ -987,7 +1009,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
                     agoraMs =
                         System.currentTimeMillis(),
                     inicioMs = inicio,
-                    budgetMs = TOTAL_TIMEOUT_MS,
+                    budgetMs = orcamentoMs,
                     temVencedor = vencedor != null,
                     ultimoProgressoMs =
                         ultimoProgressoMs,
@@ -998,7 +1020,10 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
                     },
                     proximoDelayMs = proximoDelay,
                     primeiroTokenDeadlineMs =
-                        FIRST_RACE_MS,
+                        minOf(
+                            FIRST_RACE_MS,
+                            orcamentoMs * 55 / 100,
+                        ),
                 )
                 if (decisao != null) {
                     if (decisao ==
@@ -1029,7 +1054,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
         // Retry sem streaming, prompt curto, dentro
         // do orcamento que sobrou. Parcial truncado
         // so sai se o retry falhar (B9).
-        val restante = TOTAL_TIMEOUT_MS -
+        val restante = orcamentoMs -
             (System.currentTimeMillis() - inicio)
         if (restante < 3_000L) {
             val reservaOk =

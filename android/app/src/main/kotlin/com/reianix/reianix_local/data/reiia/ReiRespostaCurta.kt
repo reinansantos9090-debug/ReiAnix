@@ -30,11 +30,11 @@ object ReiRespostaCurta {
     const val TETO_CHARS_PADRAO = 12000
     const val TETO_TOKENS_DETALHE = 6000
     const val TETO_CHARS_DETALHE = 16000
-    const val TETO_TOKENS_MULTI_BASE = 2000
-    const val TETO_TOKENS_MULTI_ITEM = 800
-    const val TETO_TOKENS_MULTI_MAX = 8000
+    const val TETO_TOKENS_MULTI_BASE = 600
+    const val TETO_TOKENS_MULTI_ITEM = 350
+    const val TETO_TOKENS_MULTI_MAX = 3000
     const val TETO_CHARS_MULTI_BASE = 3000
-    const val TETO_CHARS_MULTI_ITEM = 1500
+    const val TETO_CHARS_MULTI_ITEM = 700
     const val TETO_CHARS_MULTI_MAX = 24000
 
     /** Minusculas sem acento, espacos simples. */
