@@ -369,42 +369,65 @@ object ReiFontes {
                 "$nome nao quero",
             )
         ) return true
-        // Exclusao composta (QA 10834): a
-        // negacao vale pra lista inteira de
-        // fontes ligadas por nem/e/ou/virgula
-        // — "sem Wikipedia nem Wikidata",
-        // "sem AniList nem Kitsu", "nao quero
-        // AniList, Kitsu nem Wikipedia",
-        // "nem AniList nem Kitsu". Fonte
-        // depois de outro verbo nao entra
+        // Exclusao composta estrutural (QA
+        // 10834/10837 B4): operador de
+        // exclusao vale pra lista inteira de
+        // fontes ligadas por nem/e/ou/
+        // virgula/barra ou adjacencia do
+        // norm sem pontuacao — "sem
+        // Wikipedia nem de Wikidata", "sem
+        // Wikipedia/Wikidata" (norm: "sem
+        // wikipedia wikidata"), "tira
+        // Wikipedia e Wikidata", "nem
+        // AniList nem Kitsu". Fonte depois
+        // de outro verbo nao entra na lista
         // ("sem Wikipedia, recomenda pelo
-        // Wikidata" so exclui a Wikipedia).
+        // Wikidata" so exclui a Wikipedia:
+        // "recomenda" quebra a lista).
         val fontes = "(?:anilist|kitsu|" +
             "wikipedia|wikidata)"
-        val lista = Regex(
-            "\\b(?:sem(?: usar| pesquisar)?|" +
-                "nada de|nao quero(?: usar)?|" +
-                "nao usa|nao usar|nunca usa|" +
-                "nao pesquisa(?:r)?|nao busca(?:r)?|" +
-                "nao recomenda|nem|exclui|" +
-                "excluir|dispensa|evita|evitar|" +
-                "ignora|ignorar)\\b" +
-                "(?:\\s+(?:o|a|no|na|do|da))?" +
-                "\\s*" + fontes +
-                "(?:\\s*(?:,|nem|e|ou)\\s*" +
-                "(?:sem\\s+)?" +
-                "(?:o|a|no|na|do|da)?\\s*" +
-                fontes + ")+",
+        val prep = "(?:o|a|os|as|no|na|" +
+            "do|da|de|pelo|pela)"
+        val listaFontes = prep + "?\\s*" +
+            fontes + "(?:\\s*(?:,|/|nem|e|" +
+            "ou)?\\s*(?:sem\\s+)?" + prep +
+            "?\\s*" + fontes + ")*"
+        val preposta = Regex(
+            "\\b(?:sem(?: usar| pesquisar|" +
+                " buscar)?|nada de|nao quero" +
+                "(?: usar)?|nao usa|nao usar|" +
+                "nunca usa|nunca usar|nao " +
+                "pesquisa(?:r)?|nao busca" +
+                "(?:r)?|nao recomenda|nem|" +
+                "exclui|excluir|dispensa|" +
+                "dispensar|evita|evitar|" +
+                "ignora|ignorar|tira|tirar|" +
+                "remove|remover|retira|" +
+                "retirar)\\s+" + listaFontes +
+                "\\b",
         )
-        return lista.findAll(q).any { m ->
+        if (preposta.findAll(q).any { m ->
+                Regex("\\b$nome\\b")
+                    .containsMatchIn(m.value)
+            }
+        ) return true
+        // Posposta (QA 10837 B4): lista de
+        // fontes + "nao" no fim ou "nao
+        // quero/usa" — "Wikipedia e
+        // Wikidata nao" exclui as duas.
+        // Fato ("Wikidata nao e a
+        // Wikipedia") nao exclui.
+        val posposta = Regex(
+            "\\b" + listaFontes +
+                "\\s+nao(?: (?:quero|usa|" +
+                "usar|pesquisa|busca|" +
+                "precisa|obrigado|valeu))?" +
+                "\\s*(?:$|[,.!?])",
+        )
+        return posposta.findAll(q).any { m ->
             Regex("\\b$nome\\b")
                 .containsMatchIn(m.value)
-        } || Regex(
-            "\\b(?:exclui|excluir|dispensa|" +
-                "evita|evitar|ignora|ignorar)" +
-                "\\s+(?:o|a|no|na|do|da)?\\s*" +
-                nome + "\\b",
-        ).containsMatchIn(q)
+        }
     }
 
     /**

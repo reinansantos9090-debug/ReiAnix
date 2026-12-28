@@ -6529,17 +6529,32 @@ class ReiIaBrain(
         ): ReiIaReply {
             val local = acaoMultiClausula
             if (local == null) {
-                return if (acaoNegadaMulti) {
-                    reply.copy(
-                        text = ReiAcao
-                            .semAlegacaoAcao(
-                                reply.text,
-                            ),
-                        acaoPreparada = null,
-                    )
-                } else {
-                    reply
-                }
+                // QA 10837 B3: turno simples
+                // sem acao local tambem limpa
+                // alegacao sempre. Alegacao so
+                // fica com acaoPreparada real
+                // anexada a propria resposta.
+                if (reply.acaoPreparada !=
+                    null
+                ) return reply
+                val limpo = ReiAcao
+                    .semAlegacaoAcao(reply.text)
+                return reply.copy(
+                    text = limpo.ifBlank {
+                        if (reply.text
+                                .isBlank()
+                        ) {
+                            reply.text
+                        } else {
+                            "Ainda não mexi " +
+                                "nos seus " +
+                                "favoritos nem " +
+                                "preparei ação " +
+                                "nenhuma."
+                        }
+                    },
+                    acaoPreparada = null,
+                )
             }
             val textoProvedor = ReiAcao
                 .semAlegacaoAcao(reply.text)
@@ -7912,8 +7927,18 @@ class ReiIaBrain(
             ) ||
             kiloRotaProtegida(rawQuestion, session)
         ) return null
-        val resposta = kiloPerguntar(rawQuestion, session)
-            ?: return null
+        val respostaBruta =
+            kiloPerguntar(rawQuestion, session)
+                ?: return null
+        // Sem acao local anexada, alegacao
+        // do provedor sai sempre (B3).
+        val resposta = ReiAcao
+            .semAlegacaoAcao(respostaBruta)
+            .ifBlank {
+                "Ainda não mexi nos seus " +
+                    "favoritos nem preparei " +
+                    "ação nenhuma."
+            }
         val titulo = tituloVivoConversa(session)
         return ReiIaReply(
             text = resposta,
@@ -7974,8 +7999,16 @@ class ReiIaBrain(
             "nao sei te responder",
         )
         if (!streakSubiu && !recusa) return null
-        val resposta = kiloPerguntar(rawQuestion, session)
-            ?: return null
+        val respostaBruta =
+            kiloPerguntar(rawQuestion, session)
+                ?: return null
+        val resposta = ReiAcao
+            .semAlegacaoAcao(respostaBruta)
+            .ifBlank {
+                "Ainda não mexi nos seus " +
+                    "favoritos nem preparei " +
+                    "ação nenhuma."
+            }
         return local.copy(
             text = resposta,
             originLabel = "Consulta aos provedores gratuitos",

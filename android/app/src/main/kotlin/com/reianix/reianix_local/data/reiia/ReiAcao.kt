@@ -103,13 +103,21 @@ object ReiAcao {
             !Regex(
                 "\\b(de jeito nenhum|de forma " +
                     "nenhuma|de maneira nenhuma|" +
-                    "nem pensar)\\b",
+                    "de forma alguma|de maneira " +
+                    "alguma|de jeito algum|de " +
+                    "hipotese alguma|em hipotese " +
+                    "alguma|nem pensar)\\b",
             ).containsMatchIn(q)
         ) return false
         val sinonimo = Regex(
             "\\b(de jeito nenhum|de forma " +
                 "nenhuma|de maneira nenhuma|" +
-                "nem pensar|nem a pau|nem " +
+                "de forma alguma|de maneira " +
+                "alguma|de jeito algum|de " +
+                "hipotese alguma|em hipotese " +
+                "alguma|forma alguma|maneira " +
+                "alguma|hipotese alguma|nem " +
+                "pensar|nem a pau|nem " +
                 "sonhando|nao mesmo|jamais|" +
                 "nunca)\\b",
         )
@@ -127,25 +135,102 @@ object ReiAcao {
                     "\\b" + verboAcao + "\\b",
                 ).containsMatchIn(clausula)
             ) continue
-            // Sinonimo forte em qualquer ponto
-            // da clausula do verbo nega.
-            if (sinonimo.containsMatchIn(clausula)) {
-                return true
-            }
-            // Negacao antes do verbo, clausula
-            // inteira (sem janela).
+            // Sinonimo forte no escopo do
+            // verbo nega: colado antes ("de
+            // forma alguma favorita", "em
+            // hipotese alguma favorita",
+            // "nem pensar em favoritar") ou
+            // rabo depois ("favorita Horimiya
+            // de jeito nenhum"). Sinonimo de
+            // outro objeto nao nega a acao.
+            val sinonimoPat =
+                "(de jeito nenhum|de forma " +
+                    "nenhuma|de maneira " +
+                    "nenhuma|de forma alguma|" +
+                    "de maneira alguma|de " +
+                    "jeito algum|de hipotese " +
+                    "alguma|em hipotese alguma|" +
+                    "forma alguma|maneira " +
+                    "alguma|hipotese alguma|" +
+                    "nem pensar|nem a pau|nem " +
+                    "sonhando|nao mesmo|jamais|" +
+                    "nunca)"
             if (Regex(
-                    "\\b(nao|nem|sem|para de|" +
-                        "pare de|nada de)\\b" +
-                        "[^.?!]*\\b" +
+                    "\\b" + sinonimoPat +
+                        " (em |mais |quero |" +
+                        "queria )?(voce )?" +
+                        verboAcao + "\\b|" +
+                        "\\b" + verboAcao +
+                        "\\b.*\\b" + sinonimoPat +
+                        "( isso| esse| essa)?$",
+                ).containsMatchIn(clausula)
+            ) return true
+            // Negacao antes do verbo so na
+            // frase verbal (QA 10837 B2: o
+            // norm do cerebro apaga a virgula,
+            // entao "nao quero romance
+            // favorita Horimiya" e negacao de
+            // romance + acao positiva, nao
+            // negacao da acao). Nega: "nao
+            // favorita", "nao quero que voce
+            // favorita", "nao quero favoritar",
+            // "nao vai/pode favoritar", "para
+            // de favoritar", "sem favoritar".
+            if (Regex(
+                    "\\b(nao|nem|nunca|jamais) " +
+                        "(quero que (voce )?|" +
+                        "queria que (voce )?|" +
+                        "quero |queria |vai |pode |" +
+                        "deve |precisa |faz |faca |" +
+                        "e (pra|para) |(pra|para) )?" +
+                        "(voce )?" + verboAcao +
+                        "\\b|" +
+                        "\\b(para de|pare de|" +
+                        "nada de|sem) " +
                         verboAcao + "\\b",
                 ).containsMatchIn(clausula)
             ) return true
-            // Negacao depois do verbo na mesma
-            // clausula, qualquer distancia.
+            // Negacao depois do verbo: rabo
+            // negado a qualquer distancia
+            // ("favorita ... Horimiya, nao",
+            // "favorita Horimiya nao quero"),
+            // mas "nao" + outro titulo/objeto
+            // nao nega ("favorita Horimiya
+            // nao Toradora" prepara Horimiya).
             if (Regex(
                     "\\b" + verboAcao +
-                        "\\b[^.?!]*\\bnao\\b",
+                        "\\b.*\\bnao( mesmo)?$|" +
+                        "\\b" + verboAcao +
+                        "\\b.*\\bnao quero" +
+                        "( isso| esse| essa)?$|" +
+                        "\\b" + verboAcao +
+                        "\\b.*\\bnao (faz|faca|" +
+                        "vai|pode|deve|precisa)" +
+                        "( isso)?$|" +
+                        "\\b" + verboAcao +
+                        "\\b.*\\bnao " +
+                        "(obrigado|valeu)$",
+                ).containsMatchIn(clausula)
+            ) return true
+            // Cancelamento depois do verbo no
+            // fluxo real sem pontuacao (QA
+            // 10837 B2): "favorita Horimiya
+            // esquece isso", "deixa pra/para
+            // la", "cancela isso" negam a
+            // acao. "Esquece o romance" (outro
+            // objeto) nao cancela a acao.
+            if (Regex(
+                    "\\b" + verboAcao +
+                        "\\b.*\\b(esquece isso|" +
+                        "esquece esse pedido|" +
+                        "cancela isso|cancela esse " +
+                        "pedido|desconsidera isso|" +
+                        "ignora isso|deixa (pra|para) " +
+                        "la|deixa quieto|para com " +
+                        "isso)\\b|" +
+                        "\\b" + verboAcao +
+                        "\\b.*\\b(esquece|cancela|" +
+                        "desconsidera)$",
                 ).containsMatchIn(clausula)
             ) return true
             // Rabo negado logo apos a clausula
@@ -156,16 +241,22 @@ object ReiAcao {
             val rabo = clausulas
                 .drop(i + 1).take(2)
             for (trecho in rabo) {
-                if (sinonimo.containsMatchIn(
-                        trecho,
-                    ) || Regex(
+                if (Regex(
+                        "^" + sinonimo.pattern +
+                            "( mesmo| quero)?$",
+                    ).containsMatchIn(trecho) ||
+                    Regex(
                         "^(nao|nem|nunca|jamais)" +
                             "( mesmo| quero| faz|" +
                             " faca| vai| pode|" +
                             " deve| precisa|" +
                             " obrigado| valeu)?$|" +
-                            "^esquece( isso)?$|" +
-                            "^deixa( pra la| quieto)?$",
+                            "^(esquece|cancela|" +
+                            "desconsidera|ignora)" +
+                            "( isso| esse pedido)?$|" +
+                            "^deixa( pra la| para la|" +
+                            " quieto)?$|" +
+                            "^para com isso$",
                     ).containsMatchIn(trecho)
                 ) return true
                 // Titulo solto entre verbo e
@@ -267,7 +358,12 @@ object ReiAcao {
                     "\\b(ainda nao|nao|nunca) " +
                         "(favoritei|desfavoritei|" +
                         "preparei|mexi|adicionei|" +
-                        "tirei|removi|deixei)\\b",
+                        "tirei|removi|deixei|" +
+                        "coloquei|marquei|registrei|" +
+                        "salvei|retirei)\\b|" +
+                        "\\bainda nao (foi|esta|ta) " +
+                        "(favoritado|nos favoritos|" +
+                        "entre (os|seus) favoritos)\\b",
                 ).containsMatchIn(f) &&
                 !Regex(
                     "\\b(ja (favoritei|ta|esta)|" +
@@ -276,9 +372,13 @@ object ReiAcao {
                 ).containsMatchIn(f)
             ) return false
             if (Regex(
-                    "\\b(posso|consigo|quer que " +
-                        "eu) (preparar|favoritar|" +
-                        "adicionar|tirar|remover)\\b|" +
+                    "\\b(posso|consigo) (preparar|" +
+                        "favoritar|adicionar|tirar|" +
+                        "remover|colocar|deixar|" +
+                        "marcar)\\b|" +
+                        "\\bquer que eu (prepare|" +
+                        "favorite|adicione|coloque|" +
+                        "tire|remova|deixe|marque)\\b|" +
                         "\\b(se|quando) voce " +
                         "confirmar\\b",
                 ).containsMatchIn(f) &&
@@ -292,8 +392,7 @@ object ReiAcao {
             val publico = Regex(
                 "\\bfavoritos? (do publico|da " +
                     "comunidade|de muita gente|" +
-                    "dos fas)\\b|" +
-                    "\\bentre os favoritos\\b",
+                    "dos fas)\\b",
             ).containsMatchIn(f)
             return Regex(
                 "\\b(preparei|deixei (preparado|" +
@@ -311,25 +410,60 @@ object ReiAcao {
                     "confirmar|que aparece)|" +
                     "botao de confirmar|ja " +
                     "favoritei|favoritei|" +
-                    "desfavoritei|(adicionei|" +
-                    "coloquei) (aos|nos|na|pra " +
-                    "voce)[^.?!]{0,20}" +
-                    "(favoritos|lista|voce)|" +
+                    "desfavoritei|" +
+                    // Sinonimos QA 10837 B3:
+                    // "Adicionei Horimiya pra
+                    // voce", "Deixei/Coloquei
+                    // Horimiya nos favoritos/
+                    // como favorito", "foi
+                    // favoritado", "ja esta
+                    // entre seus favoritos",
+                    // "agora faz parte dos
+                    // favoritos", "e so
+                    // confirmar no botao".
+                    "(adicionei|coloquei|deixei|" +
+                    "marquei|registrei|salvei) " +
+                    "[^.?!]{0,60}(pra voce|" +
+                    "para voce|nos favoritos|" +
+                    "aos favoritos|nos seus " +
+                    "favoritos|como favorito|" +
+                    "na sua lista|na lista)|" +
+                    "(adicionei|coloquei|tirei|" +
+                    "removi|retirei|marquei)|" +
+                    "ja (adicionei|coloquei|" +
+                    "deixei|marquei|tirei|" +
+                    "removi)|" +
                     "marquei como favorito|" +
-                    "(tirei|removi|exclui) (dos|" +
-                    "da|de)[^.?!]{0,20}" +
-                    "(favoritos|lista)|" +
+                    "(tirei|removi|exclui|" +
+                    "retirei) [^.?!]{0,60}" +
+                    "(dos favoritos|da sua " +
+                    "lista|pra voce|para voce)|" +
                     "saiu dos favoritos|entrou " +
-                    "(pros|para os|nos) favoritos|" +
+                    "(pros|para os|nos|para os " +
+                    "seus) favoritos|" +
                     "(ta|esta|ficou|foi) (nos|na " +
                     "lista de) favoritos|" +
                     "ja (ta|esta) nos favoritos|" +
+                    "(foi|esta|ta|ficou|ja foi|" +
+                    "ja esta) favoritado|" +
+                    "(ja )?(esta|ta|ficou|foi|" +
+                    "entrou) entre (os|seus) " +
+                    "favoritos|entre seus " +
+                    "favoritos|" +
+                    "(agora )?faz parte (dos " +
+                    "favoritos|dos seus " +
+                    "favoritos|da sua lista)|" +
+                    "(e so|so) (confirmar|" +
+                    "clicar|apertar) (no|o) " +
+                    "botao|confirmar no botao|" +
                     "nao (ta|esta) mais nos " +
                     "favoritos)\\b",
             ).containsMatchIn(f) && !(
                 publico && !Regex(
                     "\\b(preparei|favoritei|" +
-                        "deixei|confirma)\\b",
+                        "deixei|confirma|adicionei|" +
+                        "coloquei|marquei|seus " +
+                        "favoritos|confirmar)\\b",
                 ).containsMatchIn(f)
                 )
         }

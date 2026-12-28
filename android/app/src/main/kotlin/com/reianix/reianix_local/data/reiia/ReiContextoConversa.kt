@@ -125,7 +125,7 @@ object ReiContextoConversa {
         val publica = (
             falaPermitida(ultima) &&
                 !fatoPessoal.containsMatchIn(t)
-            ) || capacidadeSegura(t)
+            ) || capacidadeSegura(t, ultima.text)
         if (!publica) return null
         return ultima.text.trim()
             .takeIf { it.isNotBlank() }
@@ -139,17 +139,27 @@ object ReiContextoConversa {
     private val fatoPessoal = Regex(
         "\\b(guardei|anotei|salvei|lembrei|" +
             "registrei|memorizei|aqui na conversa|" +
-            "na nossa conversa|voce (terminou|" +
-            "assistiu|viu|deu|gosta|prefere|" +
-            "adora|odeia|queria|pediu|falou|" +
-            "disse|mencionou|comentou|esta no|" +
-            "ta no|parou|mora|tem))\\b|" +
+            "na nossa conversa|sei que voce|" +
+            "lembro que voce)\\b|" +
+            "\\bvoce (mais )?(terminou|acabou|" +
+            "assistiu|viu|maratonou|deu|gosta|" +
+            "prefere|adora|odeia|ama|curte|" +
+            "queria|pediu|falou|disse|mencionou|" +
+            "comentou|esta no|ta no|parou|mora|" +
+            "tem|avaliou|favoritou|salvou|" +
+            "guardou|leu|comecou|dropou|" +
+            "abandonou)\\b|" +
             "\\b(seu|sua|seus|suas) (anime|" +
             "biblioteca|lista|colecao|favorito|" +
             "favoritos|historico|progresso|" +
             "nome|idade|nota|avaliacao|" +
-            "preferido|preferida)\\b|" +
-            "\\bdeu nota\\b|\\bnota que voce\\b",
+            "preferido|preferida|genero|" +
+            "aniversario|endereco|casa)\\b|" +
+            "\\bdeu nota\\b|\\bnota que voce\\b|" +
+            "\\bsua nota (foi|e)\\b|" +
+            "\\b(anime|obra|titulo) que voce\\b|" +
+            "\\bo que voce (mais )?(ama|adora|" +
+            "odeia|gosta|prefere|curte)\\b",
     )
 
     /** Capacidade/ajuda generica segura
@@ -157,37 +167,165 @@ object ReiContextoConversa {
      * oferta de ajuda e lista do que o Rei
      * consegue — sem fato da pessoa, sem
      * marcador privado e sem card local. */
-    private fun capacidadeSegura(t: String): Boolean {
-        // Capacidade generica pode citar
-        // biblioteca/favoritos pelo nome; o
-        // que nunca entra e fato da pessoa
-        // (progresso, nota dada, memoria
-        // guardada, nome/idade) na mesma fala.
-        if (Regex(
-                "\\b(guardei|anotei|salvei|" +
-                    "lembrei|aqui na conversa|" +
-                    "voce (terminou|assistiu|viu|" +
-                    "deu|gosta|prefere|mora))\\b|" +
-                    "\\bdeu nota\\b|" +
-                    "\\b(seu nome|sua idade)\\b",
-            ).containsMatchIn(t)
-        ) return false
-        return Regex(
-            "\\b(consigo|posso) (te )?" +
-                "(ajudar|recomendar|indicar|" +
-                "sugerir|pesquisar|buscar|" +
-                "explicar|mostrar|falar|contar|" +
-                "ler|ver|consultar|acessar|" +
-                "preparar)\\b|" +
-                "\\beu (ajudo|recomendo|indico|" +
-                "pesquiso|explico|leio|vejo|" +
-                "consulto|acesso)\\b|" +
-                "\\bsou o rei\\b|" +
-                "\\bcriado pela equipe\\b|" +
-                "^(oi|ola|claro|entendido|beleza)" +
-                "\\b[^.?!]{0,40}\\b(ajudar|ajuda|" +
-                "anime|recomenda\\w*)\\b",
-        ).containsMatchIn(t)
+    private fun capacidadeSegura(
+        t: String,
+        original: String,
+    ): Boolean {
+        // Estrutural (QA 10837 B1): capacidade
+        // so sai se a FALA INTEIRA for
+        // capacidade/identidade generica.
+        // Fato pessoal em qualquer clausula
+        // nega a fala toda ("Consigo
+        // recomendar anime. Seu anime
+        // preferido e X e voce odeia Y",
+        // "Eu recomendo: sua biblioteca tem
+        // X", "Posso te ajudar a escolher:
+        // X e o anime que voce acabou ontem
+        // e sua nota foi 9" nunca saem).
+        if (fatoPessoal.containsMatchIn(t)) {
+            return false
+        }
+        // Nome proprio fora da identidade/
+        // fontes e titulo pessoal ou de obra:
+        // capacidade generica nao cita obra.
+        val propriosOk = setOf(
+            "rei", "reinan", "reianix",
+            "anilist", "kitsu", "wikipedia",
+            "wikidata",
+        )
+        val palavras = original
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.isNotBlank() }
+        for ((i, palavra) in
+            palavras.withIndex()) {
+            val normPalavra =
+                ReiRespostaCurta.norm(palavra)
+            if (i > 0 &&
+                palavra.first().isUpperCase() &&
+                normPalavra !in propriosOk
+            ) return false
+        }
+        // Cada clausula so com vocabulario
+        // generico de capacidade/anime e com
+        // marcador de capacidade, identidade
+        // ou saudacao acompanhada. Token fora
+        // da lista (titulo, fato, dado da
+        // pessoa) nega a fala inteira: sem
+        // prova de capacidade pura, nao sai.
+        val generico = setOf(
+            "eu", "voce", "te", "me", "se",
+            "a", "o", "as", "os", "um", "uma",
+            "uns", "umas", "de", "do", "da",
+            "dos", "das", "em", "no", "na",
+            "nos", "nas", "por", "pelo",
+            "pela", "para", "pra", "com",
+            "sem", "e", "ou", "mas", "que",
+            "como", "quando", "onde", "quem",
+            "qual", "quais", "isso", "esse",
+            "essa", "este", "esta", "aqui",
+            "ai", "hoje", "agora", "ja",
+            "tambem", "so", "apenas", "muito",
+            "mais", "menos", "bem", "mal",
+            "tudo", "nada", "algo", "alguma",
+            "algum", "qualquer", "outro",
+            "outra", "outros", "outras",
+            "mesmo", "mesma", "assim", "entao",
+            "claro", "beleza", "entendido",
+            "obrigado", "oi", "ola", "tchau",
+            "sou", "rei", "mascote",
+            "assistente", "virtual",
+            "reianix", "criado", "criada",
+            "equipe", "reinan", "consigo",
+            "posso", "sei", "ajudo", "ajudar",
+            "ajuda", "recomendo", "recomendar",
+            "recomendacao", "recomendacoes",
+            "indico", "indicar", "indicacao",
+            "sugiro", "sugerir", "sugestao",
+            "pesquiso", "pesquisar", "busco",
+            "buscar", "procuro", "procurar",
+            "explico", "explicar", "mostro",
+            "mostrar", "falo", "falar",
+            "conto", "contar", "leio", "ler",
+            "vejo", "ver", "consulto",
+            "consultar", "acesso", "acessar",
+            "preparo", "preparar", "acho",
+            "achar", "encontro", "encontrar",
+            "escolho", "escolher", "quero",
+            "quer", "pode", "consegue", "da",
+            "anime", "animes", "manga",
+            "romance", "comedia", "drama",
+            "terror", "fantasia", "aventura",
+            "ficcao", "esporte", "musica",
+            "misterio", "suspense", "shounen",
+            "shoujo", "seinen", "josei",
+            "isekai", "mecha", "genero",
+            "generos", "titulo", "titulos",
+            "obra", "obras", "nome", "nomes",
+            "nota", "notas", "sinopse",
+            "sinopses", "episodio",
+            "episodios", "temporada",
+            "temporadas", "protagonista",
+            "personagens", "estudio",
+            "dublado", "dublada", "legendado",
+            "capa", "capas", "card", "cards",
+            "lista", "listas", "comunidade",
+            "review", "reviews", "forum",
+            "feed", "anilist", "kitsu",
+            "wikipedia", "wikidata", "fonte",
+            "fontes", "fora", "dentro",
+            "local", "locais", "novo", "nova",
+            "novos", "boas", "bom", "boa",
+            "legal", "curto", "curta",
+            "longo", "longa", "parecido",
+            "parecida", "vale", "pena",
+            "assistir", "testar", "fala",
+            "genero", "nome",
+        )
+        val marcador = Regex(
+            "\\b(consigo|posso|ajudo|ajudar|" +
+                "recomendo|recomendar|indico|" +
+                "indicar|sugiro|sugerir|" +
+                "pesquiso|pesquisar|busco|" +
+                "buscar|explico|explicar|" +
+                "mostro|mostrar|leio|vejo|" +
+                "consulto|acesso|preparo|" +
+                "acho|escolher|sou o rei|" +
+                "criado pela equipe)\\b",
+        )
+        val clausulas = t.split(
+            Regex("[.!?;:\\n•,]+"),
+        ).map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (clausulas.isEmpty()) return false
+        var temCapacidade = false
+        for (clausula in clausulas) {
+            val tokens = clausula
+                .split(Regex("[^a-z0-9]+"))
+                .filter { it.isNotBlank() }
+            if (tokens.isEmpty()) continue
+            if (tokens.any {
+                    it !in generico &&
+                        it.toIntOrNull() == null
+                }
+            ) return false
+            val saudacao = tokens.all {
+                it in setOf(
+                    "oi", "ola", "claro",
+                    "beleza", "entendido",
+                    "tudo", "bem", "por", "ai",
+                    "hoje", "obrigado", "tchau",
+                )
+            }
+            if (marcador.containsMatchIn(
+                    clausula,
+                )
+            ) {
+                temCapacidade = true
+            } else if (!saudacao) {
+                return false
+            }
+        }
+        return temCapacidade
     }
 
     /**
