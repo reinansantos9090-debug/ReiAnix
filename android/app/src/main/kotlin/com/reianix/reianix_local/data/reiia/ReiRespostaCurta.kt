@@ -383,12 +383,35 @@ object ReiRespostaCurta {
         cards: List<AiAnimeCard>,
     ): String? {
         if (!perguntaTotalEpisodios(pergunta)) return null
-        val card = cards.filterNot { it.gone }.singleOrNull()
-            ?.takeIf {
-                it.animeId == 0L && ReiFontes.cardPublico(it)
+        val candidatos = cards.filter {
+            !it.gone && it.animeId == 0L &&
+                ReiFontes.cardPublico(it) &&
+                (it.episodesOrDetail ?: 0) > 0
+        }
+        val q = norm(pergunta)
+        val explicitos = candidatos.filter {
+            val titulo = norm(it.title)
+            titulo.length >= 4 && titulo in q
+        }
+        val correspondentes = when {
+            explicitos.isNotEmpty() -> {
+                val tituloMaisEspecifico =
+                    explicitos.maxOf { norm(it.title).length }
+                explicitos.filter {
+                    norm(it.title).length == tituloMaisEspecifico
+                }
             }
-        val total = card?.episodesOrDetail?.takeIf { it > 0 }
-        return if (card != null && total != null) {
+            candidatos.size == 1 -> candidatos
+            else -> emptyList()
+        }
+        // AniList e Kitsu podem aparecer juntos para a mesma obra.
+        // Só responde quando todos os cards que casam com o título
+        // concordam no total; nunca escolhe um valor conflitante.
+        val totais = correspondentes.mapNotNull {
+            it.episodesOrDetail
+        }.distinct()
+        val total = totais.singleOrNull()
+        return if (correspondentes.isNotEmpty() && total != null) {
             if (total == 1) {
                 "Tem 1 episódio no total!"
             } else {
@@ -396,6 +419,69 @@ object ReiRespostaCurta {
             }
         } else {
             "Ainda não tenho esse total confirmado."
+        }
+    }
+
+    /**
+     * Resposta curta para uma opiniao simples quando o card ja traz
+     * metadados publicos. Evita o modelo acrescentar personagens,
+     * sinopse ou outros detalhes que nao foram pedidos. Nao faz rede.
+     * Pedidos com preferencias/restricoes ou varias perguntas ficam
+     * no fluxo normal para preservar contexto e raciocinio.
+     */
+    fun respostaOpiniaoConfirmada(
+        pergunta: String,
+        cards: List<AiAnimeCard>,
+    ): String? {
+        val q = norm(pergunta)
+        val perguntaDeOpiniao = listOf(
+            "vale a pena", "vale assistir", "vale ver",
+            "e bom", "eh bom", "e boa", "eh boa",
+            "compensa assistir", "compensa ver",
+        ).any { it in q }
+        if (!perguntaDeOpiniao) return null
+        if (listOf(
+                "nao gosto", "nao quero", "sem ", "evita",
+                "prefiro", "gosto de", "nao curto",
+                "personagem", "episodio", "sinopse",
+                "temporada", "onde assistir", "qual a nota",
+                "por que", "porque", "mas ",
+            ).any { it in q }
+        ) return null
+
+        val candidatos = cards.filter {
+            !it.gone && it.animeId == 0L &&
+                ReiFontes.cardPublico(it)
+        }
+        val explicitos = candidatos.filter {
+            val titulo = norm(it.title)
+            titulo.length >= 4 && titulo in q
+        }
+        val correspondentes = when {
+            explicitos.isNotEmpty() -> {
+                val tituloMaisEspecifico =
+                    explicitos.maxOf { norm(it.title).length }
+                explicitos.filter {
+                    norm(it.title).length == tituloMaisEspecifico
+                }
+            }
+            candidatos.size == 1 -> candidatos
+            else -> emptyList()
+        }
+        val card = correspondentes.distinctBy {
+            norm(it.title)
+        }.singleOrNull() ?: return null
+        val generos = ReiExportFixB.generosPt(
+            card.genres.take(2),
+        ).takeIf { it.isNotBlank() }
+        if (generos != null) {
+            return "Vale a pena, sim, se você curte $generos."
+        }
+        val nota = Regex("""([0-9]+[,.][0-9]+)""")
+            .find(card.scoreLabel.orEmpty())
+            ?.groupValues?.get(1)
+        return nota?.let {
+            "A nota no catálogo é $it; pode valer a pena se o tema te interessa."
         }
     }
 
