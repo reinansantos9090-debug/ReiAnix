@@ -182,7 +182,27 @@ object ReiContextoConversa {
         // X", "Posso te ajudar a escolher:
         // X e o anime que voce acabou ontem
         // e sua nota foi 9" nunca saem).
-        if (fatoPessoal.containsMatchIn(t)) {
+        // Posse generica como objeto da
+        // capacidade ("eu leio sua
+        // biblioteca local", "consigo ver
+        // seus favoritos") nao e fato: sem
+        // valor/titulo junto, sai. Com
+        // valor ("sua biblioteca tem X")
+        // o vocabulario generico abaixo
+        // nega a clausula.
+        val tSemPosseGenerica = t.replace(
+            Regex(
+                "\\b(seu|sua|seus|suas) " +
+                    "(biblioteca|favoritos|" +
+                    "lista|historico|colecao)" +
+                    "( local)?\\b",
+            ),
+            "biblioteca",
+        )
+        if (fatoPessoal.containsMatchIn(
+                tSemPosseGenerica,
+            )
+        ) {
             return false
         }
         // Nome proprio fora da identidade/
@@ -214,6 +234,7 @@ object ReiContextoConversa {
         // prova de capacidade pura, nao sai.
         val generico = setOf(
             "eu", "voce", "te", "me", "se",
+            "seu", "sua", "seus", "suas",
             "a", "o", "as", "os", "um", "uma",
             "uns", "umas", "de", "do", "da",
             "dos", "das", "em", "no", "na",
@@ -268,7 +289,10 @@ object ReiContextoConversa {
             "personagens", "estudio",
             "dublado", "dublada", "legendado",
             "capa", "capas", "card", "cards",
-            "lista", "listas", "comunidade",
+            "lista", "listas", "biblioteca",
+            "favoritos", "favorito",
+            "historico", "colecao",
+            "comunidade",
             "review", "reviews", "forum",
             "feed", "anilist", "kitsu",
             "wikipedia", "wikidata", "fonte",
