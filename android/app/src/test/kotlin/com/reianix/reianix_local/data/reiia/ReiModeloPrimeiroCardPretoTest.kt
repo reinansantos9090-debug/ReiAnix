@@ -529,7 +529,11 @@ class ReiModeloPrimeiroCardPretoTest {
                 ReiIaSession(), emptyList(), true,
             )
         }
-        assertEquals(8, r.cards.size)
+        assertEquals(
+            "cards=" + r.cards.map { it.title } +
+                " prompt=" + prompts,
+            8, r.cards.size,
+        )
         assertTrue(prompts.single().contains("exatamente 8"))
         assertTrue(prompts.single().contains("1 frase por titulo"))
         assertFalse(
