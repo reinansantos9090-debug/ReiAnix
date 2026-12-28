@@ -91,7 +91,8 @@ class ReiIaFastRecoveryTest {
                 }
             },
             kiloOnline = { true },
-            orcamentoDiretoMs = 3_100L,
+            // 3.2s cruza o antigo corte de 3s que bloqueava o retry.
+            orcamentoDiretoMs = 3_200L,
         )
 
         val reply = brain.reply(
@@ -103,7 +104,7 @@ class ReiIaFastRecoveryTest {
         )
 
         assertEquals("deve haver uma chamada inicial e uma recuperação", 2, attempts)
-        assertEquals(2_950L, budgets.first())
+        assertEquals(3_050L, budgets.first())
         assertTrue(
             "a recuperação deve receber somente o tempo que restou: $budgets",
             budgets.last() in 2_500L..15_000L,
