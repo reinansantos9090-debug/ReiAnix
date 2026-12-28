@@ -117,7 +117,7 @@ import com.reianix.reianix_local.data.reiia.AiAnimeCard
 import com.reianix.reianix_local.data.reiia.AiResult
 import com.reianix.reianix_local.data.reiia.ReiAcaoPreparada
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
-import ReiAnixRoutes
+import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiKiloClient
