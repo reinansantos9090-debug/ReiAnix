@@ -48,6 +48,16 @@ class ReiIaFastRecoveryTest {
     }
 
     @Test
+    fun kaguyaEnglishTitleMatchesItsRomajiDuringCardEnrichment() {
+        assertTrue(
+            AiLibraryGateway.casamentoPlaceholder(
+                "Kaguya-sama: Love is War",
+                "Kaguya-sama wa Kokurasetai: Tensai-tachi no Renai Zunousen",
+            ),
+        )
+    }
+
+    @Test
     fun timedOutDirectCallGetsOneBoundedRecoveryAttempt() = runBlocking {
         val gateway = ReiIaBrainHarnessTest.FakeGateway().apply {
             buscarExtra = listOf(
@@ -74,14 +84,14 @@ class ReiIaFastRecoveryTest {
                 attempts++
                 budgets += budgetMs
                 if (attempts == 1) {
-                    delay(250L)
+                    delay(700L)
                     null
                 } else {
                     "Kaguya-sama: Love is War é uma ótima comédia romântica."
                 }
             },
             kiloOnline = { true },
-            orcamentoDiretoMs = 100L,
+            orcamentoDiretoMs = 500L,
         )
 
         val reply = brain.reply(
@@ -93,7 +103,7 @@ class ReiIaFastRecoveryTest {
         )
 
         assertEquals("deve haver uma chamada inicial e uma recuperação", 2, attempts)
-        assertEquals(100L, budgets.first())
+        assertEquals(350L, budgets.first())
         assertTrue(
             "a recuperação deve receber somente o tempo que restou: $budgets",
             budgets.last() in 2_500L..15_000L,
