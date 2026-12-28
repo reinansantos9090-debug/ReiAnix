@@ -43,6 +43,28 @@ class ReiKitsuFallbackTest {
         assertEquals(null, card.aniListId)
     }
 
+    @Test fun personagensKitsuExigemIdentidadeDoTitulo() {
+        assertTrue(
+            AiLibraryGateway.casamentoPlaceholder(
+                "Kaguya-sama: Love is War",
+                "Kaguya-sama: Love is War",
+            ),
+        )
+        assertFalse(
+            AiLibraryGateway.casamentoPlaceholder(
+                "Kaguya-sama: Love is War",
+                "Demon Slayer",
+            ),
+        )
+        // Nome inglês e romaji da mesma obra permanecem compatíveis.
+        assertTrue(
+            AiLibraryGateway.casamentoPlaceholder(
+                "Kaguya-sama: Love is War",
+                "Kaguya-sama wa Kokurasetai: Tensai-tachi no Renai Zunousen",
+            ),
+        )
+    }
+
     @Test fun adultoNaoGanhaCapaKitsuNemMescla() {
         // QA B2: card Kitsu adulto nasce sem
         // capa e a mescla AniList+Kitsu nao
