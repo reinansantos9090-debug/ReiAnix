@@ -6557,6 +6557,7 @@ class ReiIaBrain(
                     aguardarExtra(wikidataExtra)
                 wikiExtra.cancel()
                 wikidataExtra.cancel()
+                extrasFontes = buildString {
                     wikiTxt?.takeIf {
                         it.isNotBlank()
                     }?.let {
