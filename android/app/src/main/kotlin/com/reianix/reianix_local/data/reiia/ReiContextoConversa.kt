@@ -177,9 +177,11 @@ object ReiContextoConversa {
                 "(ajudar|recomendar|indicar|" +
                 "sugerir|pesquisar|buscar|" +
                 "explicar|mostrar|falar|contar|" +
+                "ler|ver|consultar|acessar|" +
                 "preparar)\\b|" +
                 "\\beu (ajudo|recomendo|indico|" +
-                "pesquiso|explico)\\b|" +
+                "pesquiso|explico|leio|vejo|" +
+                "consulto|acesso)\\b|" +
                 "\\bsou o rei\\b|" +
                 "\\bcriado pela equipe\\b|" +
                 "^(oi|ola|claro|entendido|beleza)" +
