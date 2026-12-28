@@ -84,14 +84,14 @@ class ReiIaFastRecoveryTest {
                 attempts++
                 budgets += budgetMs
                 if (attempts == 1) {
-                    delay(700L)
+                    delay(5_000L)
                     null
                 } else {
                     "Kaguya-sama: Love is War é uma ótima comédia romântica."
                 }
             },
             kiloOnline = { true },
-            orcamentoDiretoMs = 500L,
+            orcamentoDiretoMs = 3_100L,
         )
 
         val reply = brain.reply(
@@ -103,7 +103,7 @@ class ReiIaFastRecoveryTest {
         )
 
         assertEquals("deve haver uma chamada inicial e uma recuperação", 2, attempts)
-        assertEquals(350L, budgets.first())
+        assertEquals(2_950L, budgets.first())
         assertTrue(
             "a recuperação deve receber somente o tempo que restou: $budgets",
             budgets.last() in 2_500L..15_000L,
