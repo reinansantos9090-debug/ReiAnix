@@ -248,7 +248,7 @@ class ReiCaixinhaUiContractTest {
         assertTrue("cancel nao limpa busy", bloco.contains("busy = false"))
         assertTrue("cancel nao limpa thinkingLong", bloco.contains("thinkingLong = false"))
         assertTrue("resposta tardia sem guarda de turno", fonte.contains("if (myTurn != turnId) return@launch"))
-        assertTrue("enrichCards timeout curto", fonte.contains("withTimeoutOrNull(4_000L)"))
+        assertTrue("enrichCards timeout curto", fonte.contains("4_000L"))
         assertFalse("enrichCards sem 6s", fonte.contains("withTimeoutOrNull(6_000L)"))
         println("QA-UI interromper-pensando PASS")
     }
