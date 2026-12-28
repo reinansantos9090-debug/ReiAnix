@@ -72,10 +72,19 @@ class ReiModeloPrimeiroCardPretoTest {
                 gw.calls,
             gw.calls.isEmpty(),
         )
-        // O contrato novo prioriza respostas naturais e curtas.
+        // Contrato Grupo 3: opiniao direta
+        // em 2 a 3 frases medias, sem
+        // inventar (prompt novo).
         assertTrue(
             prompts.single()
-                .contains("1 a 3 frases curtas"),
+                .contains("2 a 3 frases médias"),
+        )
+        assertTrue(
+            prompts.single()
+                .contains("Nunca invente"),
+        )
+        assertEquals(
+            2, r.text.count { it == '.' },
         )
         assertEquals(1, r.cards.size)
         val card = r.cards.single()
@@ -745,6 +754,126 @@ class ReiModeloPrimeiroCardPretoTest {
                 "Your Lie in April",
             ),
             r.cards.map { it.title },
+        )
+    }
+
+    @Test
+    fun opiniaoTituloCitadoCurtaCardCertoSemInventar() {
+        // Prints DARLING + Your Lie: opiniao
+        // de titulo citado direto no
+        // provedor, prompt 2-3 frases
+        // medias / Nunca invente, card
+        // certo junto e nenhuma nota/
+        // personagem inventado no prompt.
+        for (titulo in listOf(
+            "DARLING in the FRANXX",
+            "Your Lie in April",
+        )) {
+            val gw =
+                ReiIaBrainHarnessTest.FakeGateway()
+            val prompts = mutableListOf<String>()
+            val r = runBlocking {
+                brain(gw) { pergunta ->
+                    prompts += pergunta
+                    "Vale a pena sim, pelo tema " +
+                        "e pelo ritmo da obra. " +
+                        "Se esse estilo te pega, " +
+                        "vai sem medo."
+                }.reply(
+                    "$titulo é bom?",
+                    ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(),
+                    true,
+                )
+            }
+            assertTrue(
+                "prompt 2-3 medias: $titulo",
+                prompts.single().contains(
+                    "2 a 3 frases médias",
+                ),
+            )
+            assertTrue(
+                prompts.single()
+                    .contains("Nunca invente"),
+            )
+            assertEquals(
+                listOf(titulo),
+                r.cards.map { it.title },
+            )
+            assertTrue(
+                r.cards.single()
+                    .ehPlaceholderRei(),
+            )
+            assertTrue(
+                "sem gateway: " + gw.calls,
+                gw.calls.isEmpty(),
+            )
+            assertEquals(
+                2, r.text.count { it == '.' },
+            )
+            assertFalse(r.text.contains("8.6"))
+            assertFalse(r.text.contains("Hiro"))
+            assertFalse(
+                r.text.contains("Kousei"),
+            )
+        }
+    }
+
+    @Test
+    fun shikimoriOriginalAntesPreviewAmbiguidadeAno() {
+        val json = """[
+          {"name":"Horimiya","english":"Horimiya",
+           "aired_on":"2021-01-10","rating":"pg_13",
+           "image":{"preview":"/p21.jpg",
+                    "original":"/o21.jpg"}},
+          {"name":"Horimiya","english":"Horimiya",
+           "aired_on":"2023-07-01","rating":"pg_13",
+           "image":{"preview":"/p23.jpg",
+                    "original":"/o23.jpg"}}
+        ]"""
+        // Sem ano + mesmo titulo em anos
+        // diferentes: ambiguo, null.
+        assertNull(
+            ReiShikimoriCover.capaComRatingDoJson(
+                json, "Horimiya", null,
+            ),
+        )
+        // Ano certo: original antes do
+        // preview, cadeia completa.
+        val capa = ReiShikimoriCover
+            .capaComRatingDoJson(
+                json, "Horimiya", 2021,
+            )!!
+        assertEquals(
+            listOf(
+                "https://shikimori.one/o21.jpg",
+                "https://shikimori.one/p21.jpg",
+            ),
+            capa.urls,
+        )
+        assertEquals(capa.urls.first(), capa.url)
+        // Escolher candidato placeholder com
+        // ambiguidade de ano: nenhum.
+        fun cand(ano: Int) = AiAnimeCard(
+            0, "Horimiya", year = ano,
+            detail = "Fonte: Kitsu",
+        )
+        assertNull(
+            AiLibraryGateway
+                .escolherCandidatoPlaceholder(
+                    "Horimiya",
+                    listOf(cand(2021), cand(2023)),
+                    anoBuscado = null,
+                ),
+        )
+        assertEquals(
+            2021,
+            AiLibraryGateway
+                .escolherCandidatoPlaceholder(
+                    "Horimiya",
+                    listOf(cand(2021), cand(2023)),
+                    anoBuscado = 2021,
+                )?.year,
         )
     }
 }

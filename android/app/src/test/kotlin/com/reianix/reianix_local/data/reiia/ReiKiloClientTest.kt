@@ -801,6 +801,27 @@ class ReiKiloClientTest {
     }
 
     @Test
+    fun sanitizeTiraReternirERespeitaTetoParcial() {
+        assertEquals(
+            "Horimiya é bom.",
+            ReiKiloClient.sanitize(
+                "Horimiya é bom. " +
+                    "[[retenir:segredo]]",
+            ),
+        )
+        val longo = "Frase um bem completa aqui. " +
+            "Frase dois tambem completa. " +
+            "Frase tres que passa do teto."
+        val cortado = ReiKiloClient.sanitize(
+            longo, teto = 40,
+        )
+        assertTrue(
+            "teto parcial: $cortado",
+            cortado.orEmpty().length <= 40,
+        )
+    }
+
+    @Test
     fun warmupThrottle() {
         assertTrue(
             ReiKiloClient.deveAquecer(100_000L, 0L),

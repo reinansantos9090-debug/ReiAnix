@@ -3046,7 +3046,19 @@ class ReiIaBrainHarnessTest {
         assertTrue(linhas[0].contains("Não indico"))
         assertTrue(
             "item 3 conteudo: ${linhas[1]}",
-            linhas[1].contains("anime fechado"),
+            linhas[1].contains("anime fechado") &&
+                linhas[1].contains("One Piece"),
+        )
+        // Item 3 (One Piece) em 1-2 frases,
+        // prompt multi alinhado Grupo 3.
+        assertTrue(
+            "multi 1-2 frases: $prompt",
+            prompt.contains("1 a 2 frases"),
+        )
+        assertTrue(
+            "item3 frases: ${linhas[1]}",
+            linhas[1].substringAfter(". ")
+                .count { it == '.' } <= 2,
         )
         assertTrue(
             "item 4 conteudo: ${linhas[2]}",
@@ -3408,6 +3420,7 @@ class ReiIaBrainHarnessTest {
             RuntimeEnvironment.getApplication(),
         )
         val cardsProntos = mutableListOf<String>()
+        val promptsTitulo = mutableListOf<String>()
         var provedorViuCards = false
         fun ask(
             gw: FakeGateway, q: String,
@@ -3417,10 +3430,14 @@ class ReiIaBrainHarnessTest {
                 ReiIaKnowledge(
                     RuntimeEnvironment.getApplication(),
                 ),
-                kiloAsk = {
+                kiloAsk = { pergunta ->
+                    promptsTitulo += pergunta
                     provedorViuCards =
                         cardsProntos.isNotEmpty()
-                    "Resposta curta do Rei."
+                    "É bom sim, romance leve e " +
+                        "direto ao ponto. Vale a " +
+                        "pena pra quem curte o " +
+                        "genero."
                 },
                 kiloOnline = { true },
             ).reply(
@@ -3455,6 +3472,16 @@ class ReiIaBrainHarnessTest {
         assertTrue(
             "horimiya sem gateway: ${gw.calls}",
             gw.calls.isEmpty(),
+        )
+        assertTrue(
+            "horimiya prompt 2-3 medias",
+            promptsTitulo.first().contains(
+                "2 a 3 frases médias",
+            ) && promptsTitulo.first()
+                .contains("Nunca invente"),
+        )
+        assertEquals(
+            2, r.text.count { it == '.' },
         )
 
         // Made in Abyss sem violencia: card so
@@ -13267,5 +13294,241 @@ class ReiIaBrainHarnessTest {
                     "gosta de animes de ação")
         }
         println("HARNESS frenteC PASS")
+    }
+
+    // Grupo 3 D/E/F: filtros por tag,
+    // sem-violencia sem reabrir genero,
+    // ecchi genero proprio, complemento
+    // da multi com tags e wiki exclusiva
+    // sem resultado sem provedor.
+    @Test
+    fun `filtros tag sem violencia ecchi multi wiki exclusiva`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        fun brainFiltro(
+            gw: FakeGateway,
+            prompts: MutableList<String>,
+        ) = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = { pergunta ->
+                prompts += pergunta
+                if ("perguntas numeradas" in
+                    pergunta
+                ) {
+                    "1. Shounen e pra garotos " +
+                        "e seinen pra adultos.\n" +
+                        "2. Indico esses de " +
+                        "romance com luta."
+                } else {
+                    "Separei esses pelo " +
+                        "criterio pedido."
+                }
+            },
+            kiloOnline = { true },
+            wikiAsk = { _, _ -> null },
+        )
+        fun gwCards(): FakeGateway {
+            val gw = FakeGateway()
+            gw.filtrarAniPorCriterios = true
+            gw.ani = listOf(
+                AiAnimeCard(
+                    0, "Romance Leve", 2021,
+                    listOf("Romance"), "8.0",
+                    aniListId = 1, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Luta Boa", 2020,
+                    listOf("Action"), "8.1",
+                    aniListId = 2, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Drama Triste", 2019,
+                    listOf("Drama"), "8.2",
+                    aniListId = 3, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Terror Gore", 2018,
+                    listOf("Horror"), "8.3",
+                    aniListId = 4, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Romance Luta", 2022,
+                    listOf("Romance", "Action"),
+                    "8.4", aniListId = 5,
+                    episodes = 12,
+                ),
+            )
+            return gw
+        }
+        fun askFiltro(q: String): Pair<
+            ReiIaReply, FakeGateway,
+        > {
+            val gw = gwCards()
+            val prompts = mutableListOf<String>()
+            val r = runBlocking {
+                brainFiltro(gw, prompts).reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(),
+                    true,
+                )
+            }
+            return r to gw
+        }
+        // luta -> Action + tag Martial Arts
+        var (r, gw) = askFiltro(
+            "recomenda 3 animes de luta",
+        )
+        assertTrue(
+            "luta tags: ${gw.calls}",
+            gw.calls.any {
+                it.contains("Martial Arts")
+            } && gw.calls.any {
+                it == "generoAni:Action"
+            },
+        )
+        // tragedia/morte -> Drama + Tragedy
+        val (r2, gw2) = askFiltro(
+            "recomenda 3 animes de tragedia " +
+                "com morte",
+        )
+        assertTrue(
+            "tragedia tags: ${gw2.calls}",
+            gw2.calls.any {
+                it.contains("Tragedy")
+            } && gw2.calls.any {
+                it == "generoAni:Drama"
+            },
+        )
+        // gore -> Horror + tag Gore
+        val (r3, gw3) = askFiltro(
+            "recomenda 3 animes de gore",
+        )
+        assertTrue(
+            "gore tags: ${gw3.calls}",
+            gw3.calls.any {
+                it.contains("Gore")
+            } && gw3.calls.any {
+                it == "generoAni:Horror"
+            },
+        )
+        // sem violencia + ninguem morre:
+        // Action/Horror fora de verdade,
+        // avoidTags Gore+Tragedy, card so
+        // romance compativel.
+        val (r4, gw4) = askFiltro(
+            "recomenda 3 romances sem " +
+                "violencia, ninguem morre",
+        )
+        assertTrue(
+            "sem violencia avoid: ${gw4.calls}",
+            gw4.calls.any {
+                it.startsWith("avoidAni:") &&
+                    it.contains("Action") &&
+                    it.contains("Horror")
+            } && gw4.calls.any {
+                it.startsWith("avoidTagsAni:") &&
+                    it.contains("Gore") &&
+                    it.contains("Tragedy")
+            },
+        )
+        assertTrue(
+            "cards sem violencia: ${r4.cards}",
+            r4.cards.none {
+                "Action" in it.genres ||
+                    "Horror" in it.genres
+            },
+        )
+        // ecchi e genero Ecchi, nao Comedy.
+        val (r5, gw5) = askFiltro(
+            "recomenda 3 romances sem ecchi",
+        )
+        assertTrue(
+            "ecchi avoid: ${gw5.calls}",
+            gw5.calls.any {
+                it.startsWith("avoidAni:") &&
+                    it.contains("Ecchi") &&
+                    !it.contains("Comedy")
+            },
+        )
+        // Multi complemento: item de
+        // recomendacao completa cards com
+        // tags do item.
+        val gw6 = gwCards()
+        val prompts6 = mutableListOf<String>()
+        val r6 = runBlocking {
+            brainFiltro(gw6, prompts6).reply(
+                "1. Qual a diferenca entre " +
+                    "shounen e seinen?\n" +
+                    "2. Me recomenda 5 animes " +
+                    "de romance com luta",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(),
+                true,
+            )
+        }
+        assertTrue(
+            "multi complemento tags: " +
+                gw6.calls,
+            gw6.calls.count {
+                it.contains("Martial Arts")
+            } >= 1,
+        )
+        assertTrue(
+            "multi prompt 1-2: $prompts6",
+            prompts6.any {
+                it.contains("1 a 2 frases")
+            },
+        )
+        assertTrue(r6.text.contains("1. "))
+        assertTrue(r6.text.contains("2. "))
+        // Wiki exclusiva sem resultado:
+        // retorno local exato, provedor
+        // nunca chamado.
+        for ((q, esperado) in listOf(
+            "quem criou Frieren, só pela " +
+                "Wikipedia?" to
+                "Pesquisei na Wikipedia e " +
+                "não achei nada confirmado " +
+                "lá. Não vou inventar uma " +
+                "resposta.",
+            "quem criou Frieren, só pelo " +
+                "Wikidata?" to
+                "Pesquisei no Wikidata e " +
+                "não achei nada confirmado " +
+                "lá. Não vou inventar uma " +
+                "resposta.",
+        )) {
+            var provedor = 0
+            val gwWiki = gwCards()
+            val rWiki = runBlocking {
+                ReiIaBrain(
+                    gwWiki,
+                    ReiIaKnowledge(
+                        RuntimeEnvironment
+                            .getApplication(),
+                    ),
+                    kiloAsk = {
+                        provedor++
+                        "nao devia chamar"
+                    },
+                    kiloOnline = { true },
+                    wikiAsk = { _, _ -> null },
+                ).reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(),
+                    true,
+                )
+            }
+            assertEquals(esperado, rWiki.text)
+            assertEquals(
+                "wiki exclusiva sem provedor",
+                0, provedor,
+            )
+        }
+        println("HARNESS grupo3-filtros-wiki PASS")
     }
 }

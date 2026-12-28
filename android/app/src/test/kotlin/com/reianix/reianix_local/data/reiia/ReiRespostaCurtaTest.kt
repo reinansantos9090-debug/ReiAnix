@@ -55,6 +55,95 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
+    fun segmentarTodasPerguntasEPedidos() {
+        // Perguntas "?" em sequencia.
+        val perguntas = ReiRespostaCurta
+            .segmentarTodas(
+                "Horimiya é bom? Quantos " +
+                    "episódios tem One Piece? " +
+                    "Me recomenda 3 romances?",
+            )
+        assertEquals(
+            listOf(1, 2, 3),
+            perguntas.map { it.numero },
+        )
+        assertTrue(
+            perguntas[1].texto
+                .contains("One Piece"),
+        )
+        // Frases de pedido sem "?".
+        val pedidos = ReiRespostaCurta
+            .segmentarTodas(
+                "Me recomenda 3 romances " +
+                    "curtinhos. Me fala do " +
+                    "segundo da lista.",
+            )
+        assertEquals(2, pedidos.size)
+        // Numerada manda e preserva numeros.
+        assertEquals(
+            listOf(2, 3),
+            ReiRespostaCurta.segmentarTodas(
+                "2. Horimiya é bom?\n" +
+                    "3. E Kaguya?",
+            ).map { it.numero },
+        )
+        // Um pedido so com preferencia nao
+        // vira multi; conversa tambem nao.
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "Quero um anime de romance. " +
+                    "Gosto de comédia leve.",
+            ).isEmpty(),
+        )
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "Oi Rei, tudo bem?",
+            ).isEmpty(),
+        )
+        // Saida reusa completarNumeradas.
+        val saida = ReiRespostaCurta
+            .completarNumeradas(
+                "1. É bom e leve.\n" +
+                    "2. Tem muitos episódios.\n" +
+                    "3. Indico três curtinhos.",
+                perguntas,
+            )
+        assertEquals(3, saida.lines().size)
+        assertTrue(saida.startsWith("1. "))
+    }
+
+    @Test
+    fun opiniaoYourLieNota86SemInventar() {
+        val card = AiAnimeCard(
+            animeId = 0L,
+            title = "Your Lie in April",
+            year = 2014,
+            genres = listOf("Romance", "Drama"),
+            scoreLabel = "★ 8.6",
+            aniListId = 20665,
+            episodes = 22,
+        )
+        val resposta = ReiRespostaCurta
+            .respostaOpiniaoConfirmada(
+                "Your Lie in April é bom?",
+                listOf(card),
+            )
+        assertTrue(
+            "nota 8.6 confirmada: $resposta",
+            resposta.orEmpty().contains("8.6"),
+        )
+        assertEquals(
+            2,
+            resposta.orEmpty()
+                .count { it == '.' },
+        )
+        assertFalse(
+            resposta.orEmpty()
+                .contains("Kousei"),
+        )
+    }
+
+    @Test
     fun semViolenciaSoQuandoPedido() {
         assertTrue(
             ReiRespostaCurta.pedeSemViolencia(

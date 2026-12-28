@@ -116,4 +116,96 @@ class ReiKitsuFallbackTest {
         assertEquals(null, semMescla.coverUrl)
         assertTrue(semMescla.coverUrls.isEmpty())
     }
+
+    @Test fun dedupPlaceholderResolvidoAnosDiferentesNao() {
+        val placeholder = AiAnimeCard(
+            0, "Horimiya (2021)",
+        )
+        val resolvido = AiAnimeCard(
+            0, "Horimiya", year = 2021,
+            genres = listOf("Romance"),
+            aniListId = 124080,
+            coverUrl = "https://img.example/h.jpg",
+            coverUrls = listOf(
+                "https://img.example/h.jpg",
+            ),
+        )
+        val dedup = reiDedupCards(
+            listOf(placeholder, resolvido),
+        )
+        assertEquals(1, dedup.size)
+        assertEquals(124080, dedup.single().aniListId)
+        assertEquals(
+            "horimiya",
+            reiTituloCardNorm("Horimiya (2021)"),
+        )
+        // Anos diferentes nao fundem.
+        val dois = reiDedupCards(
+            listOf(
+                resolvido,
+                resolvido.copy(
+                    year = 2023, aniListId = null,
+                    title = "Horimiya",
+                ),
+            ),
+        )
+        assertEquals(2, dois.size)
+        // completarVagas = dedup: duplicado
+        // interno libera vaga pro complemento.
+        val vagas = ReiKitsuFallback
+            .completarVagas(
+                listOf(placeholder, resolvido),
+                listOf(
+                    AiAnimeCard(
+                        0, "Fruits Basket",
+                        aniListId = 105334,
+                    ),
+                ),
+                cap = 2,
+            )
+        assertEquals(
+            listOf("Horimiya", "Fruits Basket"),
+            vagas.map { it.title },
+        )
+    }
+
+    @Test fun mesclarCapasNormAmbiguidadeAno() {
+        val ani = AiAnimeCard(
+            0, "Kaguya-sama: Love is War",
+            aniListId = 101921,
+            genres = listOf("Comedy"),
+        )
+        fun kitsu(ano: Int, url: String) =
+            AiAnimeCard(
+                0, "Kaguya sama Love is War",
+                year = ano,
+                detail = "Fonte: Kitsu",
+                coverUrl = url,
+                coverUrls = listOf(url),
+            )
+        // Sem ano + anos diferentes: ambiguo,
+        // nenhuma capa mistura.
+        val ambiguo = ReiKitsuFallback
+            .mesclarCapas(
+                listOf(ani),
+                listOf(
+                    kitsu(2019, "https://k.example/19.jpg"),
+                    kitsu(2020, "https://k.example/20.jpg"),
+                ),
+            ).single()
+        assertTrue(ambiguo.coverUrls.isEmpty())
+        // Ano conhecido casa o ano exato.
+        val certo = ReiKitsuFallback
+            .mesclarCapas(
+                listOf(ani.copy(year = 2020)),
+                listOf(
+                    kitsu(2019, "https://k.example/19.jpg"),
+                    kitsu(2020, "https://k.example/20.jpg"),
+                ),
+            ).single()
+        assertEquals(
+            listOf("https://k.example/20.jpg"),
+            certo.coverUrls,
+        )
+    }
 }

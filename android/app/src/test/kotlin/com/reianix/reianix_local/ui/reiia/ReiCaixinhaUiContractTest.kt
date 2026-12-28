@@ -431,4 +431,108 @@ class ReiCaixinhaUiContractTest {
         println("QA-UI card-preto-incremental PASS")
     }
 
+
+    @Test
+    fun `patch sem guarda turno parcial bold shikimori corrida`() {
+        val fonte = tela()
+        // Patch: so conversa+mensagem, sem
+        // guarda de turno, relendo state.
+        val inicioPatch = fonte.indexOf(
+            "cardsMensagem.forEachIndexed",
+        )
+        assertTrue(inicioPatch >= 0)
+        val fimPatch = fonte.indexOf(
+            "patch capa falhou", inicioPatch,
+        )
+        assertTrue(fimPatch > inicioPatch)
+        val patch = fonte.substring(
+            inicioPatch, fimPatch,
+        )
+        assertFalse(
+            "patch com guarda de turno",
+            patch.contains("myTurn != turnId"),
+        )
+        assertTrue(
+            patch.contains("conversaDoTurno"),
+        )
+        assertTrue(
+            patch.contains("assistantMessage.id"),
+        )
+        assertTrue(
+            "patch reler state",
+            patch.contains("val atualState = state"),
+        )
+        // Dedup publicacao+enrich na tela.
+        assertTrue(
+            fonte.contains(
+                "reiDedupCards(reply.cards)",
+            ),
+        )
+        // Parcial: boldText e guarda !=
+        // (menor corrigido entra).
+        assertTrue(
+            fonte.contains("boldText(parcialRei)"),
+        )
+        assertTrue(
+            fonte.contains("parcial != parcialRei"),
+        )
+        assertFalse(
+            fonte.contains(
+                "parcial.length >",
+            ),
+        )
+        // Shikimori na corrida da capa junto
+        // AniList+Kitsu: tela deriva o gate
+        // da pergunta e passa ao enrich;
+        // gateway monta as tres pernas no
+        // resolverPlaceholderCorrida.
+        assertTrue(
+            fonte.contains(
+                "ReiFontes.shikimoriPermitido(",
+            ),
+        )
+        var dir: File? =
+            File(System.getProperty("user.dir"))
+        var gateway = ""
+        while (dir != null && gateway.isEmpty()) {
+            for (candidate in listOf(
+                File(
+                    dir,
+                    "app/src/main/kotlin/com/" +
+                        "reianix/reianix_local/" +
+                        "data/reiia/" +
+                        "AiLibraryGateway.kt",
+                ),
+                File(
+                    dir,
+                    "android/app/src/main/kotlin/" +
+                        "com/reianix/" +
+                        "reianix_local/data/reiia/" +
+                        "AiLibraryGateway.kt",
+                ),
+            )) {
+                if (candidate.isFile) {
+                    gateway = candidate.readText()
+                }
+            }
+            dir = dir.parentFile
+        }
+        assertTrue(gateway.isNotEmpty())
+        val corrida = gateway.substring(
+            gateway.indexOf(
+                "resolverPlaceholderCorrida",
+            ),
+        )
+        assertTrue(
+            "corrida aniList+kitsu+shikimori",
+            corrida.contains("aniList") &&
+                corrida.contains("kitsu") &&
+                corrida.contains("shikimori") &&
+                gateway.contains(
+                    "ReiShikimoriCover" +
+                        ".capaComRating(",
+                ),
+        )
+        println("QA-UI grupo3-patch-parcial-shikimori PASS")
+    }
 }

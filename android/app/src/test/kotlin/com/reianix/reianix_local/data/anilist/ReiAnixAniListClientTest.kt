@@ -454,6 +454,35 @@ class ReiAnixAniListClientTest {
         assertEquals("Isekai", variables.getJSONArray("avoidTags").getString(0))
     }
 
+    // Grupo 3 D: avoidGenres viaja como
+    // genre_not_in, variavel fechada.
+    @Test
+    fun discoverAnimeSendsAvoidGenresAsGenreNotIn() = runBlocking {
+        val transport = FakeTransport(AniListHttpResponse(200,
+            """{"data":{"Page":{"media":[]}}}"""))
+        val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+            genre = "Romance",
+            limit = 8,
+            avoidGenres = listOf("Action", "Horror"),
+        )
+        assertTrue(result is AniListResult.Success)
+        val body = transport.requestBody!!
+        assertTrue(
+            body.getString("query")
+                .contains("genre_not_in: \$avoidGenres"),
+        )
+        val variables = body.getJSONObject("variables")
+        assertEquals(
+            listOf("Action", "Horror"),
+            (0 until variables
+                .getJSONArray("avoidGenres").length())
+                .map {
+                    variables.getJSONArray("avoidGenres")
+                        .getString(it)
+                },
+        )
+    }
+
     // seq15: faixa "pouco conhecido" viaja como variavel e a
     // popularidade volta parseada p/ ordem crescente.
     @Test
