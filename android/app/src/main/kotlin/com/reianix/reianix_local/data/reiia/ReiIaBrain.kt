@@ -75,6 +75,15 @@ class ReiIaBrain(
     private val kiloStreamAsk:
         (suspend (String, (String) -> Unit) ->
             String?)? = null,
+    /** Chamadas com deadline explicito: o timeout
+     * do cliente acompanha o deadline do turno,
+     * em vez de deixar uma corrida interna de 12s
+     * ser cancelada por fora aos 7s. */
+    private val kiloAskComOrcamento:
+        (suspend (String, Long) -> String?)? = null,
+    private val kiloStreamAskComOrcamento:
+        (suspend (String, (String) -> Unit, Long) ->
+            String?)? = null,
     /** Multi-numerada rapida (print 10840:
      * pensando >1min): orcamento curto e
      * sistema curto no provedor; null = usa
@@ -7264,7 +7273,6 @@ class ReiIaBrain(
         // o deadline da ferramenta e se a
         // segunda chamada de provedor cabe.
         var diretoFalhouEmMs: Long? = null
-        var diretoFalhouTarde = false
         if (reusoCards == null &&
             (tituloDireto != null ||
                 recomendacaoDireta) &&
@@ -7404,6 +7412,7 @@ class ReiIaBrain(
                 kiloPerguntar(
                     rawQuestion, session,
                     instrucaoTurno = instrucaoDireta,
+                    orcamentoMs = orcamentoDiretoMs,
                 )
             }?.let {
                 ReiRespostaCurta
@@ -7495,22 +7504,12 @@ class ReiIaBrain(
             // somar outra espera de provedor.
             diretoFalhouEmMs =
                 System.currentTimeMillis()
-            diretoFalhouTarde =
-                diretoFalhouEmMs!! -
-                    inicioTurnoMs >
-                    orcamentoDiretoMs
-            // Orcamento unico do turno (QA B2):
-            // segunda chamada de provedor so se o
-            // direto falhou bem cedo (<=3s); senao
-            // ferramenta so busca card dentro do
-            // deadline e a resposta e honesta com
-            // os cards, sem somar outra espera.
-            if (!diretoFalhouTarde &&
-                diretoFalhouEmMs!! -
-                    inicioTurnoMs <= 3_000L
-            ) {
-                kiloTentado = false
-            }
+            // A segunda chamada nao comeca aqui:
+            // primeiro a ferramenta aproveita a
+            // janela compartilhada para preparar
+            // dados/cards. No fim, o orcamento que
+            // realmente sobrar decide se a
+            // recuperacao rapida ainda cabe.
         }
         suspend fun ferramentaPrincipal(): ReiIaReply? =
             if (reusoCards != null) {
@@ -8254,12 +8253,21 @@ class ReiIaBrain(
                 if (restanteTurnoMs < 2_500L) {
                     null
                 } else {
+                    // Uma unica recuperacao controlada:
+                    // libera a trava da primeira tentativa
+                    // somente depois da pesquisa e passa
+                    // o restante real ao cliente. Respostas
+                    // que venceram antes continuam sem
+                    // qualquer espera adicional.
+                    kiloTentado = false
                     withTimeoutOrNull(
                         restanteTurnoMs,
                     ) {
                         kiloPerguntar(
                             rawQuestion, session,
                             tool,
+                            orcamentoMs =
+                                restanteTurnoMs,
                         )
                     }
                 }
@@ -8557,6 +8565,10 @@ class ReiIaBrain(
         // a barreira de rota privada acima
         // continua valendo igual.
         instrucaoTurno: String? = null,
+        // Deadline passado pelo despachante. Quando
+        // presente, o cliente recebe o mesmo teto
+        // do withTimeoutOrNull externo.
+        orcamentoMs: Long? = null,
     ): String? {
         val ask = kiloAsk ?: return null
         if (!kiloEstaOnline() || kiloTentado) {
@@ -8722,15 +8734,24 @@ class ReiIaBrain(
             }
         }
         val parcial = onKiloPartialAtual
+        val promptFinal = enxugarPromptKilo(pergunta)
         val streamAsk = kiloStreamAsk
         return try {
-            if (parcial != null && streamAsk != null) {
-                streamAsk(
-                    enxugarPromptKilo(pergunta),
-                    parcial,
-                )
-            } else {
-                ask(enxugarPromptKilo(pergunta))
+            when {
+                orcamentoMs != null &&
+                    parcial != null &&
+                    kiloStreamAskComOrcamento != null ->
+                    kiloStreamAskComOrcamento(
+                        promptFinal, parcial, orcamentoMs,
+                    )
+                orcamentoMs != null &&
+                    kiloAskComOrcamento != null ->
+                    kiloAskComOrcamento(
+                        promptFinal, orcamentoMs,
+                    )
+                parcial != null && streamAsk != null ->
+                    streamAsk(promptFinal, parcial)
+                else -> ask(promptFinal)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
