@@ -163,40 +163,72 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
-    fun totalDeEpisodiosSoUsaDadoAniListConfirmado() {
-        val card = AiAnimeCard(
+    fun totalDeEpisodiosUsaDadoConfirmadoDoAniListOuKitsu() {
+        val pergunta =
+            "Quantos episodios tem DARLING in the FRANXX?"
+        val aniList = AiAnimeCard(
             animeId = 0L,
             title = "DARLING in the FRANXX",
             aniListId = 12345,
             episodes = 24,
         )
         assertEquals(
-            "São 24 episódios.",
+            "Tem 24 episódios no total!",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
-                "Quantos episodios tem DARLING in the FRANXX?",
-                listOf(card),
+                pergunta, listOf(aniList),
             ),
         )
+
+        // Kitsu é fonte publica valida mesmo sem aniListId.
+        val kitsu = AiAnimeCard(
+            animeId = 0L,
+            title = "DARLING in the FRANXX",
+            detail = "Fonte: Kitsu · 24 episódios · Série",
+            episodes = 24,
+        )
+        assertEquals(
+            "Tem 24 episódios no total!",
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                pergunta, listOf(kitsu),
+            ),
+        )
+
+        // Compatibilidade com card legado: o total está no detail.
+        assertEquals(
+            "Tem 24 episódios no total!",
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                pergunta,
+                listOf(kitsu.copy(episodes = null)),
+            ),
+        )
+
+        // Texto com número, sem marcador de fonte confiável, não basta.
         assertEquals(
             "Ainda não tenho esse total confirmado.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
-                "Quantos episodios tem DARLING in the FRANXX?",
-                listOf(card.copy(episodes = null, detail = "70 episodios")),
+                pergunta,
+                listOf(
+                    AiAnimeCard(
+                        animeId = 0L,
+                        title = "DARLING in the FRANXX",
+                        detail = "24 episódios · Série",
+                        episodes = 24,
+                    ),
+                ),
             ),
         )
-        // Contagem local de arquivos não é tratada como total oficial.
+        // Contagem local de arquivos não é total oficial.
         assertEquals(
             "Ainda não tenho esse total confirmado.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
-                "Quantos episodios tem DARLING in the FRANXX?",
-                listOf(card.copy(animeId = 88L, aniListId = null)),
+                pergunta,
+                listOf(kitsu.copy(animeId = 88L)),
             ),
         )
         assertEquals(
             null,
             ReiRespostaCurta.respostaEpisodiosConfirmados(
-                "Esse anime é bom?",
-                listOf(card),
+                "Esse anime é bom?", listOf(aniList),
             ),
         )
     }
