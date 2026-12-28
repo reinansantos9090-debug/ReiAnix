@@ -82,6 +82,52 @@ object ReiKitsuFallback {
         )
     }
 
+    /** Capa AniList+Kitsu em paralelo (Reinan
+     * 2026-12-28: busca capa nos 2, primeiro
+     * certo ganha, sem capa errada): card
+     * AniList ganha as URLs de capa do card
+     * Kitsu de MESMO titulo normalizado (e
+     * mesmo ano quando os dois tem ano) como
+     * alternativas na cadeia; o prefetch
+     * corre todas e a primeira que baixar
+     * fica no cache. Titulo diferente nao
+     * mistura capa. */
+    fun mesclarCapas(
+        aniCards: List<AiAnimeCard>,
+        kitsuCards: List<AiAnimeCard>,
+    ): List<AiAnimeCard> {
+        if (aniCards.isEmpty() ||
+            kitsuCards.isEmpty()
+        ) return aniCards
+        fun chave(titulo: String): String =
+            titulo.lowercase()
+                .replace(Regex("[^a-z0-9]+"), " ")
+                .trim()
+        return aniCards.map { ani ->
+            val kitsu = kitsuCards.firstOrNull {
+                chave(it.title) ==
+                    chave(ani.title) &&
+                    (it.year == null ||
+                        ani.year == null ||
+                        it.year == ani.year)
+            } ?: return@map ani
+            val urls = (
+                ani.coverUrls +
+                    listOfNotNull(ani.coverUrl) +
+                    kitsu.coverUrls +
+                    listOfNotNull(kitsu.coverUrl)
+                ).distinct()
+            if (urls == ani.coverUrls) {
+                ani
+            } else {
+                ani.copy(
+                    coverUrl = urls.firstOrNull(),
+                    coverUrls = urls,
+                )
+            }
+        }
+    }
+
     /** Consulta complementar com toggle ativo. */
     fun deveConsultarKitsu(
         aniListTemResultado: Boolean,

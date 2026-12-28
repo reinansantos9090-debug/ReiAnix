@@ -847,8 +847,26 @@ class AiLibraryGateway(
         }
         val principal = aniCards.orEmpty()
         if (principal.size >= cap) {
-            kitsuAsync?.cancel()
-            return@coroutineScope AiResult.Ok(principal)
+            // Capa nos 2 sem esperar: Kitsu ja
+            // pronto mescla capa de mesmo
+            // titulo; nao terminou, cancela e
+            // AniList segue sozinho.
+            val kitsuPronto = if (
+                kitsuAsync?.isCompleted == true
+            ) {
+                (runCatching {
+                    kitsuAsync.await()
+                }.getOrNull() as? AiResult.Ok)
+                    ?.value.orEmpty()
+            } else {
+                kitsuAsync?.cancel()
+                emptyList()
+            }
+            return@coroutineScope AiResult.Ok(
+                ReiKitsuFallback.mesclarCapas(
+                    principal, kitsuPronto,
+                ),
+            )
         }
         val kitsuCards = (kitsuAsync?.await()
             as? AiResult.Ok)?.value.orEmpty()
@@ -1326,7 +1344,19 @@ class AiLibraryGateway(
             delivered = ReiKitsuFallback
                 .completarVagas(delivered, kitsu, cap)
         } else {
-            kitsuAsync?.cancel()
+            // Capa AniList+Kitsu sem esperar o
+            // Kitsu: so mescla se ja terminou.
+            if (kitsuAsync?.isCompleted == true) {
+                delivered = ReiKitsuFallback
+                    .mesclarCapas(
+                        delivered,
+                        runCatching {
+                            kitsuAsync.await()
+                        }.getOrNull().orEmpty(),
+                    )
+            } else {
+                kitsuAsync?.cancel()
+            }
         }
         if (delivered.isEmpty() && primeiraFalha != null) {
             return@guard AiResult.Failure(

@@ -266,19 +266,28 @@ private suspend fun prefetchReiCapas(
     context: Context,
     cards: List<AiAnimeCard>,
 ) {
-    val models = cards.mapNotNull { card ->
+    // Corrida de capas (Reinan 2026-12-28):
+    // AniList e Kitsu juntos, todas as URLs
+    // da cadeia de cada card em paralelo no
+    // tamanho exibido; a primeira certa que
+    // baixar fica no cache e o card abre ja
+    // com capa, sem esperar a maior/lenta.
+    val models = cards.flatMap { card ->
         if (card.gone) {
-            null
+            emptyList()
         } else {
-            card.coverPath?.takeIf {
-                it.isNotBlank()
-            }?.let { File(it) }
-                ?: (card.coverUrls +
+            buildList<Any> {
+                card.coverPath?.takeIf {
+                    it.isNotBlank()
+                }?.let { add(File(it)) }
+                (card.coverUrls +
                     listOfNotNull(card.coverUrl))
                     .mapNotNull(
                         ::validReiAnixArtworkHttpUrl,
                     )
-                    .firstOrNull()
+                    .distinct()
+                    .forEach(::add)
+            }
         }
     }.distinct()
     if (models.isEmpty()) return
@@ -290,6 +299,7 @@ private suspend fun prefetchReiCapas(
                     loader.execute(
                         ImageRequest.Builder(context)
                             .data(model)
+                            .size(450, 648)
                             .build(),
                     )
                 }

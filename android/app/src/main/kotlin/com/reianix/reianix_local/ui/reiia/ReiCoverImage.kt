@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.memory.MemoryCache
+import coil3.request.ImageRequest
 import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
 import com.reianix.reianix_local.data.reiia.AiAnimeCard
 import java.io.File
@@ -63,7 +64,10 @@ internal fun ReiCoverImage(card: AiAnimeCard, modifier: Modifier = Modifier) {
         )
     } else {
         AsyncImage(
-            model = model,
+            model = ImageRequest.Builder(context)
+                .data(model)
+                .size(450, 648)
+                .build(),
             contentDescription = null,
             modifier = modifier,
             contentScale = ContentScale.Crop,
