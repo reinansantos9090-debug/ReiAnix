@@ -6903,7 +6903,7 @@ class ReiIaBrain(
                             poucoConhecido =
                                 cRot.poucoConhecido,
                             permitirFallbackKitsu =
-                                ReiFontes.fallbackKitsuPermitido(q),
+                                ReiFontes.fallbackKitsuPermitido(qNormFontes),
                         )
                     }
                 ) {
