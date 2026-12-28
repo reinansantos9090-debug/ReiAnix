@@ -746,7 +746,9 @@ class ReiKiloClientTest {
         assertTrue(sistema.contains("respeitada sem fallback"))
         val principal = ReiKiloClient.SYSTEM_PROMPT
         assertTrue(
-            principal.contains("AniList e Kitsu são complementares"),
+            principal.contains(
+                "AniList e Kitsu são fontes complementares",
+            ),
         )
         assertTrue(
             principal.contains(
