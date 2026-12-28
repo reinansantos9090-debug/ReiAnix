@@ -59,7 +59,7 @@ class ReiKiloClientTest {
             ),
         )
         assertTrue(
-            prompt.contains("sem dizer que não tem certeza"),
+            prompt.contains("se não houver confirmação"),
         )
         assertTrue(prompt.contains("eu sugiro"))
         assertTrue(prompt.contains("eu indico"))
