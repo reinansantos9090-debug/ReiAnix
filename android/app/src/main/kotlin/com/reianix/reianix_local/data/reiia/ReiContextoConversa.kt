@@ -143,7 +143,7 @@ object ReiContextoConversa {
             "assistiu|viu|deu|gosta|prefere|" +
             "adora|odeia|queria|pediu|falou|" +
             "disse|mencionou|comentou|esta no|" +
-            "ta no|parou|mora|tem)\\b|" +
+            "ta no|parou|mora|tem))\\b|" +
             "\\b(seu|sua|seus|suas) (anime|" +
             "biblioteca|lista|colecao|favorito|" +
             "favoritos|historico|progresso|" +

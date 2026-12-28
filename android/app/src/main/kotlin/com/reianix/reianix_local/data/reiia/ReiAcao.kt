@@ -349,7 +349,7 @@ object ReiAcao {
                     } else {
                         val partes = frase.split(
                             Regex(
-                                "\\s*(?:,|;|—|–)\\s*|" +
+                                "\\s*(?:,|;|—|–)\\s*|:\\s+|" +
                                     "\\s+\\be\\b\\s+",
                             ),
                         ).map { it.trim() }
