@@ -158,6 +158,7 @@ class ReiRespostaCurtaTest {
         assertTrue(sistemaCurto.contains("primeira frase"))
         assertTrue(sistemaCurto.contains("1 a 3 frases curtas"))
         assertTrue(sistemaCurto.contains("Nunca invente episódios"))
+        assertTrue(sistemaCurto.contains("personagens não confirmados ao opinar"))
         assertTrue(sistemaCurto.contains("mudanças mais recentes"))
     }
 
