@@ -155,6 +155,57 @@ data class AiAnimeCard(
     val episodes: Int? = null,
 )
 
+/**
+ * Card preto placeholder (Reinan 2026-12-28):
+ * modelo responde primeiro e o card nasce so
+ * com o titulo (sem id local/AniList, sem capa
+ * e sem metadado de fonte); o enrich pos-
+ * publicacao resolve a identidade na corrida
+ * AniList/Kitsu/Shikimori. Definicao estrita
+ * de proposito: card Kitsu/forum/local com
+ * fonte ou metadado nunca vira placeholder,
+ * entao o resolvedor externo nao dispara
+ * para ele. Ano pode vir do titulo em negrito
+ * da resposta ("**Horimiya (2021)**").
+ */
+fun AiAnimeCard.ehPlaceholderRei(): Boolean =
+    animeId == 0L && aniListId == null &&
+        !gone && title.isNotBlank() &&
+        coverPath.isNullOrBlank() &&
+        coverUrl == null && coverUrls.isEmpty() &&
+        detail.isNullOrBlank() &&
+        genres.isEmpty() && scoreLabel == null &&
+        statusLabel == null && episodes == null &&
+        studio == null && !favorite &&
+        progressFraction == null
+
+/**
+ * Placeholder ainda resolvivel (QA/Juiz
+ * 2026-12-28): a etapa 1 do patch pode
+ * vestir a capa (Shikimori com rating
+ * nao-adulto confirmado) antes da
+ * identidade chegar; capa sozinha nao
+ * pode encerrar a resolucao, senao o card
+ * fica com capa mas sem aniListId pra
+ * sempre (nao clicavel). Mesma definicao
+ * estrita do placeholder, so a capa
+ * remota e permitida: card Kitsu/forum/
+ * local (detail/genero/nota/id) continua
+ * fora. O enrich e o patch da tela usam
+ * esta definicao; [ehPlaceholderRei]
+ * continua sendo o nascimento sem capa.
+ */
+fun AiAnimeCard.ehPlaceholderReiResolvivel():
+    Boolean =
+    animeId == 0L && aniListId == null &&
+        !gone && title.isNotBlank() &&
+        coverPath.isNullOrBlank() &&
+        detail.isNullOrBlank() &&
+        genres.isEmpty() && scoreLabel == null &&
+        statusLabel == null && episodes == null &&
+        studio == null && !favorite &&
+        progressFraction == null
+
 /** Episodios do card: campo estruturado manda; detail so p/ card antigo. */
 val AiAnimeCard.episodesOrDetail: Int?
     get() = episodes?.takeIf { it > 0 } ?: detail?.let {

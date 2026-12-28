@@ -24,10 +24,26 @@ import org.json.JSONArray
  */
 object ReiShikimoriCover {
 
+    /**
+     * Capa + prova de nao-adulto (QA/Juiz
+     * 2026-12-28): [ratingNaoAdultoConfirmado]
+     * so e true quando o JSON traz rating
+     * conhecido nao-adulto (g/pg/pg_13/r).
+     * Rating adulto (r_plus/rx) nem vira
+     * capa. Rating ausente/desconhecido =
+     * capa sem prova: quem chama so pode
+     * vesti-la depois que AniList/Kitsu
+     * confirmarem identidade nao-adulta.
+     */
+    data class CapaShikimori(
+        val url: String,
+        val ratingNaoAdultoConfirmado: Boolean,
+    )
+
     private const val INTERVALO_MS = 220L
     private val ultimaChamadaMs = AtomicLong(0L)
     private val cache =
-        ConcurrentHashMap<String, String>()
+        ConcurrentHashMap<String, CapaShikimori>()
 
     fun chaveTitulo(titulo: String): String =
         ReiRespostaCurta.norm(titulo)
@@ -36,12 +52,25 @@ object ReiShikimoriCover {
 
     /** URL preview/original do resultado
      * de titulo exato, ou null. Puro e
-     * testavel a partir do JSON. */
+     * testavel a partir do JSON. Rating
+     * adulto no JSON barra a capa aqui,
+     * mesmo pra card ja identificado. */
     fun capaDoJson(
         json: String,
         titulo: String,
         ano: Int?,
-    ): String? {
+    ): String? =
+        capaComRatingDoJson(json, titulo, ano)?.url
+
+    /** Capa de titulo exato com o rating
+     * do JSON: adulto (r_plus/rx) = null;
+     * rating nao-adulto conhecido confirma;
+     * ausente/desconhecido nao confirma. */
+    fun capaComRatingDoJson(
+        json: String,
+        titulo: String,
+        ano: Int?,
+    ): CapaShikimori? {
         val alvo = chaveTitulo(titulo)
         if (alvo.isBlank()) return null
         val arr = runCatching {
@@ -63,6 +92,15 @@ object ReiShikimoriCover {
             if (ano != null && anoItem != null &&
                 ano != anoItem
             ) continue
+            // Rating adulto barra a capa;
+            // rating nao-adulto conhecido e a
+            // unica prova que dispensa a
+            // identidade AniList/Kitsu.
+            val rating = item.optString("rating")
+                .trim().lowercase()
+            if (rating in setOf("r_plus", "rx")) {
+                continue
+            }
             val image =
                 item.optJSONObject("image")
                     ?: continue
@@ -75,7 +113,7 @@ object ReiShikimoriCover {
                 ?: original.takeIf {
                     it.isNotBlank()
                 } ?: continue
-            return if (
+            val url = if (
                 caminho.startsWith("https://")
             ) {
                 caminho
@@ -87,6 +125,13 @@ object ReiShikimoriCover {
                         "/$caminho"
                     }
             }
+            return CapaShikimori(
+                url = url,
+                ratingNaoAdultoConfirmado =
+                    rating in setOf(
+                        "g", "pg", "pg_13", "r",
+                    ),
+            )
         }
         return null
     }
@@ -94,7 +139,15 @@ object ReiShikimoriCover {
     suspend fun capa(
         titulo: String,
         ano: Int?,
-    ): String? {
+    ): String? = capaComRating(titulo, ano)?.url
+
+    /** Capa com prova de rating, pro
+     * resolvedor de placeholder. Cache
+     * guarda a prova junto (chave titulo+ano). */
+    suspend fun capaComRating(
+        titulo: String,
+        ano: Int?,
+    ): CapaShikimori? {
         val chave = chaveTitulo(titulo) +
             "|" + (ano ?: 0)
         cache[chave]?.let { return it }
@@ -144,7 +197,9 @@ object ReiShikimoriCover {
                     .bufferedReader()
                     .use { it.readText() }
                 conn.disconnect()
-                capaDoJson(texto, titulo, ano)
+                capaComRatingDoJson(
+                    texto, titulo, ano,
+                )
             }.getOrNull()
         }
         if (url != null) cache[chave] = url

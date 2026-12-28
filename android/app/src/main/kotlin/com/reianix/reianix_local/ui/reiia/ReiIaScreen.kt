@@ -132,6 +132,7 @@ import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
 import com.reianix.reianix_local.data.reiia.ReiFontes
+import com.reianix.reianix_local.data.reiia.ehPlaceholderReiResolvivel
 import com.reianix.reianix_local.data.reiia.reiModeloPrefetchCapa
 import com.reianix.reianix_local.data.reiia.ReiIaThinking
 import com.reianix.reianix_local.data.reiia.ReiReplyKind
@@ -497,23 +498,37 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                 // Historico autocorretivo: card pelado/podre da janela
                 // ganha a cadeia fresca (sem limpar dados; a proxima
                 // gravacao do store persiste so os campos de capa).
+                // Placeholder do historico resolve
+                // a identidade aqui (ele so nasce
+                // em turno sem ordem de fonte;
+                // Shikimori continua desligado sem
+                // pergunta). A chave e a do card
+                // ANTIGO: o resolvido muda titulo/
+                // id, entao associateBy do fresco
+                // perderia o patch.
+                val distintosCards = windowCards
+                    .distinctBy(::coverKey).take(48)
                 val enriched = runCatching {
                     gatewayForCards.enrichCards(
-                        windowCards.distinctBy(::coverKey).take(48),
+                        distintosCards,
                         session.context.language ?: "pt",
                     )
                 }.getOrElse { e ->
                     if (e is CancellationException) throw e
                     emptyList()
-                }.associateBy(::coverKey)
-                val coverChanges = enriched.values.any { fresh ->
-                    windowCards.any { old ->
-                        coverKey(old) == coverKey(fresh) &&
-                            (old.coverPath != fresh.coverPath ||
-                                old.coverUrl != fresh.coverUrl ||
-                                old.coverUrls != fresh.coverUrls)
-                    }
+                }.let { frescos ->
+                    distintosCards.zip(frescos)
+                        .associate {
+                            coverKey(it.first) to
+                                it.second
+                        }
                 }
+                val coverChanges = distintosCards
+                    .any { old ->
+                        enriched[coverKey(old)]?.let {
+                            fresh -> fresh != old
+                        } == true
+                    }
                 if (removidos.isEmpty() && !coverChanges) return@launch
                 val current = state ?: return@launch
                 if (current.activeConversationId !=
@@ -532,11 +547,19 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                                     coverUrls = emptyList(),
                                 )
                                 else -> enriched[coverKey(card)]?.let { fresh ->
-                                    card.copy(
-                                        coverPath = fresh.coverPath,
-                                        coverUrl = fresh.coverUrl,
-                                        coverUrls = fresh.coverUrls,
-                                    )
+                                    // Placeholder resolvido
+                                    // entra inteiro
+                                    // (identidade nova);
+                                    // card comum so capa.
+                                    if (card.ehPlaceholderReiResolvivel()) {
+                                        fresh
+                                    } else {
+                                        card.copy(
+                                            coverPath = fresh.coverPath,
+                                            coverUrl = fresh.coverUrl,
+                                            coverUrls = fresh.coverUrls,
+                                        )
+                                    }
                                 } ?: card
                             }
                         }
@@ -969,12 +992,30 @@ draft = ""
                     prefetchJobs.forEach {
                         it.cancel()
                     }
+                    val perguntaNormEnrich =
+                        AiLibraryGateway.normalize(
+                            question,
+                        )
                     val permitirShikimori =
                         ReiFontes.shikimoriPermitido(
-                            AiLibraryGateway.normalize(
-                                question,
-                            ),
+                            perguntaNormEnrich,
                         )
+                    // Gates do resolvedor de
+                    // placeholder derivados da
+                    // pergunta (2026-12-28):
+                    // fonte exclusiva/exclusao
+                    // pelo nome fecha a perna
+                    // correspondente da corrida.
+                    val permitirAniListEnrich =
+                        ReiFontes
+                            .fallbackAniListPermitido(
+                                perguntaNormEnrich,
+                            )
+                    val permitirKitsuEnrich =
+                        ReiFontes
+                            .fallbackKitsuPermitido(
+                                perguntaNormEnrich,
+                            )
                     val idiomaEnrich =
                         session.context.language
                             ?: "pt"
@@ -996,37 +1037,66 @@ draft = ""
                             // cancelamento continua
                             // cancelamento (QA B3).
                             try {
+                                // Patch em duas etapas
+                                // dentro do teto de 4s
+                                // (QA/Juiz item 4):
+                                // etapa 1 pode vestir
+                                // capa com rating
+                                // confirmado; se o
+                                // card seguir
+                                // placeholder com capa
+                                // e sem id, a etapa 2
+                                // resolve a identidade
+                                // no tempo restante —
+                                // identidade nao se
+                                // perde atras da capa.
+                                val deadlineEnrichMs =
+                                    System
+                                        .currentTimeMillis() +
+                                        4_000L
+                                var originalEtapa =
+                                    cardOriginal
+                                for (etapa in 1..2) {
+                                val restanteMs =
+                                    deadlineEnrichMs -
+                                        System
+                                            .currentTimeMillis()
+                                if (restanteMs <= 0) {
+                                    break
+                                }
                                 val enriched =
                                     withTimeoutOrNull(
-                                        4_000L,
+                                        restanteMs,
                                     ) {
                                         gatewayForCardsDeferred
                                             .await()
                                             .enrichCards(
                                                 listOf(
-                                                    cardOriginal,
+                                                    originalEtapa,
                                                 ),
                                                 idiomaEnrich,
                                                 permitirShikimori,
+                                                permitirAniListEnrich,
+                                                permitirKitsuEnrich,
                                             )
                                     }?.firstOrNull()
-                                        ?: return@launch
+                                        ?: break
                                 if (enriched ==
-                                    cardOriginal ||
+                                    originalEtapa ||
                                     enriched.gone
                                 ) {
-                                    return@launch
+                                    break
                                 }
                                 if (myTurn != turnId) {
-                                    return@launch
+                                    break
                                 }
                                 val current = state
-                                    ?: return@launch
+                                    ?: break
                                 if (current
                                         .activeConversationId !=
                                     conversaDoTurno
                                 ) {
-                                    return@launch
+                                    break
                                 }
                                 // So campos de capa,
                                 // e so se o card atual
@@ -1037,6 +1107,15 @@ draft = ""
                                 // card removido nem
                                 // sobrescreve o resto
                                 // do card (QA B3).
+                                // Excecao placeholder
+                                // resolvivel: o card
+                                // preto resolvido entra
+                                // inteiro (titulo/id/
+                                // ano/nota/generos/
+                                // capa), identidade
+                                // pela mensagem+indice
+                                // e guardas de turno/
+                                // conversa acima.
                                 fun patchCard(
                                     list: List<ReiIaMessage>,
                                 ) = list.map { message ->
@@ -1050,11 +1129,11 @@ draft = ""
                                         atual == null ||
                                         atual.gone ||
                                         atual.title !=
-                                        cardOriginal.title ||
+                                        originalEtapa.title ||
                                         atual.animeId !=
-                                        cardOriginal.animeId ||
+                                        originalEtapa.animeId ||
                                         atual.aniListId !=
-                                        cardOriginal.aniListId
+                                        originalEtapa.aniListId
                                     ) {
                                         message
                                     } else {
@@ -1066,14 +1145,20 @@ draft = ""
                                                         if (i ==
                                                             indice
                                                         ) {
-                                                            card.copy(
-                                                                coverPath =
-                                                                    enriched.coverPath,
-                                                                coverUrl =
-                                                                    enriched.coverUrl,
-                                                                coverUrls =
-                                                                    enriched.coverUrls,
-                                                            )
+                                                            if (originalEtapa
+                                                                    .ehPlaceholderReiResolvivel()
+                                                            ) {
+                                                                enriched
+                                                            } else {
+                                                                card.copy(
+                                                                    coverPath =
+                                                                        enriched.coverPath,
+                                                                    coverUrl =
+                                                                        enriched.coverUrl,
+                                                                    coverUrls =
+                                                                        enriched.coverUrls,
+                                                                )
+                                                            }
                                                         } else {
                                                             card
                                                         }
@@ -1088,7 +1173,7 @@ draft = ""
                                 if (patchedMessages ==
                                     current.messages
                                 ) {
-                                    return@launch
+                                    break
                                 }
                                 scope.launch {
                                     prefetchReiCapas(
@@ -1121,6 +1206,17 @@ draft = ""
                                                 },
                                     ),
                                 )
+                                if (!enriched
+                                        .ehPlaceholderReiResolvivel() ||
+                                    (enriched.coverUrl ==
+                                        null &&
+                                        enriched.coverUrls
+                                            .isEmpty())
+                                ) {
+                                    break
+                                }
+                                originalEtapa = enriched
+                                }
                             } catch (
                                 cancelled:
                                 CancellationException,
@@ -2689,6 +2785,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                     )
                 },
                 onOpenCard = { card ->
+                    // Placeholder preto ainda sem
+                    // aniListId e sem animeId nao
+                    // navega: clique nao abre
+                    // detalhe errado (2026-12-28).
                     if (navController.currentDestination?.route !=
                         com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
                     ) return@MessageBubble

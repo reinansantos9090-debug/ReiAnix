@@ -1874,6 +1874,10 @@ class ReiIaBrainHarnessTest {
             ),
         )
 
+        // Modelo primeiro (Reinan 2026-12-28):
+        // opiniao pura responde direto, sem
+        // ferramenta antes; card preto
+        // placeholder junto da resposta.
         val gwVale = FakeGateway()
         val vale = ask(
             gwVale, "Witch Hat Atelier vale a pena?",
@@ -1881,13 +1885,17 @@ class ReiIaBrainHarnessTest {
         assertEquals("Voz do Kilo como Rei", vale.text)
         assertTrue(vale.cards.isNotEmpty())
         assertTrue(
-            gwVale.calls.any {
-                it == "buscarAniList:witch hat atelier"
-            } && gwVale.calls.none {
-                it == "buscarAniListSemFallbackKitsu"
-            },
+            "opiniao pura sem gateway: ${gwVale.calls}",
+            gwVale.calls.isEmpty(),
         )
         assertTrue(
+            vale.cards.single().ehPlaceholderRei(),
+        )
+        assertEquals(
+            "Witch Hat Atelier",
+            vale.cards.single().title,
+        )
+        assertFalse(
             promptsKilo.last().contains(
                 "Dados de ferramenta",
             ),
@@ -3349,10 +3357,13 @@ class ReiIaBrainHarnessTest {
         println("HARNESS kitsu-pedido PASS")
     }
 
-    // Titulo citado: card AniList junto da
-    // mensagem (onCardsReady antes do provedor
-    // responder, pra capa pre-carregar) e sem
-    // alternativa nao pedida.
+    // Titulo citado (modelo primeiro,
+    // Reinan 2026-12-28): provedor responde
+    // direto sem ferramenta antes, card
+    // preto placeholder nasce junto da
+    // resposta (onCardsReady nao dispara
+    // antes) e sem alternativa nao pedida;
+    // capa/identidade resolvem no enrich.
     @Test
     fun `titulo citado card junto sem alternativa`() {
         ReiParaphraseHybrid.init(
@@ -3398,16 +3409,14 @@ class ReiIaBrainHarnessTest {
             r.cards.map { it.title },
         )
         assertTrue(
-            "cards prontos antes do provedor",
-            provedorViuCards &&
-                cardsProntos.contains("Horimiya"),
+            "sem card de gateway antes do provedor",
+            !provedorViuCards &&
+                cardsProntos.isEmpty(),
         )
+        assertTrue(r.cards.single().ehPlaceholderRei())
         assertTrue(
-            "horimiya sem kitsu: ${gw.calls}",
-            gw.calls.none {
-                it.startsWith("recomendarKitsu:") ||
-                    it.startsWith("buscarKitsu:")
-            },
+            "horimiya sem gateway: ${gw.calls}",
+            gw.calls.isEmpty(),
         )
 
         // Made in Abyss sem violencia: card so
@@ -3445,6 +3454,11 @@ class ReiIaBrainHarnessTest {
             r2.cards.any {
                 it.title == "No Game No Life"
             },
+        )
+        assertTrue(r2.cards.single().ehPlaceholderRei())
+        assertTrue(
+            "made in abyss sem gateway: ${gw2.calls}",
+            gw2.calls.isEmpty(),
         )
         println("HARNESS titulo-citado-card PASS")
     }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -3027,11 +3028,23 @@ class AiLibraryGateway(
         cards: List<AiAnimeCard>,
         language: String = "pt",
         permitirShikimori: Boolean = false,
+        // Gates do resolvedor de placeholder
+        // (2026-12-28): a tela deriva da
+        // pergunta do turno (fonte exclusiva/
+        // exclusao via ReiFontes); historico
+        // sem pergunta usa o padrao ligado so
+        // para placeholder, que so nasce em
+        // turno sem ordem de fonte.
+        permitirAniList: Boolean = true,
+        permitirKitsu: Boolean = true,
     ): List<AiAnimeCard> = coroutineScope {
         cards.map { card ->
             async {
                 enrichCard(
-                    card, language, permitirShikimori,
+                    card, language,
+                    permitirShikimori,
+                    permitirAniList,
+                    permitirKitsu,
                 )
             }
         }.awaitAll()
@@ -3041,6 +3054,8 @@ class AiLibraryGateway(
         card: AiAnimeCard,
         language: String,
         permitirShikimori: Boolean,
+        permitirAniList: Boolean = true,
+        permitirKitsu: Boolean = true,
     ): AiAnimeCard {
         if (card.gone) return card
         fun semCapa(c: AiAnimeCard): AiAnimeCard =
@@ -3052,6 +3067,17 @@ class AiLibraryGateway(
             )
         if (ReiAnixAdultArtworkPolicy.blocked(card.genres)) {
             return semCapa(card)
+        }
+        // Placeholder resolvivel ANTES do
+        // atalho de capa boa (QA/Juiz item 4):
+        // capa da etapa 1 sem aniListId nao
+        // encerra a resolucao da identidade.
+        if (card.ehPlaceholderReiResolvivel()) {
+            return resolverPlaceholder(
+                card, language,
+                permitirAniList, permitirKitsu,
+                permitirShikimori,
+            )
         }
         val remoteOk = (card.coverUrls + listOfNotNull(card.coverUrl))
             .any { validReiAnixArtworkHttpUrl(it) != null }
@@ -3188,6 +3214,185 @@ class AiLibraryGateway(
         return proprio.copy(
             coverUrl = urls.firstOrNull(),
             coverUrls = urls,
+        )
+    }
+
+    /** Resolvedor do card preto: corrida
+     * AniList + Kitsu + Shikimori em
+     * paralelo, primeiro casamento certo
+     * vence (ver [resolverPlaceholderCorrida]
+     * no companion). Gate desligado nem
+     * monta a perna: fonte excluida pelo
+     * nome nao e consultada. */
+    private suspend fun resolverPlaceholder(
+        card: AiAnimeCard,
+        language: String,
+        permitirAniList: Boolean,
+        permitirKitsu: Boolean,
+        permitirShikimori: Boolean,
+    ): AiAnimeCard = resolverPlaceholderCorrida(
+        card,
+        aniList = if (permitirAniList) {
+            {
+                resolverPlaceholderAniList(
+                    card, language,
+                )
+            }
+        } else {
+            null
+        },
+        kitsu = if (permitirKitsu) {
+            {
+                resolverPlaceholderKitsu(
+                    card, language,
+                )
+            }
+        } else {
+            null
+        },
+        shikimori = if (permitirShikimori) {
+            {
+                ReiShikimoriCover.capaComRating(
+                    card.title, card.year,
+                )
+            }
+        } else {
+            null
+        },
+    )
+
+    /** Perna AniList do resolvedor: busca
+     * direta no servico (nao buscarAniList)
+     * porque o card pronto perde os nomes
+     * alternativos e o casamento Kaguya
+     * (titulo ingles x card romaji) morria
+     * no titulo preferido. Aqui o
+     * [aliasScorePlaceholder] pontua
+     * romaji/ingles/nativo com limiar
+     * seguro (0,60); sinonimo sozinho nunca
+     * identifica (Demon Slayer = sinonimo
+     * de Onigiri nao vira identidade) e o
+     * vencedor volta como card canonico
+     * inteiro. Cache/cooldown iguais aos da
+     * busca comum; chave inclui o ano
+     * (remake/temporada nao herda o
+     * casamento de outro ano). */
+    private suspend fun resolverPlaceholderAniList(
+        card: AiAnimeCard,
+        language: String,
+    ): AiAnimeCard? {
+        val clean = ReiIaFuzzy
+            .correctKnownTitle(
+                card.title.trim().take(140),
+            ).corrected
+        if (clean.isBlank()) return null
+        val resultado = cachedAniList(
+            "placeholder:" +
+                normalize(clean) + ":" +
+                (card.year ?: 0) + ":" + language,
+        ) {
+            guard {
+                when (
+                    val r = deps
+                        .aniListIntegrationService
+                        .search(clean, 8)
+                ) {
+                    is AniListResult.Success -> {
+                        val querPv = Regex(
+                            """\b(pv|trailer|""" +
+                                """teaser|promo)\b""",
+                        ).containsMatchIn(
+                            normalize(clean),
+                        )
+                        val semPv = if (querPv) {
+                            r.value
+                        } else {
+                            r.value.filter {
+                                it.format
+                                    ?.uppercase() !=
+                                    "MUSIC" &&
+                                    !Regex(
+                                        """(?i)\b(pv|""" +
+                                            """trailer|""" +
+                                            """teaser|""" +
+                                            """promotional """ +
+                                            """video)\s*$""",
+                                    ).containsMatchIn(
+                                        it.preferredTitle
+                                            .trim(),
+                                    )
+                            }
+                        }
+                        val melhor = semPv
+                            .ifEmpty { r.value }
+                            .map { anime ->
+                                anime to
+                                    aliasScorePlaceholder(
+                                    clean,
+                                    listOfNotNull(
+                                        anime.titleRomaji,
+                                        anime
+                                            .titleEnglish,
+                                        anime.titleNative,
+                                        anime
+                                            .preferredTitle,
+                                    ),
+                                    anime.synonyms,
+                                )
+                            }
+                            .filter { (anime, score) ->
+                                score >= 0.60 &&
+                                    (card.year == null ||
+                                        anime.seasonYear ==
+                                        null ||
+                                        anime.seasonYear ==
+                                        card.year)
+                            }
+                            .maxByOrNull { it.second }
+                            ?.first
+                        if (melhor == null) {
+                            AiResult.Empty(
+                                "Sem casamento " +
+                                    "certo no AniList.",
+                            )
+                        } else {
+                            AiResult.Ok(
+                                aniListCard(
+                                    melhor, language,
+                                ),
+                            )
+                        }
+                    }
+                    is AniListResult.Failure ->
+                        AiResult.Failure(
+                            aniListErrorMessage(
+                                r.error,
+                            ),
+                        )
+                }
+            }
+        }
+        return (resultado as? AiResult.Ok)?.value
+    }
+
+    /** Perna Kitsu do resolvedor: busca
+     * existente sem fallback AniList (a
+     * corrida ja tem a perna AniList
+     * propria) e casamento por alias de
+     * token, nunca o primeiro resultado no
+     * escuro. */
+    private suspend fun resolverPlaceholderKitsu(
+        card: AiAnimeCard,
+        language: String,
+    ): AiAnimeCard? {
+        val resultado = buscarKitsuFallback(
+            card.title, 4, language,
+        )
+        val candidatos =
+            (resultado as? AiResult.Ok)?.value
+                .orEmpty()
+        return escolherCandidatoPlaceholder(
+            card.title, candidatos, card.year,
         )
     }
 
@@ -3454,6 +3659,395 @@ class AiLibraryGateway(
         // achavel (teto 0,84, acima do piso de re-ranque
         // 0,60), mas nunca afirma sozinho acima de um
         // casamento de titulo principal.
+        /**
+         * Casamento placeholder x candidato
+         * apertado (QA/Juiz 2026-12-28):
+         * token significativo extra no
+         * candidato barra (Horimiya nao e
+         * Horimiya Piece, Fate Stay Night
+         * nao e Unlimited Blade Works, SAO
+         * nao e Alicization, Naruto nao e
+         * Shippuuden), salvo alias exato
+         * conhecido (Kimetsu no Yaiba =
+         * Demon Slayer, inclusive como resto
+         * do titulo principal composto).
+         * Kaguya ingles x romaji continua
+         * casando pelos dois primeiros
+         * tokens significativos com o
+         * candidato nao mais curto. Ano
+         * conhecido divergente barra sempre.
+         */
+        internal fun casamentoPlaceholder(
+            buscado: String,
+            tituloCandidato: String,
+            anoBuscado: Int? = null,
+            anoCandidato: Int? = null,
+        ): Boolean {
+            if (anoBuscado != null &&
+                anoCandidato != null &&
+                anoBuscado != anoCandidato
+            ) return false
+            val b = normalize(buscado)
+            val c = normalize(tituloCandidato)
+            if (b.isBlank() || c.isBlank()) {
+                return false
+            }
+            if (b == c) return true
+            fun canonico(t: String): String =
+                normalize(
+                    ReiIaFuzzy.correctKnownTitle(t)
+                        .corrected,
+                )
+            // Alias exato conhecido dos dois
+            // lados (SAO = Sword Art Online,
+            // Kimetsu no Yaiba = Demon Slayer).
+            if (canonico(buscado) == c ||
+                canonico(tituloCandidato) == b ||
+                canonico(buscado) ==
+                canonico(tituloCandidato)
+            ) return true
+            val tokensB = b.split(" ")
+            val tokensC = c.split(" ")
+            // Titulo composto com alias
+            // conhecido no resto: "Demon
+            // Slayer Kimetsu no Yaiba" e o
+            // Demon Slayer; resto que nao e
+            // alias do titulo menor (Piece,
+            // Alicization, Unlimited Blade
+            // Works) nao entra por aqui.
+            fun restoAlias(
+                menor: List<String>,
+                maior: List<String>,
+            ): Boolean {
+                if (maior.size <= menor.size ||
+                    maior.subList(0, menor.size) !=
+                    menor
+                ) return false
+                val resto = maior.drop(menor.size)
+                    .joinToString(" ")
+                val tituloMenor =
+                    menor.joinToString(" ")
+                return canonico(resto) ==
+                    tituloMenor ||
+                    canonico(tituloMenor) == resto
+            }
+            if (restoAlias(tokensB, tokensC) ||
+                restoAlias(tokensC, tokensB)
+            ) return true
+            val marcadores = setOf(
+                "season", "temporada", "part",
+                "parte", "cour", "final",
+                "super", "gt", "kai",
+                "shippuden", "shippuuden",
+                "ii", "iii", "iv",
+                "2nd", "3rd", "4th", "second",
+                "third", "z", "movie", "filme",
+                "ova", "special", "especiais",
+                "remake", "brotherhood",
+            )
+            fun marcador(token: String): Boolean =
+                token in marcadores ||
+                    token.all { it.isDigit() }
+            val divergentes =
+                (tokensB.toSet() - tokensC.toSet()) +
+                    (tokensC.toSet() -
+                        tokensB.toSet())
+            if (divergentes.any(::marcador)) {
+                return false
+            }
+            val vazios = setOf(
+                "the", "and", "of", "no", "na",
+                "ni", "wa", "wo", "to", "de",
+                "do", "da", "e", "a", "o", "is",
+                "in", "on",
+            )
+            fun significativos(
+                tokens: List<String>,
+            ): List<String> = tokens.filter {
+                (it.length >= 3 ||
+                    it.all { ch -> ch.isDigit() }) &&
+                    it !in vazios
+            }
+            val sigB = significativos(tokensB)
+            val sigC = significativos(tokensC)
+            if (sigB.isEmpty() || sigC.isEmpty()) {
+                return false
+            }
+            val hits = sigB.count { it in sigC }
+            // Todos os buscados presentes mas
+            // com token significativo extra no
+            // candidato = outra obra/temporada/
+            // spin-off, nao a mesma.
+            if (hits == sigB.size) {
+                return (sigC.toSet() -
+                    sigB.toSet()).isEmpty()
+            }
+            // Kaguya ingles x romaji: dois
+            // primeiros significativos iguais
+            // no inicio, metade presente e
+            // candidato nao mais curto (titulo
+            // buscado mais longo que o
+            // candidato e obra derivada).
+            if (sigB.size >= 4 &&
+                sigC.size >= sigB.size &&
+                hits >= 2 &&
+                hits * 2 >= sigB.size &&
+                sigB.take(2) == sigC.take(2)
+            ) return true
+            // Typo: mesmo numero de tokens
+            // significativos e score alto;
+            // fuzzy nunca atravessa token
+            // extra de outra obra.
+            if (sigB.size == sigC.size &&
+                ReiIaFuzzy.titleScore(
+                    buscado, tituloCandidato,
+                ) >= 0.85
+            ) return true
+            return false
+        }
+
+        /** Melhor candidato que casa de
+         * verdade; sem casamento, null (card
+         * preto honesto, nunca capa errada). */
+        internal fun escolherCandidatoPlaceholder(
+            buscado: String,
+            candidatos: List<AiAnimeCard>,
+            anoBuscado: Int? = null,
+        ): AiAnimeCard? = candidatos
+            .filter {
+                !it.gone && casamentoPlaceholder(
+                    buscado, it.title,
+                    anoBuscado, it.year,
+                )
+            }
+            .maxByOrNull {
+                ReiIaFuzzy.titleScore(
+                    buscado, it.title,
+                ) + if (
+                    normalize(it.title) ==
+                    normalize(buscado)
+                ) {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+
+        /**
+         * Corrida do resolvedor: AniList,
+         * Kitsu e Shikimori partem juntos;
+         * identidade certa (AniList/Kitsu)
+         * que chega vence e cancela as
+         * outras. Capa Shikimori (QA/Juiz
+         * 2026-12-28): rating adulto nem
+         * chega aqui (capaComRating barra);
+         * sem rating nao-adulto confirmado
+         * no JSON, a capa so veste depois
+         * que a identidade confirmar obra
+         * nao-adulta — sem identidade, sem
+         * capa Shikimori e placeholder fica
+         * preto. Com rating confirmado, a
+         * graca curta veste a capa na etapa
+         * 1 e a tela roda a etapa 2 da
+         * identidade (placeholder com capa
+         * continua resolvivel). Identidade
+         * adulta volta sem capa nenhuma.
+         * Perna null = gate fechado, nem
+         * chamada. Teto total e o timeout
+         * de 4s da tela: identidade lenta
+         * sem prova de rating e esperada
+         * dentro dele, nao descartada.
+         */
+        internal suspend fun resolverPlaceholderCorrida(
+            card: AiAnimeCard,
+            aniList: (suspend () -> AiAnimeCard?)?,
+            kitsu: (suspend () -> AiAnimeCard?)?,
+            shikimori: (suspend () ->
+                ReiShikimoriCover.CapaShikimori?)?,
+            gracaShikimoriMs: Long = 700L,
+        ): AiAnimeCard = supervisorScope {
+            fun semCapa(
+                resolvido: AiAnimeCard,
+            ): AiAnimeCard = resolvido.copy(
+                coverPath = null,
+                coverUrl = null,
+                coverUrls = emptyList(),
+            )
+            val identidade = listOfNotNull(
+                aniList, kitsu,
+            ).map { perna ->
+                async {
+                    try {
+                        perna()
+                    } catch (
+                        cancelled:
+                        CancellationException,
+                    ) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }
+            val capaShikimori = shikimori?.let {
+                perna ->
+                async {
+                    try {
+                        perna()
+                    } catch (
+                        cancelled:
+                        CancellationException,
+                    ) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }
+            var capa:
+                ReiShikimoriCover.CapaShikimori? =
+                null
+            var capaLida = false
+            var gracaAteMs: Long? = null
+            try {
+                while (true) {
+                    val pronto = identidade
+                        .filter { it.isCompleted }
+                        .firstNotNullOfOrNull {
+                            runCatching { it.await() }
+                                .getOrNull()
+                        }
+                    val restantes = identidade
+                        .filter { !it.isCompleted }
+                    if (!capaLida &&
+                        capaShikimori?.isCompleted ==
+                        true
+                    ) {
+                        capaLida = true
+                        capa = runCatching {
+                            capaShikimori.await()
+                        }.getOrNull()
+                        if (capa?.ratingNaoAdultoConfirmado ==
+                            true &&
+                            restantes.isNotEmpty()
+                        ) {
+                            gracaAteMs = System
+                                .currentTimeMillis() +
+                                gracaShikimoriMs
+                        }
+                    }
+                    if (pronto != null) {
+                        // Adulto resolvido: sem
+                        // capa propria nem
+                        // Shikimori, card preto.
+                        if (ReiAnixAdultArtworkPolicy
+                                .blocked(pronto.genres)
+                        ) {
+                            return@supervisorScope semCapa(
+                                pronto,
+                            )
+                        }
+                        val capaPronta = capa
+                        return@supervisorScope if (
+                            capaPronta != null &&
+                            pronto.coverUrl == null &&
+                            pronto.coverUrls.isEmpty()
+                        ) {
+                            pronto.copy(
+                                coverUrl =
+                                    capaPronta.url,
+                                coverUrls = listOf(
+                                    capaPronta.url,
+                                ),
+                            )
+                        } else {
+                            pronto
+                        }
+                    }
+                    val shikimoriPendente =
+                        capaShikimori != null &&
+                            !capaShikimori
+                                .isCompleted
+                    if (restantes.isEmpty() &&
+                        !shikimoriPendente
+                    ) break
+                    // Etapa 1 so com rating
+                    // confirmado; sem prova,
+                    // espera a identidade.
+                    if (capa?.ratingNaoAdultoConfirmado ==
+                        true &&
+                        gracaAteMs != null &&
+                        System.currentTimeMillis() >=
+                        gracaAteMs!!
+                    ) break
+                    delay(25L)
+                }
+                if (capa?.ratingNaoAdultoConfirmado ==
+                    true
+                ) {
+                    card.copy(
+                        coverPath = null,
+                        coverUrl = capa!!.url,
+                        coverUrls = listOf(capa!!.url),
+                    )
+                } else {
+                    // Sem identidade e sem prova
+                    // de rating: nenhuma capa
+                    // (nem a de etapa anterior
+                    // sem confirmacao) fica.
+                    semCapa(card)
+                }
+            } finally {
+                identidade.forEach { it.cancel() }
+                capaShikimori?.cancel()
+            }
+        }
+
+        /**
+         * Score de identidade do placeholder
+         * (QA/Juiz 2026-12-28): titulo
+         * principal que casa apertado
+         * ([casamentoPlaceholder]) ou alias
+         * exato conhecido identifica;
+         * sinonimo sozinho NUNCA identifica
+         * (Demon Slayer e sinonimo exato de
+         * Onigiri) — so reforca quem ja
+         * casou pelo titulo principal. O
+         * [aliasScore] do re-ranque de busca
+         * continua como estava (sinonimo
+         * achavel, teto 0,84).
+         */
+        internal fun aliasScorePlaceholder(
+            clean: String,
+            mainTitles: List<String>,
+            synonyms: List<String>,
+        ): Double {
+            var best = 0.0
+            for (main in mainTitles) {
+                val score = when {
+                    normalize(main) ==
+                        normalize(clean) -> 1.0
+                    casamentoPlaceholder(
+                        clean, main,
+                    ) -> maxOf(
+                        ReiIaFuzzy.titleScore(
+                            clean, main,
+                        ),
+                        0.90,
+                    )
+                    else -> 0.0
+                }
+                if (score > best) best = score
+            }
+            if (best > 0.0) {
+                val syn = synonyms.maxOfOrNull {
+                    ReiIaFuzzy.titleScore(clean, it)
+                }?.coerceAtMost(0.84) ?: 0.0
+                best = maxOf(best, syn)
+            }
+            return best
+        }
+
         internal fun aliasScore(
             clean: String,
             mainTitles: List<String>,
