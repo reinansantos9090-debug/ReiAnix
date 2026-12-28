@@ -5544,7 +5544,7 @@ class ReiIaBrain(
                 (palavras.size == 1 &&
                     generosPedidos(norm)
                         .isNotEmpty()) ||
-                !vistos.add(norm)
+                !vistos.add(titulo.lowercase())
             ) continue
             cards += AiAnimeCard(
                 animeId = 0,

@@ -117,6 +117,7 @@ import com.reianix.reianix_local.data.reiia.AiAnimeCard
 import com.reianix.reianix_local.data.reiia.AiResult
 import com.reianix.reianix_local.data.reiia.ReiAcaoPreparada
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
+import ReiAnixRoutes
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiKiloClient
@@ -1949,7 +1950,7 @@ private fun ReiIaHeader(
     ) {
         IconButton(onClick = {
             if (navController.currentDestination?.route ==
-                com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+                ReiAnixRoutes.REI_IA
             ) navController.popBackStack()
         }) {
             Icon(
@@ -2790,24 +2791,24 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                     // navega: clique nao abre
                     // detalhe errado (2026-12-28).
                     if (navController.currentDestination?.route !=
-                        com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+                        ReiAnixRoutes.REI_IA
                     ) return@MessageBubble
                     when {
                         card.aniListId != null && card.aniListId > 0 ->
                             navController.navigate(
-                                com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
-                                    .aniListDetails(card.aniListId, com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
+                                ReiAnixRoutes
+                                    .aniListDetails(card.aniListId, ReiAnixRoutes.REI_IA),
                             )
                         card.animeId > 0 && !card.gone ->
                             navController.navigate(
-                                com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
-                                    .details(card.animeId.toString(), com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA),
+                                ReiAnixRoutes
+                                    .details(card.animeId.toString(), ReiAnixRoutes.REI_IA),
                             )
                     }
                 },
                 onOpenLinkBox = { box ->
                     if (navController.currentDestination?.route !=
-                        com.reianix.reianix_local.ui.navigation.ReiAnixRoutes.REI_IA
+                        ReiAnixRoutes.REI_IA
                     ) return@MessageBubble
                     val route = com.reianix.reianix_local.ui.navigation
                         .ReiAnixRoutes.reiCommunity(box)
