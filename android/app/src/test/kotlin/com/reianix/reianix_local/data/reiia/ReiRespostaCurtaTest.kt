@@ -154,6 +154,11 @@ class ReiRespostaCurtaTest {
                 "Quando a fonte importar, cite",
             ),
         )
+        val sistemaCurto = ReiKiloClient.SYSTEM_PROMPT_CURTO
+        assertTrue(sistemaCurto.contains("primeira frase"))
+        assertTrue(sistemaCurto.contains("1 a 3 frases curtas"))
+        assertTrue(sistemaCurto.contains("Nunca invente episódios"))
+        assertTrue(sistemaCurto.contains("mudanças mais recentes"))
     }
 
     @Test
