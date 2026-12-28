@@ -22,6 +22,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import java.text.Normalizer
 import java.util.Locale
@@ -744,6 +745,56 @@ class AiLibraryGateway(
     // 8) AniList: busca por nome fora da biblioteca (somente leitura).
     // Só o termo digitado sai do aparelho. Resultado já na biblioteca é
     // marcado como tal; nada é adicionado, baixado ou aberto.
+    /** Capa Shikimori na corrida: busca
+     * em paralelo por card com teto curto
+     * (900ms); achou titulo exato, a URL
+     * entra na cadeia logo apos a primeira
+     * (AniList large) e o prefetch corre
+     * todas. Nao achou/demorou, card segue
+     * como estava, sem travar a resposta. */
+    private suspend fun mesclarShikimori(
+        cards: List<AiAnimeCard>,
+    ): List<AiAnimeCard> {
+        if (cards.isEmpty()) return cards
+        return withTimeoutOrNull(900L) {
+            coroutineScope {
+                cards.map { card ->
+                    async {
+                        val url = runCatching {
+                            ReiShikimoriCover.capa(
+                                card.title,
+                                card.year,
+                            )
+                        }.getOrNull()
+                            ?: return@async card
+                        val atuais = (
+                            card.coverUrls +
+                                listOfNotNull(
+                                    card.coverUrl,
+                                )
+                            ).distinct()
+                        if (url in atuais) {
+                            card
+                        } else {
+                            val urls =
+                                listOfNotNull(
+                                    atuais
+                                        .firstOrNull(),
+                                ) + url +
+                                    atuais.drop(1)
+                            card.copy(
+                                coverUrl =
+                                    urls
+                                        .firstOrNull(),
+                                coverUrls = urls,
+                            )
+                        }
+                    }
+                }.awaitAll()
+            }
+        } ?: cards
+    }
+
     override suspend fun buscarAniList(
         term: String,
         limit: Int,
@@ -863,8 +914,12 @@ class AiLibraryGateway(
                 emptyList()
             }
             return@coroutineScope AiResult.Ok(
-                ReiKitsuFallback.mesclarCapas(
-                    principal, kitsuPronto,
+                mesclarShikimori(
+                    ReiKitsuFallback
+                        .mesclarCapas(
+                            principal,
+                            kitsuPronto,
+                        ),
                 ),
             )
         }
@@ -874,7 +929,9 @@ class AiLibraryGateway(
             .completarVagas(principal, kitsuCards, cap)
         when {
             completos.isNotEmpty() ->
-                AiResult.Ok(completos)
+                AiResult.Ok(
+                    mesclarShikimori(completos),
+                )
             lastFailure != null ->
                 AiResult.Failure(lastFailure)
             else -> AiResult.Empty(
@@ -1375,7 +1432,9 @@ class AiLibraryGateway(
             } else {
                 "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro."
             },
-        ) else AiResult.Ok(delivered)
+        ) else AiResult.Ok(
+            mesclarShikimori(delivered),
+        )
     }
 
     /** Kitsu discover com os mesmos criterios da

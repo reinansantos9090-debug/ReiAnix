@@ -119,6 +119,36 @@ class ReiVelocidadeMultiTest {
     }
 
     @Test
+    fun shikimoriSoTituloExatoEAno() {
+        val json = """[
+          {"name":"Horimiya: Piece",
+           "aired_on":"2023-07-01",
+           "image":{"preview":
+             "/system/animes/preview/1.jpg"}},
+          {"name":"Horimiya",
+           "aired_on":"2021-01-10",
+           "image":{"preview":
+             "/system/animes/preview/2.jpg",
+             "original":
+             "/system/animes/original/2.jpg"}}
+        ]"""
+        assertEquals(
+            "https://shikimori.one" +
+                "/system/animes/preview/2.jpg",
+            ReiShikimoriCover.capaDoJson(
+                json, "Horimiya", 2021,
+            ),
+        )
+        // Ano diferente: sem capa errada.
+        assertEquals(
+            null,
+            ReiShikimoriCover.capaDoJson(
+                json, "Horimiya", 1999,
+            ),
+        )
+    }
+
+    @Test
     fun tetoTokensMultiSemTextao() {
         val prompt = "Pergunta atual: são 7 " +
             "perguntas numeradas numa " +
