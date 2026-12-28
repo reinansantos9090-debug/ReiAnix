@@ -7344,12 +7344,11 @@ class ReiIaBrain(
             val instrucaoDireta =
                 if (tituloDireto != null) {
                     "Responda direto como Rei, " +
-                        "tamanho medio tipo " +
-                        "conversa boa: 3 a 6 " +
-                        "frases, nem muito curto " +
-                        "nem textao. Opiniao " +
-                        "sobre o titulo citado, " +
-                        "motivo em 1 a 2 frases, " +
+                        "1 a 3 frases curtas, " +
+                        "direto na primeira frase. " +
+                        "Opiniao sobre o titulo " +
+                        "citado, motivo em uma " +
+                        "frase curta, " +
                         "sem oferecer " +
                         "alternativa que nao foi " +
                         "pedida. Nao invente " +
@@ -7359,23 +7358,20 @@ class ReiIaBrain(
                         "nenhuma." + semViolencia
                 } else {
                     // Tamanho escala com a
-                    // quantidade (item 10): sem
-                    // contradicao 3-6 frases com
-                    // 8 titulos; motivo curto por
-                    // titulo e total proporcional.
+                    // quantidade: resposta curta
+                    // e um motivo por titulo,
+                    // sem introducao desnecessaria.
                     val tamanho = when {
                         quantidadeDireta <= 1 ->
-                            "tamanho medio tipo " +
-                                "conversa boa: 3 a " +
-                                "5 frases, motivo " +
-                                "de 1 a 2 frases"
+                            "resposta direta em " +
+                                "1 a 3 frases curtas, " +
+                                "com motivo breve " +
+                                "ligado ao criterio"
                         quantidadeDireta <= 3 ->
-                            "tamanho medio tipo " +
-                                "conversa boa: " +
-                                "abertura curta e " +
-                                "motivo curto de 1 " +
-                                "a 2 frases por " +
-                                "titulo, total " +
+                            "lista objetiva, sem " +
+                                "introducao longa; " +
+                                "um motivo curto " +
+                                "por titulo, total " +
                                 "proporcional a " +
                                 "quantidade"
                         else ->
