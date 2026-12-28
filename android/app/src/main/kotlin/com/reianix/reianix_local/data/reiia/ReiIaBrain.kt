@@ -6214,14 +6214,32 @@ class ReiIaBrain(
                 // serial por item era a maior
                 // fatia do >1min. Fonte nomeada
                 // ou exclusiva continua buscando.
-                (precisaWikipedia(q) ||
-                    containsAny(
-                        q, "compensa comecar",
-                        "compensa assistir",
-                        "qual a diferenca",
-                        "diferenca entre",
-                        "sempre melhor",
-                    )) &&
+                containsAny(
+                    q, "compensa comecar",
+                    "compensa assistir",
+                    "qual a diferenca",
+                    "diferenca entre",
+                    "sempre melhor",
+                    "o que e shounen",
+                    "o que e seinen",
+                    "o que e shoujo",
+                    "o que e isekai",
+                    "o que e josei",
+                    "o que e mecha",
+                ) &&
+                    // Fato de obra/autor continua
+                    // buscando (QA): atalho so
+                    // conceito puro/opiniao.
+                    !containsAny(
+                        q, "autor", "criador",
+                        "dublador", "personagem",
+                        "protagonista", "estudio",
+                        "sinopse", "episodios",
+                        "temporadas", "quando sai",
+                        "quando lanca", "quem foi",
+                        "nota de", "nota do",
+                        "nota da",
+                    ) &&
                     !ReiFontes
                         .pesquisaExternaAnime(q) &&
                     tituloCitadoOpiniao(q) == null &&
