@@ -323,81 +323,154 @@ object ReiRespostaCurta {
      * fonte/pesquisa paralela sem pedido.
      */
     fun instrucaoCurta(pergunta: String): String {
-        // Regra que ajuda, sem engessar modelo
-        // inteligente (ordem do Reinan): curto e
-        // natural por padrao, responde tudo que
-        // foi perguntado, explica o porque mesmo
-        // sem pedirem explicacao, e o tamanho e
-        // curto ou grande dependendo da
-        // explicacao necessaria.
-        val base = "Seja voce mesmo, Rei: amigavel, " +
-            "inteligente e atencioso, com empatia de " +
-            "verdade; humor espontaneo quando combina, " +
-            "perceba brincadeira, irritacao e confusao " +
-            "e ajuste o tom, conversando natural sem " +
-            "roteiro nem template. Tamanho medio " +
-            "tipo conversa boa: nem muito curto " +
-            "nem muito longo, umas 3 a 6 frases " +
-            "no padrao, motivo de 1 a 2 frases " +
-            "por titulo indicado; grande so " +
-            "quando pedirem detalhe ou a " +
-            "explicacao exigir, teto de " +
-            TETO_CHARS_PADRAO +
-            " caracteres no padrao (mais em " +
-            "detalhe e em lista numerada). " +
-            "Responda tudo que foi perguntado; explique " +
-            "so quando necessario ou quando ajuda a " +
-            "entender. Sugestao adicional relevante e " +
-            "bem-vinda, sem desviar do pedido e sem " +
-            "ferir o que a pessoa disse que nao gosta. " +
-            "Markdown que a tela renderiza: " +
-            "**negrito** pareado na mesma linha, " +
-            "*italico*, `codigo`, [texto](url), " +
-            "titulos # e listas - quando facilitam " +
-            "a leitura; nao use outro markdown. " +
-            "Use o contexto " +
-            "da conversa: referencias como aquele anime, " +
-            "a segunda opcao e como falei antes apontam " +
-            "pro que ja foi dito; nao repita pergunta ja " +
-            "respondida. Se a pessoa responder com uma " +
-            "confirmacao ou fala curta, interprete pela " +
-            "ultima pergunta, retome exatamente o assunto " +
-            "em andamento e nao repita cumprimento; nao " +
-            "abra com oi/ola se ela nao cumprimentou " +
-            "neste turno. Nao cite fonte nem pesquisa " +
-            "paralela se a pessoa nao pediu a fonte. " +
-            "AniList e Kitsu sao complementares: " +
-            "AniList tem prioridade e o card/capa " +
-            "principal; se o AniList falhar, vier vazio " +
-            "ou faltar vaga, o Kitsu completa, e o " +
-            "contrario quando fizer sentido; fonte " +
-            "exclusiva pedida (so AniList/so Kitsu) e " +
-            "respeitada sem fallback. Wikipedia e " +
-            "Wikidata quando precisar de fato geral ou " +
-            "quando pedidas pelo nome. Recomendacao: " +
-            "motivo de cada titulo, ligado ao criterio " +
-            "da pessoa. Acao no app: voce prepara a " +
-            "acao real existente e pede confirmacao " +
-            "antes de executar; nunca finja que " +
-            "favoritou, removeu ou deu play sem " +
-            "integracao real e confirmacao. Conteudo " +
-            "adulto explicito: recusa curta. Se pedirem " +
-            "anime pesado, gore ou terror, recomende " +
-            "normal, sem sermao e sem recusar."
+        val base = "Seja o Rei: amigavel, inteligente e atencioso. " +
+            "Responda diretamente na primeira frase. " +
+            "Pergunta factual simples recebe apenas o dado pedido, " +
+            "de preferencia em uma frase; nao conte a historia " +
+            "nem repita a pergunta. No padrao, use 1 a 3 frases " +
+            "curtas; detalhe maior somente quando a pessoa pedir " +
+            "ou for indispensavel para entender. Responda so o " +
+            "que foi pedido. Nao invente episodios, temporadas, " +
+            "personagens, estudios, notas, datas, sinopse ou " +
+            "acontecimentos: use apenas dados confirmados no " +
+            "contexto, cards ou ferramenta. Se faltar confirmacao, " +
+            "admita em uma frase. Ao opinar sobre um anime, nao " +
+            "acrescente nomes de personagens ou fatos especificos " +
+            "que nao estejam confirmados. Respeite preferencias, " +
+            "restricoes e pedidos sem spoiler; se mudarem, siga " +
+            "a instrucao mais recente. Em recomendacoes, ligue " +
+            "cada titulo ao criterio pedido e use os cards anexados; " +
+            "nao repita no texto todos os dados que o card ja mostra. " +
+            "Corrija enganos com gentileza. Recuse de modo breve, " +
+            "explique o motivo em uma frase e ofereca uma alternativa " +
+            "possivel. Faça no maximo uma pergunta por vez. Use o " +
+            "apelido somente se estiver confirmado no contexto, " +
+            "ocasionalmente e sem forcar intimidade. Sugestoes de " +
+            "continuacao devem avancar a conversa e nunca repetir " +
+            "um assunto que a pessoa ja perguntou ou recebeu. " +
+            "Nao cite fonte nem pesquisa paralela sem pedido. " +
+            "AniList e Kitsu sao complementares; respeite fonte " +
+            "exclusiva quando pedida. Acoes no app exigem confirmacao " +
+            "antes de executar; nunca finja que concluiu uma acao. " +
+            "Anime pesado, gore ou terror pedido e permitido; pedido " +
+            "sem violencia filtra titulos violentos. Conteudo adulto " +
+            "explicito: recusa curta.";
         return if (pedeSemViolencia(pergunta)) {
-            base + " A pessoa pediu sem " +
-                "violencia: nao indique titulo " +
-                "violento nem com gore/sangue; " +
-                "se o titulo citado tem " +
-                "violencia, seja direto com nao " +
-                "e explique o motivo, sem " +
-                "oferecer alternativa nao " +
-                "pedida; se nao der para " +
-                "confirmar, diga curto que nao " +
-                "confirma."
+            base + " A pessoa pediu sem violencia: nao indique " +
+                "titulo violento nem com gore/sangue; se nao puder " +
+                "confirmar, diga isso sem chutar."
         } else {
             base
         }
+    }
+
+    /** Detecta pergunta objetiva sobre o total de episodios. */
+    fun perguntaTotalEpisodios(pergunta: String): Boolean {
+        val q = norm(pergunta)
+        return Regex(
+            """\\bquantos\\s+(?:episodios?|eps?)\\b|\\b(?:numero|total)\\s+de\\s+episodios?\\b|\\bepisodios?\\s+tem\\b""",
+        ).containsMatchIn(q)
+    }
+
+    /**
+     * Resposta factual fechada a partir do card AniList ja
+     * anexado/enriquecido. Nao consulta rede nem espera: se
+     * identidade/total nao estiverem confirmados, admite a lacuna.
+     */
+    fun respostaEpisodiosConfirmados(
+        pergunta: String,
+        cards: List<AiAnimeCard>,
+    ): String? {
+        if (!perguntaTotalEpisodios(pergunta)) return null
+        val card = cards.filterNot { it.gone }.singleOrNull()
+            ?.takeIf { (it.aniListId ?: 0) > 0 }
+        val total = card?.episodesOrDetail
+        return if (card != null && total != null && total > 0) {
+            "${card.title} tem $total episodios."
+        } else {
+            "Ainda nao tenho o total de episodios confirmado para esse anime."
+        }
+    }
+
+    /**
+     * Sugestoes locais baseadas no historico recente. Remove
+     * assuntos ja perguntados (inclusive formulacoes equivalentes)
+     * antes de mostrar chips; nao faz pesquisa nem acessa rede.
+     */
+    fun sugestoesContextuais(
+        pergunta: String,
+        historico: List<ReiIaMessage>,
+        cards: List<AiAnimeCard>,
+        fallback: List<String>,
+    ): List<String> {
+        val perguntas = (historico.filter { it.fromUser }.map { norm(it.text) } +
+            norm(pergunta)).filter { it.isNotBlank() }.takeLast(61)
+
+        fun jaPerguntou(vararg termos: String): Boolean =
+            perguntas.any { q -> termos.any { termo -> termo in q } }
+
+        val onde = jaPerguntou(
+            "onde assistir", "onde posso assistir", "onde ver",
+            "onde passa", "em qual plataforma", "streaming",
+            "qual plataforma", "disponivel em",
+        )
+        val parecido = jaPerguntou(
+            "parecido", "parecida", "parecidos", "parecidas",
+            "semelhante", "semelhantes", "similar",
+            "recomenda", "recomende", "indica", "indique",
+            "sugere", "sugira",
+        )
+        val personagens = jaPerguntou(
+            "personagem", "personagens", "elenco",
+            "protagonista", "protagonistas",
+        )
+        val episodios = jaPerguntou(
+            "episodio", "episodios", "quantos ep", "quantas ep",
+        )
+        val historia = jaPerguntou(
+            "me conta mais", "conta mais", "sinopse",
+            "historia", "enredo", "sobre o anime",
+            "detalhes do anime",
+        )
+        val opiniao = jaPerguntou(
+            "vale a pena", "e bom", "eh bom", "compensa", "presta",
+        )
+
+        val disponiveis = cards.filterNot { it.gone }
+        val sugestoes = mutableListOf<String>()
+        if (disponiveis.size == 1) {
+            val titulo = disponiveis.single().title.trim()
+            if (titulo.isNotBlank()) {
+                if (!onde) sugestoes += "Onde assistir $titulo?"
+                if (!parecido) sugestoes += "Animes parecidos com $titulo"
+                if (!personagens) {
+                    sugestoes += "Quem sao os personagens principais de $titulo?"
+                }
+                if (!episodios) sugestoes += "Quantos episodios tem $titulo?"
+                if (!historia) sugestoes += "Como e a historia de $titulo?"
+                if (!opiniao) sugestoes += "Vale a pena assistir $titulo?"
+            }
+            return sugestoes.distinct().take(3)
+        }
+        if (disponiveis.size > 1) {
+            if (!onde) sugestoes += "Onde assistir ${disponiveis.first().title}?"
+            if (!parecido) sugestoes += "Animes parecidos com esses"
+            if (!episodios) sugestoes += "Quantos episodios tem ${disponiveis.first().title}?"
+            return sugestoes.distinct().take(3)
+        }
+
+        // Sem cartao, conserva somente chips cujo assunto ainda
+        // nao foi abordado; melhor nenhum chip do que repetir.
+        return fallback.map(String::trim).filter { it.isNotBlank() }
+            .filterNot { chip ->
+                val c = norm(chip)
+                (onde && (c.contains("onde assistir") || c.contains("onde ver"))) ||
+                    (parecido && listOf("parecido", "semelhante", "similar", "mais opcoes").any { it in c }) ||
+                    (personagens && listOf("personagem", "elenco", "protagonista").any { it in c }) ||
+                    (episodios && listOf("episodio", "quantos ep").any { it in c }) ||
+                    (historia && listOf("me conta mais", "conta mais", "sinopse", "historia", "enredo").any { it in c }) ||
+                    (opiniao && listOf("vale a pena", "e bom", "compensa").any { it in c })
+            }.distinct().take(3)
     }
 
     /**
