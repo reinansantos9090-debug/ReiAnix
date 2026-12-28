@@ -1002,13 +1002,16 @@ draft = ""
                         cardsMensagem = enriquecidos
                     }
                 }
-                // Pergunta factual simples: o total só é afirmado
-                // quando o card AniList já veio enriquecido. Usa o
-                // mesmo dado em memória, sem pesquisa ou espera extra.
-                ReiRespostaCurta.respostaEpisodiosConfirmados(
-                    question,
-                    cardsMensagem,
-                )?.let { cleanText = it }
+                // Fatos e opiniao simples: usa apenas metadados
+                // publicos ja enriquecidos (AniList/Kitsu). Nao faz
+                // pesquisa nem adiciona espera ao caminho da resposta.
+                val respostaCard =
+                    ReiRespostaCurta.respostaEpisodiosConfirmados(
+                        question, cardsMensagem,
+                    ) ?: ReiRespostaCurta.respostaOpiniaoConfirmada(
+                        question, cardsMensagem,
+                    )
+                respostaCard?.let { cleanText = it }
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
@@ -1252,18 +1255,22 @@ draft = ""
                                                     card
                                                 }
                                             }
-                                        // O enrich tardio também corrige o texto
-                                        // factual: o cartão Kitsu pode chegar depois
-                                        // da resposta inicial já publicada.
-                                        val textoEpisodios =
+                                        // O enrich tardio corrige a resposta
+                                        // factual/opiniao no mesmo patch do card.
+                                        val textoCard =
                                             ReiRespostaCurta
                                                 .respostaEpisodiosConfirmados(
                                                     question,
                                                     cardsAtualizados,
                                                 )
+                                                ?: ReiRespostaCurta
+                                                    .respostaOpiniaoConfirmada(
+                                                        question,
+                                                        cardsAtualizados,
+                                                    )
                                         message.copy(
                                             cards = cardsAtualizados,
-                                            text = textoEpisodios
+                                            text = textoCard
                                                 ?: message.text,
                                         )
                                     }
