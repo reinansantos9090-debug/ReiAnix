@@ -8439,9 +8439,9 @@ class ReiIaBrain(
     ): Boolean {
         val q = normalizeInformal(rawQuestion)
         val pedeTotal = Regex(
-            """\\bquantos?\\s+(?:episodios|eps?)\\b|""" +
-                """\\b(?:total|quantidade|numero)\\s+""" +
-                """de\\s+(?:episodios|eps?)\\b""",
+            """\bquantos?\s+(?:episodios|eps?)\b|""" +
+                """\b(?:total|quantidade|numero)\s+""" +
+                """de\s+(?:episodios|eps?)\b""",
         ).containsMatchIn(q)
         if (!pedeTotal) return false
         if (containsAny(
@@ -8464,9 +8464,9 @@ class ReiIaBrain(
             )
         ) return false
         return !Regex(
-            """\\be\\s+(?:quem|qual|quais|quando|onde|""" +
+            """\be\s+(?:quem|qual|quais|quando|onde|""" +
                 """por que|pq|a nota|o estudio|""" +
-                """os personagens|a sinopse)\\b""",
+                """os personagens|a sinopse)\b""",
         ).containsMatchIn(q)
     }
 
