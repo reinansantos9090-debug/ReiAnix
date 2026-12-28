@@ -7352,8 +7352,9 @@ class ReiIaBrain(
                         "sem oferecer " +
                         "alternativa que nao foi " +
                         "pedida. Nao invente " +
-                        "nota, episodios, data " +
-                        "ou status e nao afirme " +
+                        "personagens, nota, " +
+                        "episodios, data ou status " +
+                        "e nao afirme " +
                         "que pesquisou em fonte " +
                         "nenhuma." + semViolencia
                 } else {
@@ -7395,8 +7396,9 @@ class ReiIaBrain(
                         "pedido, sem repetir " +
                         "titulo ja mostrado " +
                         "nesta conversa. Nao " +
-                        "invente nota, episodios, " +
-                        "data ou status e nao " +
+                        "invente personagens, " +
+                        "nota, episodios, data " +
+                        "ou status e nao " +
                         "afirme que pesquisou em " +
                         "fonte nenhuma." +
                         semViolencia
