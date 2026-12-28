@@ -204,7 +204,7 @@ class ReiRespostaCurtaTest {
 
         // Texto com número, sem marcador de fonte confiável, não basta.
         assertEquals(
-            "Ainda não tenho esse total confirmado.",
+            null,
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 pergunta,
                 listOf(
@@ -219,7 +219,7 @@ class ReiRespostaCurtaTest {
         )
         // Contagem local de arquivos não é total oficial.
         assertEquals(
-            "Ainda não tenho esse total confirmado.",
+            null,
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 pergunta,
                 listOf(kitsu.copy(animeId = 88L)),
@@ -256,7 +256,7 @@ class ReiRespostaCurtaTest {
             ),
         )
         assertEquals(
-            "Ainda não tenho esse total confirmado.",
+            null,
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 pergunta,
                 listOf(
