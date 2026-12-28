@@ -136,6 +136,7 @@ import com.reianix.reianix_local.data.reiia.ReiFontes
 import com.reianix.reianix_local.data.reiia.ehPlaceholderReiResolvivel
 import com.reianix.reianix_local.data.reiia.reiModeloPrefetchCapa
 import com.reianix.reianix_local.data.reiia.ReiIaThinking
+import com.reianix.reianix_local.data.reiia.ReiRespostaCurta
 import com.reianix.reianix_local.data.reiia.ReiReplyKind
 // pAE: import teto tela — REI_MAX_CARDS na tela.
 import com.reianix.reianix_local.data.reiia.REI_MAX_CARDS
@@ -943,7 +944,7 @@ draft = ""
                 }
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
                 if (thinkingElapsed < thinkingBudgetMs) delay(thinkingBudgetMs - thinkingElapsed)
-                val cleanText = reply.text
+                var cleanText = reply.text
                     .replace(Regex("""\[\[retenir:[^\]]*]]"""), "")
                     .trim()
                 // Mensagem sem esperar enrich nem
@@ -1001,6 +1002,13 @@ draft = ""
                         cardsMensagem = enriquecidos
                     }
                 }
+                // Pergunta factual simples: o total só é afirmado
+                // quando o card AniList já veio enriquecido. Usa o
+                // mesmo dado em memória, sem pesquisa ou espera extra.
+                ReiRespostaCurta.respostaEpisodiosConfirmados(
+                    question,
+                    cardsMensagem,
+                )?.let { cleanText = it }
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
@@ -1014,7 +1022,13 @@ draft = ""
                     // Card pelado de ordinal/pilha ganha capa aqui, num
                     // ponto so; card com capa nao paga consulta.
                     cards = cardsMensagem,
-                    chips = reply.chips
+                    chips = ReiRespostaCurta
+                        .sugestoesContextuais(
+                            question,
+                            withUser.messages.takeLast(60),
+                            cardsMensagem,
+                            reply.chips,
+                        )
                         .take(ReiIaHistoryWindow.MAX_CHIPS)
                         .map {
                             it.take(
