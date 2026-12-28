@@ -460,17 +460,17 @@ class ReiOutraIaTest {
     @Test
     fun tetoPadraoGenerosoIgualPrompt() {
         assertEquals(
-            4000,
+            1400,
             ReiRespostaCurta.tetoTokens("oi"),
         )
         assertEquals(
-            12000,
+            4000,
             ReiRespostaCurta.tetoCaracteres("oi"),
         )
         assertTrue(
             ReiRespostaCurta
                 .instrucaoCurta("oi")
-                .contains("12000"),
+                .contains("4000"),
         )
         assertTrue(
             ReiRespostaCurta

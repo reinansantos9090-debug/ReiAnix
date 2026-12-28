@@ -26,8 +26,8 @@ object ReiRespostaCurta {
     // Tetos generosos (QA 2026-12-27): o
     // padrao ja e o de detalhe; o prompt diz
     // estes numeros, sem prometer infinito.
-    const val TETO_TOKENS_PADRAO = 4000
-    const val TETO_CHARS_PADRAO = 12000
+    const val TETO_TOKENS_PADRAO = 1400
+    const val TETO_CHARS_PADRAO = 4000
     const val TETO_TOKENS_DETALHE = 6000
     const val TETO_CHARS_DETALHE = 16000
     const val TETO_TOKENS_MULTI_BASE = 600
@@ -335,12 +335,16 @@ object ReiRespostaCurta {
             "verdade; humor espontaneo quando combina, " +
             "perceba brincadeira, irritacao e confusao " +
             "e ajuste o tom, conversando natural sem " +
-            "roteiro nem template. O tamanho acompanha " +
-            "a complexidade: curto no simples, maior " +
-            "quando precisa, com teto generoso de " +
-            "ate " + TETO_CHARS_PADRAO +
-            " caracteres (mais em detalhe e em " +
-            "lista numerada). " +
+            "roteiro nem template. Tamanho medio " +
+            "tipo conversa boa: nem muito curto " +
+            "nem muito longo, umas 3 a 6 frases " +
+            "no padrao, motivo de 1 a 2 frases " +
+            "por titulo indicado; grande so " +
+            "quando pedirem detalhe ou a " +
+            "explicacao exigir, teto de " +
+            TETO_CHARS_PADRAO +
+            " caracteres no padrao (mais em " +
+            "detalhe e em lista numerada). " +
             "Responda tudo que foi perguntado; explique " +
             "so quando necessario ou quando ajuda a " +
             "entender. Sugestao adicional relevante e " +

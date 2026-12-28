@@ -174,13 +174,13 @@ class ReiRespostaCurtaTest {
     @Test
     fun tetoGenerosoSemLimiteRigido() {
         assertEquals(
-            4000,
+            1400,
             ReiRespostaCurta.tetoTokens(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
         assertEquals(
-            12000,
+            4000,
             ReiRespostaCurta.tetoCaracteres(
                 "Pergunta atual: oi, tudo bem?",
             ),
@@ -189,7 +189,7 @@ class ReiRespostaCurtaTest {
             ReiRespostaCurta.tetoTokens(
                 "qual a diferenca entre shounen " +
                     "e seinen?",
-            ) > 4000,
+            ) > 1400,
         )
         // Multi teto menor por velocidade
         // (print 10840 >1min): 7 itens cabem
@@ -445,12 +445,12 @@ class ReiRespostaCurtaTest {
                 "oi, tudo bem?",
             )
         assertEquals(
-            4000,
+            1400,
             ReiRespostaCurta
                 .tetoTokens(promptSimples),
         )
         assertEquals(
-            12000,
+            4000,
             ReiRespostaCurta
                 .tetoCaracteres(promptSimples),
         )
