@@ -191,13 +191,17 @@ class ReiRespostaCurtaTest {
                     "e seinen?",
             ) > 4000,
         )
-        assertTrue(
-            ReiRespostaCurta.tetoTokens(exatas28) >
-                4000,
+        // Multi teto menor por velocidade
+        // (print 10840 >1min): 7 itens cabem
+        // em 3000 tokens sem textao.
+        assertEquals(
+            3000,
+            ReiRespostaCurta.tetoTokens(exatas28),
         )
-        assertTrue(
+        assertEquals(
+            7900,
             ReiRespostaCurta
-                .tetoCaracteres(exatas28) > 12000,
+                .tetoCaracteres(exatas28),
         )
     }
 
@@ -417,11 +421,11 @@ class ReiRespostaCurtaTest {
             "item:\n- 1. Titulo Alfa\n\n" +
             instrucao
         assertEquals(
-            2000 + 7 * 800,
+            600 + 7 * 350,
             ReiRespostaCurta.tetoTokens(promptMulti),
         )
         assertEquals(
-            3000 + 7 * 1500,
+            3000 + 7 * 700,
             ReiRespostaCurta
                 .tetoCaracteres(promptMulti),
         )
@@ -429,7 +433,7 @@ class ReiRespostaCurtaTest {
         val curto = ReiKiloClient
             .promptCurto(promptMulti)
         assertEquals(
-            2000 + 7 * 800,
+            600 + 7 * 350,
             ReiRespostaCurta.tetoTokens(curto),
         )
         // Simples com instrucao de explicar no
