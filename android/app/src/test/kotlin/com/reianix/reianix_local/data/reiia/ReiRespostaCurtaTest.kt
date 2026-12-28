@@ -102,15 +102,10 @@ class ReiRespostaCurtaTest {
             .instrucaoCurta(exatas28)
         assertTrue(instrucao.contains("amigavel"))
         assertTrue(
-            instrucao.contains(
-                "Responda tudo que foi perguntado",
-            ),
+            instrucao.contains("Responda so o que foi pedido"),
         )
         assertTrue(
-            instrucao.contains(
-                "explique " +
-                    "so quando necessario",
-            ),
+            instrucao.contains("Explique mais apenas quando pedirem"),
         )
         assertTrue(
             instrucao.contains("primeira frase"),
@@ -180,7 +175,7 @@ class ReiRespostaCurtaTest {
             "Ainda nao tenho o total de episodios confirmado para esse anime.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 "Quantos episodios tem DARLING in the FRANXX?",
-                listOf(card.copy(episodes = null)),
+                listOf(card.copy(episodes = null, detail = "70 episodios")),
             ),
         )
         // Contagem local de arquivos não é tratada como total oficial.
