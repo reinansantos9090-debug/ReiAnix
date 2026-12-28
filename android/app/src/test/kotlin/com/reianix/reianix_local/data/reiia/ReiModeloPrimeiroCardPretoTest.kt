@@ -74,7 +74,7 @@ class ReiModeloPrimeiroCardPretoTest {
         )
         assertTrue(
             prompts.single()
-                .contains("3 a 6 frases"),
+                .contains("1 a 3 frases curtas"),
         )
         assertEquals(1, r.cards.size)
         val card = r.cards.single()
