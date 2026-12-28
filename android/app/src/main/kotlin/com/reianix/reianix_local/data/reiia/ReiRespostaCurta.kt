@@ -18,6 +18,10 @@ import java.text.Normalizer
  */
 object ReiRespostaCurta {
 
+    private val REGEX_TOTAL_EPISODIOS = Regex(
+        """\bquantos\s+(?:episodios?|eps?)\b|\b(?:numero|total)\s+de\s+episodios?\b|\bepisodios?\s+tem\b|\btem\s+quantos\s+episodios?\b""",
+    )
+
     data class ItemNumerado(
         val numero: Int,
         val texto: String,
@@ -365,9 +369,7 @@ object ReiRespostaCurta {
     /** Detecta pergunta objetiva sobre o total de episodios. */
     fun perguntaTotalEpisodios(pergunta: String): Boolean {
         val q = norm(pergunta)
-        return Regex(
-            """\bquantos\s+(?:episodios?|eps?)\b|\b(?:numero|total)\s+de\s+episodios?\b|\bepisodios?\s+tem\b|\btem\s+quantos\s+episodios?\b""",
-        ).containsMatchIn(q)
+        return REGEX_TOTAL_EPISODIOS.containsMatchIn(q)
     }
 
     /**
@@ -384,9 +386,9 @@ object ReiRespostaCurta {
             ?.takeIf { (it.aniListId ?: 0) > 0 }
         val total = card?.episodes?.takeIf { it > 0 }
         return if (card != null && total != null && total > 0) {
-            "${card.title} tem $total episódios."
+            "São $total episódios."
         } else {
-            "Ainda não tenho o total de episódios confirmado para esse anime."
+            "Ainda não tenho esse total confirmado."
         }
     }
 
@@ -401,8 +403,9 @@ object ReiRespostaCurta {
         cards: List<AiAnimeCard>,
         fallback: List<String>,
     ): List<String> {
-        val perguntas = (historico.filter { it.fromUser }.map { norm(it.text) } +
-            norm(pergunta)).filter { it.isNotBlank() }.takeLast(61)
+        val perguntas = (historico.filter { it.fromUser }.takeLast(12)
+            .map { norm(it.text) } + norm(pergunta))
+            .filter { it.isNotBlank() }
 
         fun jaPerguntou(vararg termos: String): Boolean =
             perguntas.any { q -> termos.any { termo -> termo in q } }
