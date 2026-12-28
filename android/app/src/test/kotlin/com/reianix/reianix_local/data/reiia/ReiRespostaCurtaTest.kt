@@ -100,7 +100,7 @@ class ReiRespostaCurtaTest {
     fun instrucaoCurtaNaturalSemEngessar() {
         val instrucao = ReiRespostaCurta
             .instrucaoCurta(exatas28)
-        assertTrue(instrucao.contains("curto e natural"))
+        assertTrue(instrucao.contains("amigavel"))
         assertTrue(
             instrucao.contains(
                 "Responda tudo que foi perguntado",
@@ -108,14 +108,14 @@ class ReiRespostaCurtaTest {
         )
         assertTrue(
             instrucao.contains(
-                "explique o porque mesmo sem " +
-                    "pedirem explicacao",
+                "explique " +
+                    "so quando necessario",
             ),
         )
         assertTrue(
             instrucao.contains(
-                "tamanho e curto ou grande " +
-                    "dependendo da explicacao",
+                "tamanho acompanha " +
+                    "a complexidade",
             ),
         )
         assertTrue(
@@ -129,10 +129,10 @@ class ReiRespostaCurtaTest {
         )
         // Prompt online na mesma linha.
         val sistema = ReiKiloClient.SYSTEM_PROMPT
-        assertTrue(sistema.contains("Curto e natural"))
+        assertTrue(sistema.contains("amigável"))
         assertTrue(
             sistema.contains(
-                "explique o porquê mesmo sem pedirem",
+                "explique só quando necessário",
             ),
         )
         assertFalse(
@@ -172,15 +172,15 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
-    fun tetoBaixoComExcecaoExplicacaoEMulti() {
+    fun tetoGenerosoSemLimiteRigido() {
         assertEquals(
-            450,
+            2000,
             ReiRespostaCurta.tetoTokens(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
         assertEquals(
-            650,
+            4000,
             ReiRespostaCurta.tetoCaracteres(
                 "Pergunta atual: oi, tudo bem?",
             ),
@@ -189,15 +189,15 @@ class ReiRespostaCurtaTest {
             ReiRespostaCurta.tetoTokens(
                 "qual a diferenca entre shounen " +
                     "e seinen?",
-            ) > 450,
+            ) > 2000,
         )
         assertTrue(
             ReiRespostaCurta.tetoTokens(exatas28) >
-                450,
+                2000,
         )
         assertTrue(
             ReiRespostaCurta
-                .tetoCaracteres(exatas28) > 650,
+                .tetoCaracteres(exatas28) > 4000,
         )
     }
 
@@ -417,11 +417,11 @@ class ReiRespostaCurtaTest {
             "item:\n- 1. Titulo Alfa\n\n" +
             instrucao
         assertEquals(
-            500 + 7 * 220,
+            1200 + 7 * 500,
             ReiRespostaCurta.tetoTokens(promptMulti),
         )
         assertEquals(
-            400 + 7 * 320,
+            1500 + 7 * 900,
             ReiRespostaCurta
                 .tetoCaracteres(promptMulti),
         )
@@ -429,7 +429,7 @@ class ReiRespostaCurtaTest {
         val curto = ReiKiloClient
             .promptCurto(promptMulti)
         assertEquals(
-            500 + 7 * 220,
+            1200 + 7 * 500,
             ReiRespostaCurta.tetoTokens(curto),
         )
         // Simples com instrucao de explicar no
@@ -441,12 +441,12 @@ class ReiRespostaCurtaTest {
                 "oi, tudo bem?",
             )
         assertEquals(
-            450,
+            2000,
             ReiRespostaCurta
                 .tetoTokens(promptSimples),
         )
         assertEquals(
-            650,
+            4000,
             ReiRespostaCurta
                 .tetoCaracteres(promptSimples),
         )
@@ -457,12 +457,12 @@ class ReiRespostaCurtaTest {
             "seinen?\n\nDados de ferramenta " +
             "do app: " + instrucao
         assertEquals(
-            1600,
+            4000,
             ReiRespostaCurta
                 .tetoTokens(promptExplicacao),
         )
         assertEquals(
-            1500,
+            12000,
             ReiRespostaCurta
                 .tetoCaracteres(promptExplicacao),
         )

@@ -139,6 +139,10 @@ class ReiIaBrain(
     // mensagem e card aparecerem juntos.
     private var onCardsReadyAtual:
         ((List<AiAnimeCard>) -> Unit)? = null
+    // Personalidade escolhida chega ao prompt
+    // online (antes nao chegava ao kiloPerguntar).
+    private var personalidadeAtual:
+        ReiIaPersonality = ReiIaPersonality.AMIGAVEL
 
     private fun notificarCardsProntos(
         cards: List<AiAnimeCard>,
@@ -163,6 +167,7 @@ class ReiIaBrain(
         onKiloPartial: ((String) -> Unit)? = null,
         onCardsReady: ((List<AiAnimeCard>) -> Unit)? = null,
     ): ReiIaReply {
+        personalidadeAtual = personality
         if (onKiloPartial != null) {
             onKiloPartialAtual = onKiloPartial
         }
@@ -200,6 +205,13 @@ class ReiIaBrain(
             // como ferramenta de dado/card quando a
             // pergunta precisa dele, nunca como autor
             // da resposta nem com template local.
+            // Acao real preparada (favoritar etc.):
+            // local, nunca provedor, so executa apos
+            // confirmacao do usuario na tela.
+            if (!kiloToolMode) {
+                acaoPreparadaReply(rawQuestion, session)
+                    ?.let { return it }
+            }
             if (!kiloToolMode && kiloEstaOnline()) {
                 // Retry verdadeiro online: "tenta de
                 // novo" reexecuta o pedido original
@@ -5085,7 +5097,7 @@ class ReiIaBrain(
     ): ReiIaReply {
         val r = gateway.buscarAniList(
             titulo, 4,
-            permitirFallbackKitsu = false,
+            permitirFallbackKitsu = true,
         )
         val card = when (r) {
             is AiResult.Ok -> r.value.firstOrNull {
@@ -5119,7 +5131,11 @@ class ReiIaBrain(
         val q = normalizeInformal(rawQuestion)
         val c = recConstraints(q)
         tituloKitsu(q)?.let { titulo ->
-            val r = gateway.buscarKitsu(titulo, 4)
+            val r = gateway.buscarKitsu(
+                titulo, 4,
+                permitirFallbackAniList =
+                    ReiFontes.fallbackAniListPermitido(q),
+            )
             return when (r) {
                 is AiResult.Ok -> ReiIaReply(
                     text = "Pesquisei no Kitsu e " +
@@ -5164,6 +5180,8 @@ class ReiIaBrain(
             maxScore = c.maxScore,
             finishedOnly = c.finishedOnly,
             releasingOnly = c.releasingOnly,
+            permitirFallbackAniList =
+                ReiFontes.fallbackAniListPermitido(q),
         )
         return when (result) {
             is AiResult.Ok -> ReiIaReply(
@@ -6050,7 +6068,7 @@ class ReiIaBrain(
                                         poucoConhecido =
                                             c.poucoConhecido,
                                         permitirFallbackKitsu =
-                                            false,
+                                            ReiFontes.fallbackKitsuPermitido(q),
                                     )
                             }.getOrNull()
                         ) {
@@ -6648,7 +6666,7 @@ class ReiIaBrain(
                             poucoConhecido =
                                 c.poucoConhecido,
                             permitirFallbackKitsu =
-                                false,
+                                ReiFontes.fallbackKitsuPermitido(q),
                         )
                     }
                 ) {
@@ -6885,7 +6903,7 @@ class ReiIaBrain(
                             poucoConhecido =
                                 cRot.poucoConhecido,
                             permitirFallbackKitsu =
-                                false,
+                                ReiFontes.fallbackKitsuPermitido(q),
                         )
                     }
                 ) {
@@ -7093,7 +7111,10 @@ class ReiIaBrain(
                     it.aniListId ?: it.title.lowercase()
                 },
                 chips = tool.chips.ifEmpty {
-                    defaultChips()
+                    chipsContextuais(
+                        rawQuestion, tool.cards,
+                        titulo,
+                    )
                 },
                 focusTitle = titulo,
                 context = (
@@ -7103,7 +7124,9 @@ class ReiIaBrain(
         }
         return ReiIaReply(
             text = resposta,
-            chips = defaultChips(),
+            chips = chipsContextuais(
+                rawQuestion, emptyList(), titulo,
+            ),
             originLabel = "Consulta aos provedores gratuitos",
             focusTitle = titulo,
             context = session.context.copy(
@@ -7134,6 +7157,156 @@ class ReiIaBrain(
         "na sua biblioteca", "favoritos",
         "historico", "memoria",
     )
+
+
+    /** Chips contextuais: seguem o assunto
+     * (cards/foco/pergunta), nao lista fixa. */
+    private fun chipsContextuais(
+        pergunta: String,
+        cards: List<AiAnimeCard>,
+        foco: String?,
+    ): List<String> {
+        val q = normalizeInformal(pergunta)
+        val chips = mutableListOf<String>()
+        val titulo = cards.firstOrNull()?.title
+            ?: foco
+        if (!titulo.isNullOrBlank()) {
+            chips += "Me conta mais de $titulo"
+            chips += "Vale a pena assistir $titulo?"
+            if (cards.firstOrNull()?.animeId
+                    ?.let { it > 0 } == true
+            ) {
+                chips += "Favorita $titulo"
+            }
+        }
+        if (containsAny(
+                q, "recomenda", "indica", "sugere",
+                "anime de",
+            ) || cards.size >= 2
+        ) {
+            chips += "Me mostra mais opções"
+            chips += "Um parecido com esses"
+        }
+        if (chips.isEmpty()) {
+            chips += defaultChips()
+        }
+        return chips.distinct().take(3)
+    }
+
+    /**
+     * Acao preparada de favorito: reconhece o
+     * pedido, acha o anime na biblioteca local
+     * e devolve a acao PENDENTE de confirmacao
+     * (botao na tela). Nunca executa aqui e
+     * nunca finge que executou. Sem anime na
+     * biblioteca, diz o motivo exato.
+     */
+    private suspend fun acaoPreparadaReply(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val q = normalizeInformal(rawQuestion)
+        val pedido = ReiAcao.pedido(q) ?: return null
+        val foco = tituloVivoConversa(session)
+        val termo = pedido.termo ?: foco
+        if (termo.isNullOrBlank()) {
+            return ReiIaReply(
+                text = "Consigo preparar isso pra " +
+                    "você confirmar: me fala o nome " +
+                    "do anime da sua biblioteca que " +
+                    "eu deixo a ação pronta no botão.",
+                chips = defaultChips(),
+                context = session.context,
+            )
+        }
+        val achados = when (
+            val r = gateway.buscar(termo, 6)
+        ) {
+            is AiResult.Ok -> r.value.filter {
+                it.animeId > 0 && !it.gone
+            }
+            else -> emptyList()
+        }
+        val termoNorm = ReiRespostaCurta.norm(termo)
+        val card = achados.firstOrNull {
+            ReiRespostaCurta.norm(it.title) ==
+                termoNorm
+        } ?: achados.firstOrNull {
+            termoNorm in ReiRespostaCurta
+                .norm(it.title) ||
+                ReiRespostaCurta.norm(it.title) in
+                termoNorm
+        } ?: achados.singleOrNull()
+        if (card == null) {
+            return ReiIaReply(
+                text = "Não achei \u201C$termo\u201D na sua " +
+                    "biblioteca local, então não " +
+                    "preparei ação nenhuma — " +
+                    "favoritar só funciona com anime " +
+                    "que já está no seu aparelho. " +
+                    "Quer que eu procure esse anime " +
+                    "fora da biblioteca?",
+                chips = listOf(
+                    "Procura $termo fora da biblioteca",
+                ) + defaultChips().take(2),
+                context = session.context,
+            )
+        }
+        if (card.favorite == pedido.favoritar) {
+            return ReiIaReply(
+                text = if (pedido.favoritar) {
+                    "${card.title} já está nos seus " +
+                        "favoritos, não precisei " +
+                        "mexer em nada."
+                } else {
+                    "${card.title} já não está nos " +
+                        "seus favoritos, não precisei " +
+                        "mexer em nada."
+                },
+                cards = listOf(card),
+                chips = chipsContextuais(
+                    rawQuestion, listOf(card),
+                    card.title,
+                ),
+                focusTitle = card.title,
+                context = session.context.copy(
+                    focusTitle = card.title,
+                ),
+            )
+        }
+        val acao = ReiAcaoPreparada(
+            tipo = if (pedido.favoritar) {
+                ReiAcaoPreparada.TIPO_FAVORITAR
+            } else {
+                ReiAcaoPreparada.TIPO_DESFAVORITAR
+            },
+            animeId = card.animeId,
+            titulo = card.title,
+        )
+        return ReiIaReply(
+            text = if (pedido.favoritar) {
+                "Preparei pra favoritar " +
+                    "${card.title}. Confirma no " +
+                    "botão que eu executo e confiro " +
+                    "o resultado — ainda não " +
+                    "favoritei."
+            } else {
+                "Preparei pra tirar ${card.title} " +
+                    "dos favoritos. Confirma no " +
+                    "botão que eu executo e confiro " +
+                    "o resultado — ainda não tirei."
+            },
+            cards = listOf(card),
+            chips = chipsContextuais(
+                rawQuestion, listOf(card), card.title,
+            ),
+            focusTitle = card.title,
+            context = session.context.copy(
+                focusTitle = card.title,
+            ),
+            acaoPreparada = acao,
+        )
+    }
 
     private suspend fun kiloPerguntar(
         rawQuestion: String,
@@ -7191,6 +7364,47 @@ class ReiIaBrain(
                 ?.trim()?.take(600)
         } else null
         val contexto = buildString {
+            append(
+                "Jeito escolhido pela pessoa: " +
+                    personalidadeAtual.label + " (" +
+                    personalidadeAtual.tone + "). " +
+                    "Mantenha sua personalidade " +
+                    "propria nesse jeito. ",
+            )
+            if (!privada) {
+                val ctx = session.context
+                val partesCtx = listOfNotNull(
+                    ctx.genre?.let { "genero $it" },
+                    ctx.seedTitle?.let {
+                        "anime semente $it"
+                    },
+                    ctx.lastQuantity?.let {
+                        "ultima quantidade $it"
+                    },
+                    ctx.avoidGenres.takeIf {
+                        it.isNotEmpty()
+                    }?.let {
+                        "evitar " + it.joinToString("/")
+                    },
+                )
+                if (partesCtx.isNotEmpty()) {
+                    append(
+                        "Contexto salvo da conversa: " +
+                            partesCtx.joinToString(
+                                ", ",
+                            ) + ". ",
+                    )
+                }
+                val resumo = ReiContextoConversa
+                    .resumoMinimo(
+                        session.history,
+                        rawQuestion,
+                        titulo,
+                    )
+                if (resumo.isNotBlank()) {
+                    append(resumo).append(" ")
+                }
+            }
             if (!titulo.isNullOrBlank()) {
                 append(
                     "Contexto da conversa: o anime " +
@@ -7267,7 +7481,7 @@ class ReiIaBrain(
     private fun enxugarPromptKilo(
         pergunta: String,
     ): String {
-        if (pergunta.length <= 2600) return pergunta
+        if (pergunta.length <= 9000) return pergunta
         val linhas = pergunta.lineSequence()
             .map { it.trim() }
             .filter { it.isNotBlank() }
@@ -7309,15 +7523,15 @@ class ReiIaBrain(
         // pelo fim: cada um tem fatia reservada;
         // pergunta guarda cabeca+cauda (so-fonte
         // no fim); resto so entra com a sobra.
-        val teto = 2_600
+        val teto = 9_000
         val perguntaCurta =
-            if (perguntaLinha.length <= 700) {
+            if (perguntaLinha.length <= 4000) {
                 perguntaLinha
             } else {
-                perguntaLinha.take(420) + " … " +
-                    perguntaLinha.takeLast(260)
+                perguntaLinha.take(2400) + " … " +
+                    perguntaLinha.takeLast(1400)
             }
-        val contextoCurto = contexto.take(200)
+        val contextoCurto = contexto.take(2400)
         val cabecalhos = 80
         val sobraFontes = teto - perguntaCurta.length -
             contextoCurto.length - cabecalhos -
@@ -54010,7 +54224,8 @@ class ReiIaBrain(
         const val CAPACIDADE_CURTA =
             "Eu acho e recomendo " +
                 "anime da sua biblioteca local ou " +
-                "do AniList, leio nota, reviews, " +
+                "de fora dela (AniList e Kitsu se " +
+                "completando), leio nota, reviews, " +
                 "fórum e feed da comunidade do " +
                 "AniList e vejo onde você parou. " +
                 "Me fala um gênero ou um nome que " +
@@ -54036,12 +54251,15 @@ class ReiIaBrain(
                 "próximas conversas.\n" +
                 "• Explicar como as coisas do ReiAnix " +
                 "funcionam, quando você perguntar.\n" +
-                "O que eu não faço é mexer na sua " +
-                "biblioteca por você — favoritar, " +
-                "remover ou dar play é contigo no app, " +
-                "mas eu acho o anime pra você chegar " +
-                "lá rapidinho. Quer testar com um " +
-                "gênero ou um nome?"
+                "• Preparar uma ação real pra você: " +
+                "favoritar ou tirar dos favoritos um " +
+                "anime da sua biblioteca — eu preparo, " +
+                "você confirma no botão e só então eu " +
+                "executo e confiro o resultado.\n" +
+                "AniList e Kitsu se completam nas " +
+                "buscas (AniList primeiro); se você " +
+                "mandar só um deles, respeito só ele. " +
+                "Quer testar com um gênero ou um nome?"
         const val CEREBRO_LOCAL =
             "Não uso Gemini nem Grok. Com " +
                 "internet, consulto o Kilo " +

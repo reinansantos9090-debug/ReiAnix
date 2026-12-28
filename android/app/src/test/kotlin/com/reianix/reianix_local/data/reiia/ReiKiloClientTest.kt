@@ -643,21 +643,21 @@ class ReiKiloClientTest {
         assertTrue(sistema.contains("equipe do Reinan"))
         assertTrue(sistema.contains("não é streaming"))
         assertTrue(
-            sistema.contains("AniList é a fonte padrão"),
+            sistema.contains("AniList e Kitsu são complementares"),
         )
         assertTrue(
             sistema.contains(
-                "Kitsu só quando pedirem pelo nome",
+                "fonte exclusiva pedida",
             ),
         )
-        assertTrue(sistema.contains("só a fonte pedida"))
+        assertTrue(sistema.contains("respeitada sem fallback"))
         val principal = ReiKiloClient.SYSTEM_PROMPT
         assertTrue(
-            principal.contains("AniList é a fonte padrão"),
+            principal.contains("AniList e Kitsu são complementares"),
         )
         assertTrue(
             principal.contains(
-                "Kitsu só quando pedirem pelo nome",
+                "fonte exclusiva pedida",
             ),
         )
         assertFalse(
@@ -690,11 +690,13 @@ class ReiKiloClientTest {
                     "Horimiya é bom. Vale a pena.",
             ),
         )
-        // Asterisco markdown sai.
+        // Markdown livre fica (tela renderiza).
         assertEquals(
-            "Eu indico Horimiya.",
+            "Eu indico **Horimiya**.\n" +
+                "- leve\n- romance",
             ReiKiloClient.sanitize(
-                "Eu indico *Horimiya*.",
+                "Eu indico **Horimiya**.\n" +
+                    "- leve\n- romance",
             ),
         )
     }

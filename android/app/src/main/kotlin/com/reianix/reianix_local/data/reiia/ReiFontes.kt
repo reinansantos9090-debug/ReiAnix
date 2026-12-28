@@ -9,10 +9,14 @@ package com.reianix.reianix_local.data.reiia
  * normalizada (sem acento, minuscula) do cerebro
  * e nao toca rede nem estado: testavel na JVM.
  *
- * Ordem do Reinan (2026-12-27): AniList e a
- * fonte padrao; Kitsu so quando pedirem pelo
- * nome; Wikipedia/Wikidata so quando precisar
- * ou pedidas; "so X" restringe a fonte pedida.
+ * Ordem do Reinan (2026-12-27, outra IA sem
+ * excecoes): AniList e Kitsu complementares,
+ * AniList com prioridade e card/capa principal,
+ * fallback AniList->Kitsu (e vice-versa quando
+ * fizer sentido) sem Kitsu travar/atrasar o
+ * AniList; Wikipedia/Wikidata quando precisar
+ * ou pedidas; fonte exclusiva pedida ("so X")
+ * e respeitada sem fallback nenhum.
  */
 object ReiFontes {
 
@@ -109,6 +113,27 @@ object ReiFontes {
             }
         }
         return null
+    }
+
+
+    /** Fallback Kitsu permitido: so bloqueia
+     * fonte exclusiva de outra fonte ou Kitsu
+     * excluido pelo nome. */
+    fun fallbackKitsuPermitido(qBruta: String): Boolean {
+        val unica = fonteUnica(qBruta)
+        return (unica == null ||
+            unica == FonteUnica.KITSU) &&
+            !excluida(qBruta, FonteUnica.KITSU)
+    }
+
+    /** Fallback AniList permitido (vice-versa):
+     * so bloqueia fonte exclusiva de outra fonte
+     * ou AniList excluido pelo nome. */
+    fun fallbackAniListPermitido(qBruta: String): Boolean {
+        val unica = fonteUnica(qBruta)
+        return (unica == null ||
+            unica == FonteUnica.ANILIST) &&
+            !excluida(qBruta, FonteUnica.ANILIST)
     }
 
     /** Fonte excluida pelo nome (B3/B4): "sem

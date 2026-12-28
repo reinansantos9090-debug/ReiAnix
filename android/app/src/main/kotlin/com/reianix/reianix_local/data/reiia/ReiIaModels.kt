@@ -192,6 +192,9 @@ data class ReiIaMessage(
     val linkBoxes: List<ReiLinkBox> = emptyList(),
     val createdAtMs: Long = System.currentTimeMillis(),
     val memoryProposal: String? = null,
+    /** Acao real preparada aguardando
+     * confirmacao do usuario na tela. */
+    val acaoPreparada: ReiAcaoPreparada? = null,
 )
 
 data class ReiIaReply(
@@ -219,6 +222,9 @@ data class ReiIaReply(
     /** Resolvida na segunda passada (pensar mais, ordem 2026-12-22):
      * a UI usa piso de "pensando" mais longo para mostrar o esforço. */
     val rethought: Boolean = false,
+    /** Acao real preparada (favoritar etc.):
+     * so executa apos confirmacao na tela. */
+    val acaoPreparada: ReiAcaoPreparada? = null,
 )
 
 /** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */

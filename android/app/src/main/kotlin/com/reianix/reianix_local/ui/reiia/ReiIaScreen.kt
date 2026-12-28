@@ -109,6 +109,9 @@ import com.reianix.reianix_local.BuildConfig
 import com.reianix.reianix_local.R
 import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.reiia.AiAnimeCard
+import com.reianix.reianix_local.data.reiia.AiResult
+import com.reianix.reianix_local.data.reiia.ReiAcaoPreparada
+import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiKiloClient
@@ -944,6 +947,7 @@ draft = ""
                     linkBoxes = ReiIaHistoryWindow
                         .capLinkBoxes(reply.linkBoxes),
                     memoryProposal = reply.memoryProposal,
+                    acaoPreparada = reply.acaoPreparada,
                 )
                 // Confirmação/recusa por texto ("pode guardar"/"não guarda"):
                 // salva ou descarta o fato e limpa a proposta pendente.
@@ -1272,6 +1276,8 @@ private fun MessageBubble(
     avatarState: ReiAvatarState = ReiAvatarState.PARADO,
     onConfirmMemory: (String) -> Unit,
     onDismissMemory: () -> Unit,
+    onConfirmAction: (ReiAcaoPreparada) -> Unit = {},
+    onDismissAction: () -> Unit = {},
     onOpenCard: (AiAnimeCard) -> Unit = {},
     onOpenLinkBox: (ReiLinkBox) -> Unit = {},
     // Chips so na ultima resposta do Rei e com ele livre:
@@ -1375,6 +1381,22 @@ private fun MessageBubble(
                             }
                     }
                 }
+                message.acaoPreparada?.let { acao ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
+                        TextButton(onClick = { onConfirmAction(acao) }) {
+                            Text(
+                                if (acao.favoritar) {
+                                    "Confirmar favoritar"
+                                } else {
+                                    "Confirmar tirar dos favoritos"
+                                },
+                            )
+                        }
+                        TextButton(onClick = onDismissAction) {
+                            Text("Cancelar")
+                        }
+                    }
+                }
                 message.memoryProposal?.let { fact ->
                     Row(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
                         TextButton(onClick = { onConfirmMemory(fact) }) {
@@ -1438,8 +1460,29 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
     }
 }
 
-/** Negrito simples **texto**; URL continua texto não clicável. */
-private fun boldText(raw: String): AnnotatedString = buildAnnotatedString {
+/**
+ * Markdown leve renderizado: **negrito**,
+ * titulos (#) em negrito e listas (- ) com
+ * marcador. URL continua texto nao clicavel.
+ */
+private fun boldText(rawInput: String): AnnotatedString {
+    val raw = rawInput.lineSequence().joinToString("\n") { line ->
+        val t = line.trimStart()
+        when {
+            t.startsWith("### ") ->
+                "**" + t.removePrefix("### ") + "**"
+            t.startsWith("## ") ->
+                "**" + t.removePrefix("## ") + "**"
+            t.startsWith("# ") ->
+                "**" + t.removePrefix("# ") + "**"
+            t.startsWith("- ") ->
+                "• " + t.removePrefix("- ")
+            t.startsWith("* ") ->
+                "• " + t.removePrefix("* ")
+            else -> line
+        }
+    }
+    return buildAnnotatedString {
     var index = 0
     while (index < raw.length) {
         val start = raw.indexOf("**", index)
@@ -1455,6 +1498,7 @@ private fun boldText(raw: String): AnnotatedString = buildAnnotatedString {
             append(raw.substring(start + 2, end))
         }
         index = end + 2
+    }
     }
 }
 
@@ -2122,6 +2166,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
     onSendChip: (String) -> Unit,
 ) {
     val linkBoxContext = LocalContext.current
+    val actionScope = rememberCoroutineScope()
     val lastAssistantId = remember(messages) {
         messages.lastOrNull { !it.fromUser }?.id
     }
@@ -2226,6 +2271,94 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                             messages = (base.messages.map {
                                 it.copy(memoryProposal = null)
                             } + confirmation).takeLast(ReiIaStore.MAX_MESSAGES),
+                        ),
+                    )
+                },
+                onConfirmAction = { acao ->
+                    if (busy) return@MessageBubble
+                    val base = state ?: return@MessageBubble
+                    // Acao real so apos confirmacao:
+                    // executa no gateway local e so
+                    // afirma sucesso com verificacao.
+                    actionScope.launch {
+                        val gateway = AiLibraryGateway(
+                            ReiAnixAppDependencies.from(
+                                linkBoxContext,
+                            ),
+                            presentation = {
+                                ReiAnixLibraryPresentationUiState()
+                            },
+                            continueWatching = {
+                                emptyList()
+                            },
+                        )
+                        val resultado = gateway
+                            .executarAcaoFavorito(
+                                acao.animeId,
+                                acao.favoritar,
+                            )
+                        val texto = when (resultado) {
+                            is AiResult.Ok ->
+                                if (acao.favoritar) {
+                                    "Pronto! Favoritei " +
+                                        acao.titulo +
+                                        " e confirmei na " +
+                                        "Minha Lista."
+                                } else {
+                                    "Pronto! Tirei " +
+                                        acao.titulo +
+                                        " dos favoritos e " +
+                                        "confirmei na " +
+                                        "Minha Lista."
+                                }
+                            is AiResult.Empty ->
+                                resultado.message
+                            is AiResult.Failure ->
+                                resultado.message
+                        }
+                        onPersist(
+                            base.copy(
+                                messages = (
+                                    base.messages.map {
+                                        it.copy(
+                                            acaoPreparada =
+                                                null,
+                                        )
+                                    } + ReiIaMessage(
+                                        id = UUID
+                                            .randomUUID()
+                                            .toString(),
+                                        fromUser = false,
+                                        text = texto,
+                                    )
+                                ).takeLast(
+                                    ReiIaStore.MAX_MESSAGES,
+                                ),
+                            ),
+                        )
+                    }
+                },
+                onDismissAction = {
+                    if (busy) return@MessageBubble
+                    val base = state ?: return@MessageBubble
+                    onPersist(
+                        base.copy(
+                            messages = (
+                                base.messages.map {
+                                    it.copy(
+                                        acaoPreparada = null,
+                                    )
+                                } + ReiIaMessage(
+                                    id = UUID.randomUUID()
+                                        .toString(),
+                                    fromUser = false,
+                                    text = "Beleza, " +
+                                        "cancelei e não " +
+                                        "mexi em nada.",
+                                )
+                            ).takeLast(
+                                ReiIaStore.MAX_MESSAGES,
+                            ),
                         ),
                     )
                 },

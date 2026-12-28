@@ -69,4 +69,13 @@ object ReiKitsuFallback {
         aniListTemResultado: Boolean,
         toggleAtivo: Boolean,
     ): Boolean = toggleAtivo && !aniListTemResultado
+
+    /** Complemento: AniList parcial (menos
+     * cards que o pedido) o Kitsu preenche as
+     * vagas que faltam, AniList principal. */
+    fun deveCompletarComKitsu(
+        aniListQtd: Int,
+        cap: Int,
+        toggleAtivo: Boolean,
+    ): Boolean = toggleAtivo && aniListQtd < cap
 }

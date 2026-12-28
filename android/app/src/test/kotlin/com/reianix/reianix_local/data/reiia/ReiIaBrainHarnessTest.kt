@@ -210,8 +210,10 @@ class ReiIaBrainHarnessTest {
         minScore: Int?, maxScore: Int?,
         finishedOnly: Boolean,
         releasingOnly: Boolean,
+        permitirFallbackAniList: Boolean,
     ): AiResult<List<AiAnimeCard>> {
         if (kitsuDelayMs > 0) delay(kitsuDelayMs)
+        if (!permitirFallbackAniList) calls += "recomendarKitsuSemFallbackAniList"
         calls += "recomendarKitsu:$limit:$genre"
         return AiResult.Ok(
             listOf(
@@ -228,8 +230,10 @@ class ReiIaBrainHarnessTest {
 
     override suspend fun buscarKitsu(
         term: String, limit: Int,
+        permitirFallbackAniList: Boolean,
     ): AiResult<List<AiAnimeCard>> = run {
         calls += "buscarKitsu:$term"
+        if (!permitirFallbackAniList) calls += "buscarKitsuSemFallbackAniList"
         AiResult.Ok(
             listOf(
                 AiAnimeCard(
@@ -2017,9 +2021,9 @@ class ReiIaBrainHarnessTest {
         assertTrue(
             "fonte padrao no prompt",
             prompts.last().contains(
-                "AniList e a fonte padrao",
+                "AniList e Kitsu sao complementares",
             ) && prompts.last().contains(
-                "Kitsu so quando pedirem pelo nome",
+                "fonte exclusiva pedida",
             ),
         )
         assertTrue(
