@@ -3059,21 +3059,20 @@ class AiLibraryGateway(
         permitirAniList: Boolean = true,
         permitirKitsu: Boolean = true,
     ): List<AiAnimeCard> = coroutineScope {
-        // Dedup do enrich (Grupo 3 E):
-        // placeholder resolvido nao duplica
-        // com o card ja resolvido da lista.
-        reiDedupCards(
-            cards.map { card ->
-                async {
-                    enrichCard(
-                        card, language,
-                        permitirShikimori,
-                        permitirAniList,
-                        permitirKitsu,
-                    )
-                }
-            }.awaitAll(),
-        )
+        // Mesmo tamanho/ordem da entrada: o
+        // patch do historico casa por indice
+        // (zip). Dedup de publicacao+enrich
+        // fica na tela (reiDedupCards).
+        cards.map { card ->
+            async {
+                enrichCard(
+                    card, language,
+                    permitirShikimori,
+                    permitirAniList,
+                    permitirKitsu,
+                )
+            }
+        }.awaitAll()
     }
 
     private suspend fun enrichCard(
