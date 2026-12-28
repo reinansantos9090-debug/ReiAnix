@@ -170,14 +170,14 @@ class ReiRespostaCurtaTest {
             episodes = 24,
         )
         assertEquals(
-            "DARLING in the FRANXX tem 24 episódios.",
+            "São 24 episódios.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 "Quantos episodios tem DARLING in the FRANXX?",
                 listOf(card),
             ),
         )
         assertEquals(
-            "Ainda não tenho o total de episódios confirmado para esse anime.",
+            "Ainda não tenho esse total confirmado.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 "Quantos episodios tem DARLING in the FRANXX?",
                 listOf(card.copy(episodes = null, detail = "70 episodios")),
@@ -185,7 +185,7 @@ class ReiRespostaCurtaTest {
         )
         // Contagem local de arquivos não é tratada como total oficial.
         assertEquals(
-            "Ainda não tenho o total de episódios confirmado para esse anime.",
+            "Ainda não tenho esse total confirmado.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 "Quantos episodios tem DARLING in the FRANXX?",
                 listOf(card.copy(animeId = 88L, aniListId = null)),
