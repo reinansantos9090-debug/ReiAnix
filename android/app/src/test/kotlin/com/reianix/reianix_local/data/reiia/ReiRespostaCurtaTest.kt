@@ -174,13 +174,13 @@ class ReiRespostaCurtaTest {
     @Test
     fun tetoGenerosoSemLimiteRigido() {
         assertEquals(
-            2000,
+            4000,
             ReiRespostaCurta.tetoTokens(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
         assertEquals(
-            4000,
+            12000,
             ReiRespostaCurta.tetoCaracteres(
                 "Pergunta atual: oi, tudo bem?",
             ),
@@ -189,15 +189,15 @@ class ReiRespostaCurtaTest {
             ReiRespostaCurta.tetoTokens(
                 "qual a diferenca entre shounen " +
                     "e seinen?",
-            ) > 2000,
+            ) > 4000,
         )
         assertTrue(
             ReiRespostaCurta.tetoTokens(exatas28) >
-                2000,
+                4000,
         )
         assertTrue(
             ReiRespostaCurta
-                .tetoCaracteres(exatas28) > 4000,
+                .tetoCaracteres(exatas28) > 12000,
         )
     }
 
@@ -417,11 +417,11 @@ class ReiRespostaCurtaTest {
             "item:\n- 1. Titulo Alfa\n\n" +
             instrucao
         assertEquals(
-            1200 + 7 * 500,
+            2000 + 7 * 800,
             ReiRespostaCurta.tetoTokens(promptMulti),
         )
         assertEquals(
-            1500 + 7 * 900,
+            3000 + 7 * 1500,
             ReiRespostaCurta
                 .tetoCaracteres(promptMulti),
         )
@@ -429,7 +429,7 @@ class ReiRespostaCurtaTest {
         val curto = ReiKiloClient
             .promptCurto(promptMulti)
         assertEquals(
-            1200 + 7 * 500,
+            2000 + 7 * 800,
             ReiRespostaCurta.tetoTokens(curto),
         )
         // Simples com instrucao de explicar no
@@ -441,12 +441,12 @@ class ReiRespostaCurtaTest {
                 "oi, tudo bem?",
             )
         assertEquals(
-            2000,
+            4000,
             ReiRespostaCurta
                 .tetoTokens(promptSimples),
         )
         assertEquals(
-            4000,
+            12000,
             ReiRespostaCurta
                 .tetoCaracteres(promptSimples),
         )
@@ -457,12 +457,12 @@ class ReiRespostaCurtaTest {
             "seinen?\n\nDados de ferramenta " +
             "do app: " + instrucao
         assertEquals(
-            4000,
+            6000,
             ReiRespostaCurta
                 .tetoTokens(promptExplicacao),
         )
         assertEquals(
-            12000,
+            16000,
             ReiRespostaCurta
                 .tetoCaracteres(promptExplicacao),
         )

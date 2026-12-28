@@ -769,6 +769,21 @@ class AiLibraryGateway(
         val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        // Complemento sem esperar variantes nem
+        // deadline (QA 2026-12-27): Kitsu parte
+        // em paralelo com a escada de variantes
+        // do AniList; AniList cheio cancela o
+        // Kitsu, parcial/vazio/falho preenche as
+        // vagas com ele. "So AniList" desliga.
+        coroutineScope {
+        val kitsuAsync = if (permitirFallbackKitsu) {
+            async {
+                buscarKitsuFallback(clean, cap, language)
+            }
+        } else {
+            null
+        }
+        var aniCards: List<AiAnimeCard>? = null
         // Inteligência máxima: AniList não faz fuzzy — se o termo com typo
         // voltar vazio, desce a escada de variantes (corrigida, sem último
         // token, franquia) antes de desistir. Erro de rede/429 nunca vira
@@ -819,37 +834,43 @@ class AiLibraryGateway(
                             scored.sortedByDescending { it.second }
                                 .map { it.first }
                         } else candidatos
-                        return@guard AiResult.Ok(
-                            ordered.take(cap).map { aniListCard(it, language) },
-                        )
+                        aniCards = ordered.take(cap)
+                            .map { aniListCard(it, language) }
+                        break
                     }
                 }
                 is AniListResult.Failure -> {
                     lastFailure = aniListErrorMessage(r.error)
-                    // Kitsu segunda fonte: AniList falhou, tenta
-                    // Kitsu antes de devolver o erro (fonte no card).
-                    // "So AniList" desliga esse fallback (B4).
-                    if (permitirFallbackKitsu) {
-                        buscarKitsuFallback(clean, cap, language)?.let {
-                            return@guard it
-                        }
-                    }
-                    return@guard AiResult.Failure(lastFailure)
+                    break
                 }
             }
         }
-        if (permitirFallbackKitsu) {
-            buscarKitsuFallback(clean, cap, language)?.let { return@guard it }
+        val principal = aniCards.orEmpty()
+        if (principal.size >= cap) {
+            kitsuAsync?.cancel()
+            return@coroutineScope AiResult.Ok(principal)
         }
-        AiResult.Empty(
-            "Não achei “$term” no AniList" +
-                (if (permitirFallbackKitsu && ReiKitsuToggle.ativo()) " nem no Kitsu" else "") +
-                ", mesmo procurando por nomes parecidos.",
-        )
+        val kitsuCards = (kitsuAsync?.await()
+            as? AiResult.Ok)?.value.orEmpty()
+        val completos = ReiKitsuFallback
+            .completarVagas(principal, kitsuCards, cap)
+        when {
+            completos.isNotEmpty() ->
+                AiResult.Ok(completos)
+            lastFailure != null ->
+                AiResult.Failure(lastFailure)
+            else -> AiResult.Empty(
+                "Não achei “$term” no AniList" +
+                    (if (permitirFallbackKitsu && ReiKitsuToggle.ativo()) " nem no Kitsu" else "") +
+                    ", mesmo procurando por nomes parecidos.",
+            )
+        }
+        }
     }
 
-    /** Kitsu fallback (permanente): so AniList vazio/falho,
-     * nunca sobrescreve AniList, fonte declarada no card. */
+    /** Kitsu complementar (permanente): AniList
+     * parcial/vazio/falho preenche vagas, nunca
+     * sobrescreve AniList, fonte no card. */
     private suspend fun buscarKitsuFallback(
         term: String,
         cap: Int,
@@ -1133,6 +1154,45 @@ class AiLibraryGateway(
             AniListDiscoverSort.SCORE_DESC to 3,
             AniListDiscoverSort.POPULARITY_DESC to 3,
         )
+        // Kitsu complementar em paralelo desde o
+        // inicio (QA): nao espera pools/variantes
+        // nem o deadline do turno; AniList cheio
+        // cancela, parcial preenche as vagas.
+        val kitsuScope = kotlinx.coroutines
+            .CoroutineScope(
+                kotlinx.coroutines.SupervisorJob() +
+                    Dispatchers.IO,
+            )
+        val kitsuAsync = if (permitirFallbackKitsu &&
+            ReiKitsuFallback.deveCompletarComKitsu(
+                aniListQtd = 0, cap = cap,
+                toggleAtivo = ReiKitsuToggle.ativo(),
+            )
+        ) {
+            kitsuScope.async {
+                recomendarKitsuFallback(
+                    genre = genre,
+                    extraGenre = extraGenre,
+                    extraGenres = extraGenres,
+                    cap = cap,
+                    shortOnly = shortOnly,
+                    longOnly = longOnly,
+                    avoidGenres = avoidGenres,
+                    yearFrom = yearFrom,
+                    yearTo = yearTo,
+                    minScore = minScore,
+                    maxScore = maxScore,
+                    minEpisodes = minEpisodes,
+                    maxEpisodes = maxEpisodes,
+                    movieOnly = movieOnly,
+                    noMovies = noMovies,
+                    finishedOnly = finishedOnly,
+                    releasingOnly = releasingOnly,
+                )
+            }
+        } else {
+            null
+        }
         val fresh = mutableListOf<Pair<Int?, AiAnimeCard>>()
         val seenIds = mutableSetOf<Int>()
         val seenFranchises = mutableSetOf<String>()
@@ -1261,24 +1321,12 @@ class AiLibraryGateway(
                 toggleAtivo = ReiKitsuToggle.ativo(),
             )
         ) {
-            val kitsu = recomendarKitsuFallback(
-                genre = genre, extraGenre = extraGenre,
-                extraGenres = extraGenres, cap = cap,
-                shortOnly = shortOnly, longOnly = longOnly,
-                avoidGenres = avoidGenres,
-                yearFrom = yearFrom, yearTo = yearTo,
-                minScore = minScore, maxScore = maxScore,
-                minEpisodes = minEpisodes,
-                maxEpisodes = maxEpisodes,
-                movieOnly = movieOnly, noMovies = noMovies,
-                finishedOnly = finishedOnly,
-                releasingOnly = releasingOnly,
-            ).filter { k ->
-                delivered.none {
-                    it.title.equals(k.title, true)
-                }
-            }
-            delivered = (delivered + kitsu).take(cap)
+            val kitsu = kitsuAsync?.await()
+                .orEmpty()
+            delivered = ReiKitsuFallback
+                .completarVagas(delivered, kitsu, cap)
+        } else {
+            kitsuAsync?.cancel()
         }
         if (delivered.isEmpty() && primeiraFalha != null) {
             return@guard AiResult.Failure(
@@ -1315,10 +1363,38 @@ class AiLibraryGateway(
         releasingOnly: Boolean,
         permitirFallbackAniList: Boolean,
     ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, REI_MAX_CARDS)
+        coroutineScope {
+        // Vice-versa em paralelo (QA): AniList
+        // parte junto; Kitsu cheio cancela,
+        // parcial/vazio/falho preenche vagas.
+        // "So Kitsu" desliga o complemento.
+        val aniAsync = if (permitirFallbackAniList) {
+            async {
+                recomendarAniList(
+                    genre = genre, limit = limit,
+                    avoidGenres = avoidGenres,
+                    extraGenres = extraGenres,
+                    yearFrom = yearFrom,
+                    yearTo = yearTo,
+                    minScore = minScore,
+                    maxScore = maxScore,
+                    minEpisodes = minEpisodes,
+                    maxEpisodes = maxEpisodes,
+                    movieOnly = movieOnly,
+                    noMovies = noMovies,
+                    finishedOnly = finishedOnly,
+                    releasingOnly = releasingOnly,
+                    permitirFallbackKitsu = false,
+                )
+            }
+        } else {
+            null
+        }
         val cards = recomendarKitsuFallback(
             genre = genre, extraGenre = null,
             extraGenres = extraGenres,
-            cap = limit.coerceIn(1, REI_MAX_CARDS),
+            cap = cap,
             shortOnly = false, longOnly = false,
             avoidGenres = avoidGenres,
             yearFrom = yearFrom, yearTo = yearTo,
@@ -1329,47 +1405,44 @@ class AiLibraryGateway(
             finishedOnly = finishedOnly,
             releasingOnly = releasingOnly,
         )
-        if (cards.isNotEmpty()) {
-            AiResult.Ok(cards)
-        } else if (permitirFallbackAniList) {
-            // Vice-versa: Kitsu vazio/falho, AniList
-            // completa sem loop. "So Kitsu" desliga.
-            recomendarAniList(
-                genre = genre, limit = limit,
-                avoidGenres = avoidGenres,
-                extraGenres = extraGenres,
-                yearFrom = yearFrom, yearTo = yearTo,
-                minScore = minScore,
-                maxScore = maxScore,
-                minEpisodes = minEpisodes,
-                maxEpisodes = maxEpisodes,
-                movieOnly = movieOnly,
-                noMovies = noMovies,
-                finishedOnly = finishedOnly,
-                releasingOnly = releasingOnly,
-                permitirFallbackKitsu = false,
-            ).takeIf { it is AiResult.Ok }
-                ?: if (kitsuFalhou) {
-                    AiResult.Failure(
-                        "Nao consegui consultar o " +
-                            "Kitsu agora.",
-                    )
-                } else {
-                    AiResult.Empty(
-                        "Pesquisei no Kitsu e nao " +
-                            "achei anime que caiba " +
-                            "nesses filtros.",
-                    )
-                }
+        if (cards.size >= cap) {
+            aniAsync?.cancel()
+            AiResult.Ok(cards.take(cap))
+        } else if (aniAsync != null &&
+            ReiKitsuFallback
+                .deveCompletarComAniList(
+                    kitsuQtd = cards.size, cap = cap,
+                )
+        ) {
+            val aniCards = (aniAsync.await()
+                as? AiResult.Ok)?.value.orEmpty()
+            val completos = ReiKitsuFallback
+                .completarVagas(cards, aniCards, cap)
+            when {
+                completos.isNotEmpty() ->
+                    AiResult.Ok(completos)
+                kitsuFalhou -> AiResult.Failure(
+                    "Nao consegui consultar o " +
+                        "Kitsu agora.",
+                )
+                else -> AiResult.Empty(
+                    "Pesquisei no Kitsu e nao " +
+                        "achei anime que caiba " +
+                        "nesses filtros.",
+                )
+            }
         } else if (kitsuFalhou) {
             AiResult.Failure(
                 "Nao consegui consultar o Kitsu agora.",
             )
+        } else if (cards.isNotEmpty()) {
+            AiResult.Ok(cards)
         } else {
             AiResult.Empty(
                 "Pesquisei no Kitsu e nao achei " +
                     "anime que caiba nesses filtros.",
             )
+        }
         }
     }
 
@@ -1377,45 +1450,71 @@ class AiLibraryGateway(
         term: String, limit: Int,
         permitirFallbackAniList: Boolean,
     ): AiResult<List<AiAnimeCard>> = guard {
+        val cap = limit.coerceIn(1, 8)
+        coroutineScope {
+        // Vice-versa em paralelo (QA): AniList
+        // parte junto; Kitsu cheio cancela,
+        // parcial/vazio/falho preenche vagas.
+        val aniAsync = if (permitirFallbackAniList) {
+            async {
+                buscarAniList(
+                    term, limit,
+                    permitirFallbackKitsu = false,
+                )
+            }
+        } else {
+            null
+        }
         val result = ReiAnixKitsuCatalogProvider()
-            .searchAnime(term, limit.coerceIn(1, 8))
-        when (result) {
+            .searchAnime(term, cap)
+        val kitsuCards = when (result) {
             is ReiAnixCatalogResult.Success ->
-                if (result.value.isNotEmpty()) {
-                    AiResult.Ok(
-                        result.value.map {
-                            ReiKitsuFallback.card(it)
-                        },
-                    )
-                } else if (permitirFallbackAniList) {
-                    // Vice-versa: Kitsu vazio, AniList
-                    // completa (sem loop de fallback).
-                    // "So Kitsu" desliga o fallback.
-                    buscarAniList(
-                        term, limit,
-                        permitirFallbackKitsu = false,
-                    )
-                } else {
+                result.value.map {
+                    ReiKitsuFallback.card(it)
+                }
+            else -> emptyList()
+        }
+        if (kitsuCards.size >= cap) {
+            aniAsync?.cancel()
+            AiResult.Ok(kitsuCards.take(cap))
+        } else if (aniAsync != null) {
+            val aniCards = (aniAsync.await()
+                as? AiResult.Ok)?.value.orEmpty()
+            val completos = ReiKitsuFallback
+                .completarVagas(
+                    kitsuCards, aniCards, cap,
+                )
+            when {
+                completos.isNotEmpty() ->
+                    AiResult.Ok(completos)
+                result is
+                    ReiAnixCatalogResult.Success ->
                     AiResult.Empty(
                         "Pesquisei no Kitsu e nao " +
                             "achei esse anime la.",
                     )
-                }
-            else -> if (permitirFallbackAniList) {
-                buscarAniList(
-                    term, limit,
-                    permitirFallbackKitsu = false,
-                ).takeIf { it is AiResult.Ok }
-                    ?: AiResult.Failure(
-                        "Nao consegui consultar o " +
-                            "Kitsu agora.",
-                    )
-            } else {
-                AiResult.Failure(
+                else -> AiResult.Failure(
                     "Nao consegui consultar o " +
                         "Kitsu agora.",
                 )
             }
+        } else if (result is
+            ReiAnixCatalogResult.Success
+        ) {
+            if (kitsuCards.isNotEmpty()) {
+                AiResult.Ok(kitsuCards)
+            } else {
+                AiResult.Empty(
+                    "Pesquisei no Kitsu e nao " +
+                        "achei esse anime la.",
+                )
+            }
+        } else {
+            AiResult.Failure(
+                "Nao consegui consultar o " +
+                    "Kitsu agora.",
+            )
+        }
         }
     }
 
@@ -2913,7 +3012,39 @@ class AiLibraryGateway(
                     )
                 } else semPodre
             }
-            else -> semPodre
+            else -> {
+                // Capa card Kitsu (juiz): card sem
+                // id local/AniList (Kitsu) e sem
+                // capa busca o poster pelo titulo
+                // na propria fonte; achou, so os
+                // campos de capa mudam.
+                val ehKitsu = card.detail?.contains(
+                    "Fonte: Kitsu", true,
+                ) == true
+                if (!ehKitsu) {
+                    semPodre
+                } else {
+                    val fresh = buscarKitsuFallback(
+                        card.title, 4, language,
+                    )?.let {
+                        (it as? AiResult.Ok)?.value
+                    }?.firstOrNull { cand ->
+                        cand.title.equals(
+                            card.title, true,
+                        ) && cand.coverUrls
+                            .isNotEmpty()
+                    }
+                    if (fresh != null) {
+                        card.copy(
+                            coverPath = null,
+                            coverUrl = fresh.coverUrl,
+                            coverUrls = fresh.coverUrls,
+                        )
+                    } else {
+                        semPodre
+                    }
+                }
+            }
         }
     }
 

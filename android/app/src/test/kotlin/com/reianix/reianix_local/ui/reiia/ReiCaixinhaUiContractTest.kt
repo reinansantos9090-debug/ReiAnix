@@ -248,12 +248,12 @@ class ReiCaixinhaUiContractTest {
         assertTrue("cancel nao limpa busy", bloco.contains("busy = false"))
         assertTrue("cancel nao limpa thinkingLong", bloco.contains("thinkingLong = false"))
         assertTrue("resposta tardia sem guarda de turno", fonte.contains("if (myTurn != turnId) return@launch"))
-        assertTrue("enrichCards timeout curto", fonte.contains("withTimeoutOrNull(2_000L)"))
+        assertTrue("enrichCards timeout curto", fonte.contains("withTimeoutOrNull(4_000L)"))
         assertFalse("enrichCards sem 6s", fonte.contains("withTimeoutOrNull(6_000L)"))
         println("QA-UI interromper-pensando PASS")
     }
     @Test
-    fun `mensagem e card juntos sem parcial visivel`() {
+    fun `mensagem sem esperar enrich e prefetch de capa`() {
         val fonte = tela()
         // Parcial do provedor nunca vira mensagem.
         assertFalse(
@@ -266,35 +266,38 @@ class ReiCaixinhaUiContractTest {
         assertTrue(fonte.contains("prefetchReiCapas"))
         assertTrue(fonte.contains("ImageRequest.Builder"))
         assertTrue(fonte.contains("SingletonImageLoader"))
-        // Enrich + await do prefetch com teto
-        // curto antes de persistir a mensagem.
-        val enrich = fonte.indexOf(
-            "withTimeoutOrNull(2_000L)",
+        // QA 2026-12-27: mensagem publica sem
+        // esperar enrich/prefetch; enrich roda
+        // depois e troca so a capa por patch.
+        val mensagem = fonte.indexOf(
+            "val assistantMessage = ReiIaMessage(",
         )
         val persist = fonte.indexOf(
-            "persist(",
-            enrich,
+            "persist(", mensagem,
+        )
+        val enrich = fonte.indexOf(
+            ".enrichCards(", persist,
         )
         assertTrue(
-            "enrich antes de persistir",
-            enrich >= 0 && persist > enrich,
+            "mensagem antes do enrich",
+            mensagem >= 0 && persist > mensagem &&
+                enrich > persist,
+        )
+        assertFalse(
+            "sem join de prefetch segurando texto",
+            fonte.contains("it.join()"),
         )
         assertTrue(
-            fonte.contains("prefetchJobs") &&
-                fonte.contains("it.join()"),
-        )
-        // Capa nova do enrich tambem pre-carrega
-        // antes de persistir (definicao + chamada
-        // onCardsReady + chamada pos-enrich).
-        assertTrue(
-            fonte.split("prefetchReiCapas(").size >= 4,
+            fonte.contains("cards = cardsMensagem"),
         )
         assertTrue(
-            fonte.contains("enrichedCards") &&
-                fonte.contains("cards = enrichedCards"),
+            fonte.contains("assistantMessage.id"),
         )
-        // Busy limpa no finally, depois do
-        // persist: publicacao atomica.
+        // Markdown renderizado completo.
+        assertTrue(fonte.contains("FontStyle.Italic"))
+        assertTrue(fonte.contains("FontFamily.Monospace"))
+        assertTrue(fonte.contains("LinkAnnotation.Url"))
+        // Busy limpa no finally.
         val finallyIdx = fonte.indexOf("} finally {")
         assertTrue(finallyIdx > persist)
         assertTrue(
@@ -303,7 +306,7 @@ class ReiCaixinhaUiContractTest {
         )
         // Online sem piso artificial de pensando.
         assertTrue(fonte.contains("onlineTurno"))
-        println("QA-UI mensagem-card-juntos PASS")
+        println("QA-UI mensagem-sem-esperar-capa PASS")
     }
 
 }

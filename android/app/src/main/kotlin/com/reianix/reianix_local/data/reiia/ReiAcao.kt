@@ -32,8 +32,100 @@ object ReiAcao {
      * ("quais sao meus favoritos") nao e acao.
      * Recebe a pergunta normalizada.
      */
+    /**
+     * Multi-pedido (QA 2026-12-27): acao junto
+     * de outro pedido nao sequestra a
+     * mensagem; quem responde e o fluxo multi
+     * (numerada prepara a acao no item dela).
+     */
+    fun ehMultiPedido(qNorm: String): Boolean {
+        val q = qNorm.trim()
+        if (ReiRespostaCurta
+                .segmentarNumeradas(q).size >= 2
+        ) return true
+        // Acao + outro pedido na mesma frase:
+        // "favorita X e recomenda romance",
+        // "remove Y e me fala a nota de Z".
+        return Regex(
+            "\\b(e|tambem|depois|alem disso)\\b" +
+                "[^.?!]{0,30}\\b(recomenda|" +
+                "recomendar|indica|indicar|" +
+                "sugere|sugerir|nota|sinopse|" +
+                "quantos|quantas|qual|quais|" +
+                "o que|me fala|fala sobre|" +
+                "procura|buscar|busca|pesquisa|" +
+                "vale a pena|generos?)\\b",
+        ).containsMatchIn(q) ||
+            Regex(
+                "\\b(recomenda|indica|sugere|" +
+                    "me fala|qual|quais|quantos|" +
+                    "quantas|o que)\\b[^.?!]{0,60}" +
+                    "\\b(e|tambem|depois)\\b" +
+                    "[^.?!]{0,30}\\b(favorita|" +
+                    "favoritar|desfavorita|" +
+                    "adiciona|remove|tira)\\b",
+            ).containsMatchIn(q)
+    }
+
     fun pedido(qNorm: String): ReiPedidoAcao? {
         val q = qNorm.trim()
+        // Negacao nao vira acao (QA): "nao
+        // favorita X", "nunca remove Y dos
+        // favoritos", "sem favoritar".
+        // Excecao: "nao esquece de favoritar"
+        // e pedido positivo.
+        val naoEsquece = Regex(
+            "\\bnao (esquece|esqueca) de\\b",
+        ).containsMatchIn(q)
+        if (!naoEsquece && Regex(
+                "\\b(nao|nunca|jamais|nem|sem|" +
+                    "para de|pare de)\\b" +
+                    "[^.?!]{0,25}\\b(favorita|" +
+                    "favoritar|desfavorita|" +
+                    "desfavoritar|adiciona|" +
+                    "adicionar|coloca|colocar|" +
+                    "remove|remover|tira|tirar|" +
+                    "exclui|excluir|salva|salvar|" +
+                    "poe)\\b",
+            ).containsMatchIn(q)
+        ) return null
+        // Interrogativa de informacao nao vira
+        // acao: passado ("voce favoritou X?"),
+        // hipotese ("se eu favoritar..."),
+        // consequencia/capacidade ("o que
+        // acontece se...", "da pra favoritar?")
+        // e pergunta com "?" fora da forma
+        // educada de pedido (pode/consegue/
+        // quer + verbo). "Pode favoritar X?"
+        // continua pedido.
+        if (Regex(
+                "\\b(favoritou|desfavoritou|" +
+                    "adicionou|removeu|tirou|" +
+                    "ja favoritou|ta favoritado|" +
+                    "esta favoritado|esta nos " +
+                    "favoritos|se eu favoritar|" +
+                    "se eu adicionar|se eu remover|" +
+                    "o que acontece|da pra " +
+                    "favoritar|e possivel favoritar|" +
+                    "por que favoritar|pra que " +
+                    "favoritar|para que favoritar)\\b",
+            ).containsMatchIn(q)
+        ) return null
+        val pedidoEducado = Regex(
+            "\\b(pode|consegue|quer|quero)\\b" +
+                "[^.?!]{0,20}\\b(favorita|" +
+                "favoritar|desfavorita|" +
+                "adiciona|remove|tira)\\b",
+        ).containsMatchIn(q)
+        if ("?" in q && !pedidoEducado) {
+            return null
+        }
+        if (Regex(
+                "^(qual|quais|quando|onde|como|" +
+                    "por que|porque|quem|sera que|" +
+                    "o que)\\b",
+            ).containsMatchIn(q)
+        ) return null
         if (q.contains("quais") ||
             q.contains("qual ") ||
             q.startsWith("qual") ||
@@ -82,7 +174,7 @@ object ReiAcao {
                         "este|esta|aquele|aquela|ele|" +
                         "ela|pra mim|para mim|por favor|" +
                         "favoritos?|minha lista|anime|" +
-                        "voce|consegue|pode|quer|quero)\\b",
+                        "voce|consegue|pode|quer|quero|nao|esquece|esqueca)\\b",
                 ),
                 " ",
             )

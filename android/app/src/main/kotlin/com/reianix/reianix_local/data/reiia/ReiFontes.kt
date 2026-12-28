@@ -136,6 +136,56 @@ object ReiFontes {
             !excluida(qBruta, FonteUnica.ANILIST)
     }
 
+    /**
+     * Gate de fallback por item da multi
+     * (QA 2026-12-27): fonte exclusiva ou
+     * exclusao dita em qualquer item propaga
+     * pros itens sem fonte propria; item com
+     * fonte exclusiva propria manda nele.
+     */
+    fun fonteUnicaItem(
+        item: String,
+        mensagemToda: String,
+    ): FonteUnica? = fonteUnica(item)
+        ?: fonteUnica(mensagemToda)
+
+    fun fallbackKitsuPermitidoItem(
+        item: String,
+        mensagemToda: String,
+    ): Boolean {
+        val unica = fonteUnicaItem(
+            item, mensagemToda,
+        )
+        val excluido = excluida(
+            item, FonteUnica.KITSU,
+        ) || (fonteUnica(item) == null &&
+            excluida(
+                mensagemToda, FonteUnica.KITSU,
+            ))
+        return (unica == null ||
+            unica == FonteUnica.KITSU) &&
+            !excluido
+    }
+
+    fun fallbackAniListPermitidoItem(
+        item: String,
+        mensagemToda: String,
+    ): Boolean {
+        val unica = fonteUnicaItem(
+            item, mensagemToda,
+        )
+        val excluido = excluida(
+            item, FonteUnica.ANILIST,
+        ) || (fonteUnica(item) == null &&
+            excluida(
+                mensagemToda,
+                FonteUnica.ANILIST,
+            ))
+        return (unica == null ||
+            unica == FonteUnica.ANILIST) &&
+            !excluido
+    }
+
     /** Fonte excluida pelo nome (B3/B4): "sem
      * wikipedia" exclui so a Wikipedia, Wikidata
      * continua podendo entrar, e vice-versa. */

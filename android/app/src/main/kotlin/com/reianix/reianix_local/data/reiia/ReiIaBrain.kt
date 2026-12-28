@@ -21,9 +21,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Só o termo ou o gênero pedido sai do aparelho; biblioteca, histórico e
 // dados pessoais nunca saem. Online, pergunta geral/dificil fica no
 // controle do Kilo Gateway gratuito (ordem do Reinan em 2026-12-27),
-// direto do celular, sem conta e sem chave embutida: só a pergunta
-// atual, contexto minimo e resumo de dados da ferramenta
-// saem. Biblioteca, cards, AniList/Kitsu e memoria sao
+// direto do celular, sem conta e sem chave embutida: a pergunta
+// atual, contexto minimo de conversa de anime (lista de
+// permissao) e resumo de dados da ferramenta saem. Biblioteca, cards, AniList/Kitsu e memoria sao
 // ferramenta/dado para o Kilo montar a resposta online;
 // o Rei local nao responde pergunta online. Offline ele
 // so faz o simples proprio/biblioteca ou pede internet.
@@ -208,7 +208,18 @@ class ReiIaBrain(
             // Acao real preparada (favoritar etc.):
             // local, nunca provedor, so executa apos
             // confirmacao do usuario na tela.
-            if (!kiloToolMode) {
+            if (!kiloToolMode &&
+                ReiRespostaCurta
+                    .segmentarNumeradas(rawQuestion)
+                    .size < 2 &&
+                !ReiAcao.ehMultiPedido(
+                    normalizeInformal(rawQuestion),
+                )
+            ) {
+                // Acao nao sequestra multi (QA):
+                // numerada prepara a acao no item
+                // dela; multi-clausula responde
+                // tudo pelo fluxo normal.
                 acaoPreparadaReply(rawQuestion, session)
                     ?.let { return it }
             }
@@ -3101,10 +3112,12 @@ class ReiIaBrain(
                 q, "anilist", "diferenca", "compara",
             ) ->
                 "O AniList é minha fonte " +
-                    "principal de pesquisa. Se você " +
-                    "mandar pesquisar no Kitsu, eu " +
-                    "pesquiso no Kitsu e recomendo " +
-                    "de lá. Wikipedia e Wikidata " +
+                    "principal de pesquisa e o " +
+                    "Kitsu completa quando ele " +
+                    "falha, vem vazio ou falta " +
+                    "vaga; se você mandar só um " +
+                    "deles, respeito só ele, sem " +
+                    "fallback. Wikipedia e Wikidata " +
                     "também funcionam pra fato " +
                     "geral."
             "kitsu" in q && containsAny(
@@ -3113,10 +3126,12 @@ class ReiIaBrain(
                 "pra que serve",
             ) ->
                 "O AniList é minha fonte " +
-                    "principal de pesquisa. Se você " +
-                    "mandar pesquisar no Kitsu, eu " +
-                    "pesquiso no Kitsu e recomendo " +
-                    "de lá. Wikipedia e Wikidata " +
+                    "principal de pesquisa e o " +
+                    "Kitsu completa quando ele " +
+                    "falha, vem vazio ou falta " +
+                    "vaga; se você mandar só um " +
+                    "deles, respeito só ele, sem " +
+                    "fallback. Wikipedia e Wikidata " +
                     "também funcionam pra fato geral."
             "kitsu" in q && !pedidoKitsu(q) ->
                 "Consigo pesquisar no Kitsu sim. " +
@@ -5089,21 +5104,41 @@ class ReiIaBrain(
             tokens.all { it in cardNorm }
     }
 
-    /** Opiniao sobre titulo citado: busca so
-     * esse titulo no AniList (padrao) e anexa
-     * 1 card compativel, sem alternativa. */
+    /** Opiniao sobre titulo citado: busca esse
+     * titulo no AniList (principal) e anexa 1
+     * card compativel, sem alternativa. Sem
+     * card compativel no AniList, o Kitsu
+     * completa o titulo citado (juiz), salvo
+     * fonte exclusiva/exclusao pedida. */
     private suspend fun tituloCitadoToolReply(
         titulo: String,
+        permitirFallbackKitsu: Boolean = true,
     ): ReiIaReply {
         val r = gateway.buscarAniList(
             titulo, 4,
-            permitirFallbackKitsu = true,
+            permitirFallbackKitsu =
+                permitirFallbackKitsu,
         )
-        val card = when (r) {
+        var card = when (r) {
             is AiResult.Ok -> r.value.firstOrNull {
                 cardDoTituloCitado(it, titulo)
             }
             else -> null
+        }
+        if (card == null && permitirFallbackKitsu) {
+            val rk = runCatching {
+                gateway.buscarKitsu(
+                    titulo, 4,
+                    permitirFallbackAniList = false,
+                )
+            }.getOrNull()
+            card = when (rk) {
+                is AiResult.Ok -> rk.value
+                    .firstOrNull {
+                        cardDoTituloCitado(it, titulo)
+                    }
+                else -> null
+            }
         }
         return ReiIaReply(
             text = if (card != null) {
@@ -5120,7 +5155,15 @@ class ReiIaBrain(
             },
             cards = listOfNotNull(card),
             chips = defaultChips(),
-            originLabel = "Consulta ao AniList",
+            originLabel = if (
+                card?.detail?.contains(
+                    "Fonte: Kitsu", true,
+                ) == true
+            ) {
+                "Consulta ao Kitsu"
+            } else {
+                "Consulta ao AniList"
+            },
             focusTitle = card?.title,
         )
     }
@@ -5833,12 +5876,90 @@ class ReiIaBrain(
         val falhas = mutableMapOf<Int, String>()
         val itensParaProvedor =
             mutableListOf<ReiRespostaCurta.ItemNumerado>()
+        // Privacidade multi (QA): lista anterior
+        // so de fala permitida (anime/
+        // recomendacao publica); favoritos/
+        // biblioteca/memoria nao resolvem
+        // "segundo da lista" pro provedor.
         var listaAnterior: List<AiAnimeCard> =
             session.history.asReversed()
                 .firstOrNull {
                     !it.fromUser &&
-                        it.cards.isNotEmpty()
+                        it.cards.isNotEmpty() &&
+                        ReiContextoConversa
+                            .falaPermitida(it)
                 }?.cards.orEmpty()
+        var acaoMulti: ReiAcaoPreparada? = null
+        // Fonte exclusiva/exclusao da mensagem
+        // toda propaga pro gate de cada item
+        // (QA): ferramenta do item nao perde a
+        // ordem dita em outro item.
+        val mensagemToda = itens
+            .joinToString(" ") { it.texto }
+        val qTodaNorm = normalizeInformal(
+            mensagemToda,
+        )
+        fun filtrarFonteItem(
+            cards: List<AiAnimeCard>,
+            itemTexto: String,
+        ): List<AiAnimeCard> {
+            val permiteKitsu = ReiFontes
+                .fallbackKitsuPermitidoItem(
+                    normalizeInformal(itemTexto),
+                    qTodaNorm,
+                )
+            val permiteAni = ReiFontes
+                .fallbackAniListPermitidoItem(
+                    normalizeInformal(itemTexto),
+                    qTodaNorm,
+                )
+            return cards.filter { card ->
+                val ehKitsu = card.detail
+                    ?.contains(
+                        "Fonte: Kitsu", true,
+                    ) == true
+                val ehAni = card.detail
+                    ?.contains(
+                        "Fonte: AniList", true,
+                    ) == true
+                (permiteKitsu || !ehKitsu) &&
+                    (permiteAni || !ehAni)
+            }
+        }
+        fun textoFerramentaItem(
+            itemTexto: String,
+        ): String {
+            val qItem = normalizeInformal(itemTexto)
+            val unica = ReiFontes.fonteUnicaItem(
+                qItem, qTodaNorm,
+            )
+            val sufixo = when {
+                unica ==
+                    ReiFontes.FonteUnica.ANILIST &&
+                    ReiFontes.fonteUnica(qItem) ==
+                    null -> " so do AniList"
+                unica ==
+                    ReiFontes.FonteUnica.KITSU &&
+                    ReiFontes.fonteUnica(qItem) ==
+                    null -> " so do Kitsu"
+                !ReiFontes
+                    .fallbackKitsuPermitidoItem(
+                        qItem, qTodaNorm,
+                    ) && !ReiFontes.excluida(
+                    qItem,
+                    ReiFontes.FonteUnica.KITSU,
+                ) -> " sem Kitsu"
+                !ReiFontes
+                    .fallbackAniListPermitidoItem(
+                        qItem, qTodaNorm,
+                    ) && !ReiFontes.excluida(
+                    qItem,
+                    ReiFontes.FonteUnica.ANILIST,
+                ) -> " sem AniList"
+                else -> ""
+            }
+            return itemTexto + sufixo
+        }
         for (item in itens) {
             val q = normalizeInformal(item.texto)
             val fatoApagarBiblioteca =
@@ -5910,6 +6031,29 @@ class ReiIaBrain(
                         "${segundo.title}."
                     itensParaProvedor += item
                 }
+                ReiAcao.pedido(q) != null &&
+                    !ReiAcao.ehMultiPedido(q) -> {
+                    // Acao no item da multi: prepara
+                    // local com confirmacao, sem
+                    // sequestrar os outros itens e
+                    // sem a fala sair pro provedor.
+                    val local = runCatching {
+                        acaoPreparadaReply(
+                            item.texto, session,
+                        )
+                    }.getOrNull()
+                    if (local != null) {
+                        if (acaoMulti == null) {
+                            acaoMulti =
+                                local.acaoPreparada
+                        }
+                        cardsTodos += local.cards
+                        falhas[item.numero] =
+                            local.text.trim()
+                    } else {
+                        itensParaProvedor += item
+                    }
+                }
                 ReiFontes.rotaPrivada(q) -> {
                     // Privado responde local; a
                     // pergunta crua nao vai ao
@@ -5937,20 +6081,29 @@ class ReiIaBrain(
                 }
                 tituloCitadoOpiniao(q) != null &&
                     !pedidoKitsu(q) &&
-                    ReiFontes.fonteUnica(q) == null &&
-                    !ReiFontes.excluida(
-                        q,
-                        ReiFontes.FonteUnica.ANILIST,
-                    ) -> {
+                    ReiFontes
+                        .fallbackAniListPermitidoItem(
+                            q, qTodaNorm,
+                        ) -> {
                     // Titulo citado: 1 card AniList
                     // dele, sem alternativa (print
                     // Made in Abyss sem violencia).
                     itensParaProvedor += item
                     val titulo = tituloCitadoOpiniao(q)!!
                     val tool = runCatching {
-                        tituloCitadoToolReply(titulo)
+                        tituloCitadoToolReply(
+                            titulo,
+                            permitirFallbackKitsu =
+                                ReiFontes
+                                    .fallbackKitsuPermitidoItem(
+                                        q, qTodaNorm,
+                                    ),
+                        )
                     }.getOrNull()
-                    val cards = tool?.cards.orEmpty()
+                    val cards = filtrarFonteItem(
+                        tool?.cards.orEmpty(),
+                        item.texto,
+                    )
                     if (cards.isNotEmpty()) {
                         listaAnterior = cards
                         cardsTodos += cards
@@ -5998,7 +6151,9 @@ class ReiIaBrain(
                         kiloToolMode = true
                         try {
                             reply(
-                                item.texto,
+                                textoFerramentaItem(
+                                    item.texto,
+                                ),
                                 personality, session,
                                 memories,
                                 memoryEnabled,
@@ -6007,8 +6162,10 @@ class ReiIaBrain(
                             kiloToolMode = false
                         }
                     }.getOrNull()
-                    var cards = tool?.cards.orEmpty()
-                        .filter {
+                    var cards = filtrarFonteItem(
+                        tool?.cards.orEmpty(),
+                        item.texto,
+                    ).filter {
                             cardCompativelPedido(
                                 it, item.texto,
                             )
@@ -6068,7 +6225,9 @@ class ReiIaBrain(
                                         poucoConhecido =
                                             c.poucoConhecido,
                                         permitirFallbackKitsu =
-                                            ReiFontes.fallbackKitsuPermitido(q),
+                                            ReiFontes.fallbackKitsuPermitidoItem(
+                                                q, qTodaNorm,
+                                            ),
                                     )
                             }.getOrNull()
                         ) {
@@ -6076,7 +6235,9 @@ class ReiIaBrain(
                             else -> emptyList()
                         }
                         cards = (
-                            cards + extras.filter {
+                            cards + filtrarFonteItem(
+                                extras, item.texto,
+                            ).filter {
                                 cardCompativelPedido(
                                     it, item.texto,
                                 )
@@ -6143,6 +6304,28 @@ class ReiIaBrain(
         val perguntaJunta = itensParaProvedor
             .joinToString(" ") { it.texto }
         val prompt = buildString {
+            // Personalidade + resumo minimo no
+            // prompt multi (QA): mesmo jeito
+            // escolhido e contexto de conversa
+            // de anime do turno simples.
+            appendLine(
+                "Jeito escolhido pela pessoa: " +
+                    personalidadeAtual.label +
+                    " (" +
+                    personalidadeAtual.tone +
+                    "). Mantenha sua " +
+                    "personalidade propria " +
+                    "nesse jeito.",
+            )
+            val resumoMulti = ReiContextoConversa
+                .resumoMinimo(
+                    session.history,
+                    perguntaJunta,
+                    tituloVivoConversa(session),
+                )
+            if (resumoMulti.isNotBlank()) {
+                appendLine(resumoMulti)
+            }
             appendLine(
                 "Pergunta atual: são " +
                     "${itensParaProvedor.size} " +
@@ -6237,6 +6420,7 @@ class ReiIaBrain(
                 fallbackStreak = 0,
                 pendingRequest = null,
             ),
+            acaoPreparada = acaoMulti,
         )
     }
 
@@ -6401,12 +6585,16 @@ class ReiIaBrain(
         ) {
             ReiIaReply(
                 text = "Consigo pesquisar no Kitsu " +
-                    "sim, quando voce pedir pelo " +
-                    "nome. Por padrao eu pesquiso " +
-                    "so no AniList; se voce mandar " +
+                    "sim. AniList e Kitsu sao " +
+                    "complementares: o AniList e " +
+                    "minha fonte principal e o " +
+                    "Kitsu completa quando ele " +
+                    "falha, vem vazio ou falta " +
+                    "vaga, e o contrario quando " +
+                    "fizer sentido; se voce mandar " +
                     "so um deles, respeito so a " +
-                    "fonte pedida e recomendo de " +
-                    "la. Responda curto e direto, " +
+                    "fonte pedida, sem fallback. " +
+                    "Responda curto e direto, " +
                     "sem explicar demais.",
                 chips = defaultChips(),
                 originLabel = "Consulta ao Kitsu",
@@ -6421,6 +6609,10 @@ class ReiIaBrain(
             // junto da resposta, sem alternativa.
             tituloCitadoToolReply(
                 tituloCitadoOpiniao(qNormFontes)!!,
+                permitirFallbackKitsu =
+                    ReiFontes.fallbackKitsuPermitido(
+                        qNormFontes,
+                    ),
             )
         } else if (
             kiloPrecisaFerramenta(rawQuestion, session) ||
@@ -6439,10 +6631,11 @@ class ReiIaBrain(
             null
         }
 
-        // Ordem do Reinan (2026-12-27): AniList
-        // e a fonte padrao, Kitsu SO quando
-        // pedirem pelo nome (rota explicita
-        // acima), sem extra paralelo automatico.
+        // Ordem do Reinan (2026-12-27, outra IA
+        // sem excecoes): AniList principal e
+        // Kitsu complementar (falha/vazio/
+        // parcial preenche vagas, e vice-versa),
+        // fonte exclusiva pedida sem fallback.
         // Wikipedia/Wikidata SO quando precisar
         // ou pedidas, em paralelo com a principal
         // dentro do deadline unico de ~9s desde
@@ -54268,10 +54461,13 @@ class ReiIaBrain(
                 "internet, consulto o Kilo " +
                 "Gateway gratuito direto do seu " +
                 "celular para responder perguntas " +
-                "gerais e difíceis: só a pergunta " +
-                "atual sai do aparelho, sem sua " +
-                "biblioteca, histórico ou dados " +
-                "pessoais. Biblioteca, cards, " +
+                "gerais e difíceis: sai a pergunta " +
+                "atual, contexto mínimo da " +
+                "conversa de anime e o resumo " +
+                "dos cards da pesquisa, sem sua " +
+                "biblioteca, favoritos, " +
+                "histórico, memórias salvas ou " +
+                "dados pessoais. Biblioteca, cards, " +
                 "recomendações e dados do AniList " +
                 "e da Kitsu continuam aqui no " +
                 "ReiAnix. Sem internet, respondo " +

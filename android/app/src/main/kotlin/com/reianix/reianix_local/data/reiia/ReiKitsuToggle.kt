@@ -8,12 +8,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 /**
- * Kitsu como segunda fonte das pesquisas do Rei (ordem do
- * Reinan 2026-12-25): so entra quando o AniList falha ou
- * volta vazio, nunca sobrescreve dado do AniList, fonte
- * sempre declarada no card. Toggle permanente;
- * desligado/fora = normal identico. Ganho quem decide e
- * o Galaxy A15 ligado x desligado.
+ * Kitsu como fonte complementar das pesquisas do Rei
+ * (ordem do Reinan 2026-12-27, outra IA sem excecoes):
+ * AniList tem prioridade e o card/capa principal; o
+ * Kitsu completa quando o AniList falha, volta vazio
+ * ou parcial (falta vaga), e o contrario quando o
+ * Kitsu e a principal e volta parcial. Fonte sempre
+ * declarada no card; fonte exclusiva pedida nao tem
+ * fallback. Toggle permanente.
  */
 object ReiKitsuToggle {
     private val _ligado = MutableStateFlow(true)
@@ -43,8 +45,24 @@ object ReiKitsuFallback {
                 ).append(it.take(600))
             }
         }
-        val chain = listOfNotNull(anime.coverUrl, anime.bannerUrl)
-            .filter { it.startsWith("https://") }.distinct()
+        // Capa do card Kitsu (juiz 2026-12-27):
+        // poster, backdrop e banner na cadeia,
+        // http sobe pra https (host do Kitsu
+        // serve os dois); sem capa nenhuma o
+        // enrich busca pelo titulo na fonte.
+        val chain = listOfNotNull(
+            anime.coverUrl, anime.backdropUrl,
+            anime.bannerUrl,
+        ).map { url ->
+            if (url.startsWith("http://")) {
+                "https://" +
+                    url.removePrefix("http://")
+            } else {
+                url
+            }
+        }.filter {
+            it.startsWith("https://")
+        }.distinct()
         return AiAnimeCard(
             animeId = 0,
             title = anime.title.take(120),
@@ -64,7 +82,7 @@ object ReiKitsuFallback {
         )
     }
 
-    /** Fallback so com AniList vazio/falho e toggle ativo. */
+    /** Consulta complementar com toggle ativo. */
     fun deveConsultarKitsu(
         aniListTemResultado: Boolean,
         toggleAtivo: Boolean,
@@ -78,4 +96,34 @@ object ReiKitsuFallback {
         cap: Int,
         toggleAtivo: Boolean,
     ): Boolean = toggleAtivo && aniListQtd < cap
+
+    /** Vice-versa: Kitsu principal parcial, o
+     * AniList preenche as vagas que faltam. */
+    fun deveCompletarComAniList(
+        kitsuQtd: Int,
+        cap: Int,
+    ): Boolean = kitsuQtd < cap
+
+    /**
+     * Preenche as vagas do principal com o
+     * complemento, sem duplicar titulo e sem
+     * passar do cap. Principal sempre primeiro
+     * (card/capa principal dele).
+     */
+    fun completarVagas(
+        principal: List<AiAnimeCard>,
+        complemento: List<AiAnimeCard>,
+        cap: Int,
+    ): List<AiAnimeCard> {
+        if (principal.size >= cap) {
+            return principal.take(cap)
+        }
+        val vistos = principal
+            .map { it.title.lowercase() }
+            .toMutableSet()
+        val extras = complemento.filter {
+            vistos.add(it.title.lowercase())
+        }
+        return (principal + extras).take(cap)
+    }
 }

@@ -12,7 +12,8 @@ import java.text.Normalizer
  * as regras puras e testaveis: segmentar os
  * itens preservando numero/ordem, filtro real
  * de sem-violencia so quando pedido, tetos
- * baixos por padrao e completar a saida
+ * generosos por padrao (verdade no prompt
+ * igual ao codigo) e completar a saida
  * numerada sem vazar item no outro.
  */
 object ReiRespostaCurta {
@@ -22,10 +23,19 @@ object ReiRespostaCurta {
         val texto: String,
     )
 
-    const val TETO_TOKENS_PADRAO = 2000
-    const val TETO_CHARS_PADRAO = 4000
-    const val TETO_TOKENS_DETALHE = 4000
-    const val TETO_CHARS_DETALHE = 12000
+    // Tetos generosos (QA 2026-12-27): o
+    // padrao ja e o de detalhe; o prompt diz
+    // estes numeros, sem prometer infinito.
+    const val TETO_TOKENS_PADRAO = 4000
+    const val TETO_CHARS_PADRAO = 12000
+    const val TETO_TOKENS_DETALHE = 6000
+    const val TETO_CHARS_DETALHE = 16000
+    const val TETO_TOKENS_MULTI_BASE = 2000
+    const val TETO_TOKENS_MULTI_ITEM = 800
+    const val TETO_TOKENS_MULTI_MAX = 8000
+    const val TETO_CHARS_MULTI_BASE = 3000
+    const val TETO_CHARS_MULTI_ITEM = 1500
+    const val TETO_CHARS_MULTI_MAX = 24000
 
     /** Minusculas sem acento, espacos simples. */
     fun norm(texto: String): String =
@@ -264,16 +274,19 @@ object ReiRespostaCurta {
     }
 
     /** Teto de tokens pela pergunta crua:
-     * padrao baixo; detalhe/explicacao e
-     * multi-numerada (itens segmentados da
-     * pergunta crua) sao a excecao. */
+     * padrao generoso; detalhe/explicacao e
+     * multi-numerada sobem mais. */
     fun tetoTokens(prompt: String): Int {
         val pergunta = perguntaCruaDoPrompt(prompt)
         val itens = segmentarNumeradas(pergunta)
         return when {
-            itens.size >= 2 ->
-                (1200 + itens.size * 500)
-                    .coerceAtMost(6000)
+            itens.size >= 2 -> (
+                TETO_TOKENS_MULTI_BASE +
+                    itens.size *
+                    TETO_TOKENS_MULTI_ITEM
+                ).coerceAtMost(
+                    TETO_TOKENS_MULTI_MAX,
+                )
             pedeDetalhe(pergunta) ||
                 precisaExplicacao(pergunta) ->
                 TETO_TOKENS_DETALHE
@@ -287,9 +300,13 @@ object ReiRespostaCurta {
         val pergunta = perguntaCruaDoPrompt(prompt)
         val itens = segmentarNumeradas(pergunta)
         return when {
-            itens.size >= 2 ->
-                (1500 + itens.size * 900)
-                    .coerceAtMost(16000)
+            itens.size >= 2 -> (
+                TETO_CHARS_MULTI_BASE +
+                    itens.size *
+                    TETO_CHARS_MULTI_ITEM
+                ).coerceAtMost(
+                    TETO_CHARS_MULTI_MAX,
+                )
             pedeDetalhe(pergunta) ||
                 precisaExplicacao(pergunta) ->
                 TETO_CHARS_DETALHE
@@ -320,14 +337,21 @@ object ReiRespostaCurta {
             "e ajuste o tom, conversando natural sem " +
             "roteiro nem template. O tamanho acompanha " +
             "a complexidade: curto no simples, maior " +
-            "quando precisa, sem limite rigido. " +
+            "quando precisa, com teto generoso de " +
+            "ate " + TETO_CHARS_PADRAO +
+            " caracteres (mais em detalhe e em " +
+            "lista numerada). " +
             "Responda tudo que foi perguntado; explique " +
             "so quando necessario ou quando ajuda a " +
             "entender. Sugestao adicional relevante e " +
             "bem-vinda, sem desviar do pedido e sem " +
             "ferir o que a pessoa disse que nao gosta. " +
-            "Markdown, listas e formatacao sao livres " +
-            "quando facilitam a leitura. Use o contexto " +
+            "Markdown que a tela renderiza: " +
+            "**negrito** pareado na mesma linha, " +
+            "*italico*, `codigo`, [texto](url), " +
+            "titulos # e listas - quando facilitam " +
+            "a leitura; nao use outro markdown. " +
+            "Use o contexto " +
             "da conversa: referencias como aquele anime, " +
             "a segunda opcao e como falei antes apontam " +
             "pro que ja foi dito; nao repita pergunta ja " +

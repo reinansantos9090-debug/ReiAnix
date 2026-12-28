@@ -7,9 +7,11 @@ package com.reianix.reianix_local.data.reiia
  * resolvidas (aquele anime, segunda opcao,
  * como falei antes), sem enviar historico
  * privado inteiro, biblioteca ou memorias.
- * Quem chama ja aplicou o gate de rota
- * privada; aqui ainda saem falas privadas
- * pelo nome (favoritos/historico/memoria).
+ * Lista de permissao (QA 2026-12-27): so
+ * fala de anime/recomendacao entra no
+ * resumo; fala do Rei listando favoritos,
+ * biblioteca ou memoria guardada nunca
+ * entra nem resolve ordinal.
  */
 object ReiContextoConversa {
 
@@ -47,7 +49,22 @@ object ReiContextoConversa {
         val ultima = historico.asReversed()
             .firstOrNull { !it.fromUser }
             ?: return emptyList()
-        val cards = ultima.cards.map { it.title }
+        // Ordinal nao resolve fala privada:
+        // lista de favoritos/biblioteca/memoria
+        // nao vira opcao pro provedor.
+        if (!falaPermitida(ultima)) {
+            return emptyList()
+        }
+        val cardsPublicos = ultima.cards
+            .filter { cardPublico(it) }
+        val cards = if (
+            cardsPublicos.size ==
+            ultima.cards.size
+        ) {
+            ultima.cards.map { it.title }
+        } else {
+            cardsPublicos.map { it.title }
+        }
             .filter { it.isNotBlank() }
         if (cards.size >= 2) return cards
         return ultima.text.lineSequence()
@@ -69,17 +86,82 @@ object ReiContextoConversa {
             .toList()
     }
 
-    private fun falaPrivada(texto: String): Boolean {
-        val t = ReiRespostaCurta.norm(texto)
-        if (ReiFontes.rotaPrivada(t)) return true
-        // Dado pessoal/familiar nao sai do
-        // aparelho no resumo da conversa.
-        return Regex(
-            "\\b(minha irma|meu irmao|minha mae|" +
-                "meu pai|minha familia|moro em|" +
-                "meu nome|minha idade|meu aniversario|" +
-                "minha casa|meu endereco)\\b",
-        ).containsMatchIn(t)
+    private fun cardPublico(
+        card: AiAnimeCard,
+    ): Boolean = card.aniListId != null ||
+        card.detail?.contains(
+            "Fonte: AniList", true,
+        ) == true ||
+        card.detail?.contains(
+            "Fonte: Kitsu", true,
+        ) == true
+
+    private val marcadorPrivado = Regex(
+        "\\b(favoritos?|biblioteca|historico|" +
+            "memoria|guardad[oa]s?|salv[oa]s?|" +
+            "minha lista|minha colecao|" +
+            "meus animes|meu progresso|" +
+            "onde parei|onde eu parei|" +
+            "estava assistindo|tava assistindo|" +
+            "voce lembra|o que voce lembra|" +
+            "fato salvo|fatos salvos|" +
+            "na sua lista|ja esta na|" +
+            "minha irma|meu irmao|minha mae|" +
+            "meu pai|minha familia|moro em|" +
+            "meu nome|minha idade|" +
+            "meu aniversario|minha casa|" +
+            "meu endereco)\\b",
+    )
+
+    private val vocabAnime = Regex(
+        "\\b(anime|animes|recomenda\\w*|" +
+            "indica\\w*|sugere|sugestao|" +
+            "romance|comedia|drama|terror|" +
+            "fantasia|aventura|ficcao|" +
+            "esporte|musica|misterio|" +
+            "suspense|shounen|shoujo|seinen|" +
+            "josei|isekai|mecha|slice of life|" +
+            "episodios?|temporadas?|manga|" +
+            "protagonista|personagens?|" +
+            "sinopse|estudio|dublad\\w*|" +
+            "assistir|vale a pena|opcao|" +
+            "opcoes|generos?|titulo|obra|" +
+            "anilist|kitsu|nota do|nota da|" +
+            "nota de)\\b",
+    )
+
+    /**
+     * Lista de permissao: a fala so entra no
+     * resumo online se for de anime ou
+     * recomendacao E nao tiver marcador
+     * privado (favoritos/biblioteca/memoria
+     * guardada/historico/dado pessoal), nem
+     * card local da biblioteca. Fala generica
+     * ou pessoal fica no aparelho.
+     */
+    fun falaPermitida(
+        mensagem: ReiIaMessage,
+    ): Boolean {
+        val t = ReiRespostaCurta.norm(
+            mensagem.text,
+        )
+        if (t.isBlank()) return false
+        if (ReiFontes.rotaPrivada(t)) return false
+        if (marcadorPrivado.containsMatchIn(t)) {
+            return false
+        }
+        if (mensagem.cards.any {
+                it.animeId > 0 && !cardPublico(it)
+            }
+        ) return false
+        if (vocabAnime.containsMatchIn(t)) {
+            return true
+        }
+        // Lista de cards publicos do Rei e
+        // recomendacao mesmo sem a palavra.
+        return !mensagem.fromUser &&
+            mensagem.cards.size >= 2 &&
+            mensagem.cards.all { cardPublico(it) }
     }
 
     /**
@@ -96,7 +178,7 @@ object ReiContextoConversa {
     ): String {
         val uteis = historico
             .filter { it.text.isNotBlank() }
-            .filter { !falaPrivada(it.text) }
+            .filter { falaPermitida(it) }
             .takeLast(6)
         if (uteis.isEmpty()) return ""
         val partes = mutableListOf<String>()

@@ -100,6 +100,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -875,55 +880,13 @@ draft = ""
                 val cleanText = reply.text
                     .replace(Regex("""\[\[retenir:[^\]]*]]"""), "")
                     .trim()
-                // Enrich com teto curto; resultado
-                // enriquecido nunca e descartado
-                // pelo join/prefetch das capas.
-                val inicioEnrichMs =
-                    System.currentTimeMillis()
-                val enrichedCards =
-                    withTimeoutOrNull(2_000L) {
-                        gatewayForCardsDeferred
-                            .await()
-                            .enrichCards(
-                                reply.cards.take(
-                                    REI_MAX_CARDS,
-                                ),
-                                session.context
-                                    .language ?: "pt",
-                            )
-                    } ?: reply.cards.take(
-                        REI_MAX_CARDS,
-                    )
-                val restantePrefetchMs = 2_000L -
-                    (System.currentTimeMillis() -
-                        inicioEnrichMs)
-                if (restantePrefetchMs > 0) {
-                    withTimeoutOrNull(
-                        restantePrefetchMs,
-                    ) {
-                        coroutineScope {
-                            val antigos = async {
-                                synchronized(
-                                    prefetchJobs,
-                                ) {
-                                    prefetchJobs
-                                        .toList()
-                                }.forEach {
-                                    it.join()
-                                }
-                            }
-                            val novos = async {
-                                prefetchReiCapas(
-                                    context
-                                        .applicationContext,
-                                    enrichedCards,
-                                )
-                            }
-                            antigos.await()
-                            novos.await()
-                        }
-                    }
-                }
+                // Mensagem sem esperar enrich nem
+                // prefetch de capa (QA 2026-12-27):
+                // publica ja com os cards da
+                // resposta; enrich/prefetch rodam
+                // depois e so trocam a capa.
+                val cardsMensagem = reply.cards
+                    .take(REI_MAX_CARDS)
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
@@ -936,7 +899,7 @@ draft = ""
                     // verdade do Brain e do Store (8).
                     // Card pelado de ordinal/pilha ganha capa aqui, num
                     // ponto so; card com capa nao paga consulta.
-                    cards = enrichedCards,
+                    cards = cardsMensagem,
                     chips = reply.chips
                         .take(ReiIaHistoryWindow.MAX_CHIPS)
                         .map {
@@ -977,6 +940,89 @@ draft = ""
                 // Resposta entregue: Rei feliz por alguns segundos
                 // (erro/cancelamento não comemora).
                 celebrating = true
+                // Enrich/prefetch depois da
+                // mensagem na tela: capa fresca
+                // entra por patch guardado pelo id
+                // da mensagem, sem segurar o texto.
+                if (cardsMensagem.isNotEmpty()) {
+                    scope.launch {
+                        val enrichedCards =
+                            withTimeoutOrNull(4_000L) {
+                                gatewayForCardsDeferred
+                                    .await()
+                                    .enrichCards(
+                                        cardsMensagem,
+                                        session.context
+                                            .language
+                                            ?: "pt",
+                                    )
+                            } ?: cardsMensagem
+                        prefetchJobs.forEach {
+                            it.cancel()
+                        }
+                        scope.launch {
+                            prefetchReiCapas(
+                                context
+                                    .applicationContext,
+                                enrichedCards,
+                            )
+                        }
+                        if (enrichedCards ==
+                            cardsMensagem
+                        ) {
+                            return@launch
+                        }
+                        val current = state
+                            ?: return@launch
+                        if (current.messages.none {
+                                it.id ==
+                                    assistantMessage.id
+                            }
+                        ) {
+                            return@launch
+                        }
+                        fun patchCards(
+                            list: List<ReiIaMessage>,
+                        ) = list.map { message ->
+                            if (message.id ==
+                                assistantMessage.id
+                            ) {
+                                message.copy(
+                                    cards =
+                                        enrichedCards,
+                                )
+                            } else {
+                                message
+                            }
+                        }
+                        persist(
+                            current.copy(
+                                messages = patchCards(
+                                    current.messages,
+                                ),
+                                conversations =
+                                    current
+                                        .conversations
+                                        .map { conv ->
+                                            if (conv.id ==
+                                                current
+                                                    .activeConversationId &&
+                                                !conv.truncated
+                                            ) {
+                                                conv.copy(
+                                                    messages =
+                                                        patchCards(
+                                                            conv.messages,
+                                                        ),
+                                                )
+                                            } else {
+                                                conv
+                                            }
+                                        },
+                            ),
+                        )
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 if (myTurn != turnId) throw cancelled
                 val interrupted = ReiIaMessage(
@@ -1461,44 +1507,180 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
 }
 
 /**
- * Markdown leve renderizado: **negrito**,
- * titulos (#) em negrito e listas (- ) com
- * marcador. URL continua texto nao clicavel.
+ * Markdown renderizado na tela (QA
+ * 2026-12-27): **negrito** pareado na mesma
+ * linha, *italico* e _italico_, `codigo` e
+ * bloco ```, [texto](url) e URL solta
+ * clicaveis, titulos (#) em negrito e
+ * listas (- ) com marcador. Marcador sem
+ * par na linha fica texto comum, nunca
+ * pareia com outra linha.
  */
 private fun boldText(rawInput: String): AnnotatedString {
-    val raw = rawInput.lineSequence().joinToString("\n") { line ->
-        val t = line.trimStart()
-        when {
-            t.startsWith("### ") ->
-                "**" + t.removePrefix("### ") + "**"
-            t.startsWith("## ") ->
-                "**" + t.removePrefix("## ") + "**"
-            t.startsWith("# ") ->
-                "**" + t.removePrefix("# ") + "**"
-            t.startsWith("- ") ->
-                "• " + t.removePrefix("- ")
-            t.startsWith("* ") ->
-                "• " + t.removePrefix("* ")
-            else -> line
-        }
-    }
+    val linhas = rawInput.lines()
     return buildAnnotatedString {
-    var index = 0
-    while (index < raw.length) {
-        val start = raw.indexOf("**", index)
-        if (start < 0) {
-            append(raw.substring(index)); break
+        var emBlocoCodigo = false
+        linhas.forEachIndexed { idx, linhaBruta ->
+            if (idx > 0) append("\n")
+            val t = linhaBruta.trimStart()
+            if (t.startsWith("```")) {
+                emBlocoCodigo = !emBlocoCodigo
+                return@forEachIndexed
+            }
+            if (emBlocoCodigo) {
+                withStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                ) { append(linhaBruta) }
+                return@forEachIndexed
+            }
+            val linha = when {
+                t.startsWith("### ") ->
+                    "**" + t.removePrefix("### ") + "**"
+                t.startsWith("## ") ->
+                    "**" + t.removePrefix("## ") + "**"
+                t.startsWith("# ") ->
+                    "**" + t.removePrefix("# ") + "**"
+                t.startsWith("- ") ->
+                    "• " + t.removePrefix("- ")
+                t.startsWith("* ") ->
+                    "• " + t.removePrefix("* ")
+                else -> linhaBruta
+            }
+            appendMarkdownLinha(linha)
         }
-        val end = raw.indexOf("**", start + 2)
-        if (end < 0) {
-            append(raw.substring(index)); break
-        }
-        append(raw.substring(index, start))
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-            append(raw.substring(start + 2, end))
-        }
-        index = end + 2
     }
+}
+
+private fun androidx.compose.ui.text
+    .AnnotatedString.Builder
+    .appendMarkdownLinha(linha: String) {
+    var i = 0
+    fun estiloLink() = TextLinkStyles(
+        style = SpanStyle(
+            textDecoration =
+                TextDecoration.Underline,
+        ),
+    )
+    while (i < linha.length) {
+        when {
+            // `codigo` inline, conteudo literal.
+            linha[i] == '`' -> {
+                val fim = linha.indexOf('`', i + 1)
+                if (fim > i + 1) {
+                    withStyle(
+                        SpanStyle(
+                            fontFamily =
+                                FontFamily.Monospace,
+                        ),
+                    ) {
+                        append(
+                            linha.substring(i + 1, fim),
+                        )
+                    }
+                    i = fim + 1
+                } else {
+                    append(linha[i]); i++
+                }
+            }
+            // [texto](url) clicavel.
+            linha[i] == '[' -> {
+                val fecha = linha.indexOf("](", i)
+                val fimUrl = if (fecha > i) {
+                    linha.indexOf(')', fecha + 2)
+                } else {
+                    -1
+                }
+                val url = if (fimUrl > fecha) {
+                    linha.substring(fecha + 2, fimUrl)
+                        .trim()
+                } else {
+                    ""
+                }
+                if (fecha > i + 1 && fimUrl > fecha &&
+                    (url.startsWith("https://") ||
+                        url.startsWith("http://"))
+                ) {
+                    withLink(
+                        LinkAnnotation.Url(
+                            url, estiloLink(),
+                        ),
+                    ) {
+                        append(
+                            linha.substring(
+                                i + 1, fecha,
+                            ),
+                        )
+                    }
+                    i = fimUrl + 1
+                } else {
+                    append(linha[i]); i++
+                }
+            }
+            // **negrito** pareado na mesma linha.
+            linha.startsWith("**", i) -> {
+                val fim = linha.indexOf("**", i + 2)
+                if (fim > i + 2) {
+                    withStyle(
+                        SpanStyle(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    ) {
+                        appendMarkdownLinha(
+                            linha.substring(i + 2, fim),
+                        )
+                    }
+                    i = fim + 2
+                } else {
+                    // Sem par: marcador sai, texto fica.
+                    i += 2
+                }
+            }
+            // *italico* ou _italico_ na mesma linha.
+            (linha[i] == '*' || linha[i] == '_') &&
+                i + 1 < linha.length &&
+                !linha[i + 1].isWhitespace() -> {
+                val marca = linha[i]
+                val fim = linha.indexOf(marca, i + 1)
+                if (fim > i + 1 &&
+                    !linha[fim - 1].isWhitespace()
+                ) {
+                    withStyle(
+                        SpanStyle(
+                            fontStyle = FontStyle.Italic,
+                        ),
+                    ) {
+                        append(
+                            linha.substring(i + 1, fim),
+                        )
+                    }
+                    i = fim + 1
+                } else {
+                    append(linha[i]); i++
+                }
+            }
+            // URL solta clicavel.
+            linha.startsWith("https://", i) ||
+                linha.startsWith("http://", i) -> {
+                var fim = i
+                while (fim < linha.length &&
+                    !linha[fim].isWhitespace() &&
+                    linha[fim] !in ")]}>"
+                ) fim++
+                val url = linha.substring(i, fim)
+                    .trimEnd('.', ',', ';', ':')
+                withLink(
+                    LinkAnnotation.Url(
+                        url, estiloLink(),
+                    ),
+                ) { append(url) }
+                i += url.length
+            }
+            else -> {
+                append(linha[i]); i++
+            }
+        }
     }
 }
 
