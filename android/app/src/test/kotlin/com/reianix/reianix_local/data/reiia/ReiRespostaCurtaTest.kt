@@ -288,6 +288,15 @@ class ReiRespostaCurtaTest {
             "Vale a pena, sim, se você curte Drama e Mecha.",
             resposta,
         )
+        assertFalse(resposta.orEmpty().contains("Hiro"))
+        assertFalse(resposta.orEmpty().contains("Zero Two"))
+        assertEquals(
+            resposta,
+            ReiRespostaCurta.respostaOpiniaoConfirmada(
+                "O que você acha de DARLING in the FRANXX sem spoilers?",
+                listOf(card),
+            ),
+        )
         // Pergunta com preferencia/restricao nao e reduzida
         // a uma frase generica: continua no fluxo contextual.
         assertEquals(
