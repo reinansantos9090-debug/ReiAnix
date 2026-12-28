@@ -137,9 +137,9 @@ class ReiIaBrain(
     // pergunta vs pedido e contexto.
     private var hybridFirst:
         ReiParaphraseHybrid.Result? = null
-    // Kilo tentado uma vez por turno externo: falha
-    // online cai pro local sem repetir a chamada no
-    // resgate final (quota/tempo do usuario).
+    // Kilo: uma tentativa primaria e, se falhar,
+    // uma recuperacao limitada pelo tempo restante
+    // do turno. O resgate final nao reabre tentativas.
     private var kiloTentado = false
     // Ferramenta online: o cerebro local roda so para
     // buscar dado/card/contexto que o Kilo usa para
