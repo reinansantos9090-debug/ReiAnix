@@ -1498,7 +1498,13 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
         Box(
             Modifier.size(width = 150.dp, height = 216.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                // Card preto enquanto a capa nao
+                // chega (Reinan 2026-12-28): a
+                // resposta aparece sem esperar a
+                // capa; achou no AniList ou no
+                // Kitsu, a capa entra sozinha
+                // por cima do preto.
+                .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             ReiCoverImage(card, Modifier.fillMaxSize())
