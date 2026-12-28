@@ -285,7 +285,7 @@ class ReiRespostaCurtaTest {
             listOf(card),
         )
         assertEquals(
-            "Vale a pena, sim, se você curte Drama, Mecha.",
+            "Vale a pena, sim, se você curte Drama e Mecha.",
             resposta,
         )
         // Pergunta com preferencia/restricao nao e reduzida
@@ -353,6 +353,46 @@ class ReiRespostaCurtaTest {
         )
         assertTrue(sugestoes.none { it.contains("Me conta mais") })
         assertTrue(sugestoes.none { it.contains("Vale a pena") })
+    }
+
+    @Test
+    fun sugestoesReconhecemParafrasasDeAssuntosRespondidos() {
+        val historico = listOf(
+            ReiIaMessage(
+                "u1", true,
+                "Me fala sobre DARLING in the FRANXX",
+            ),
+            ReiIaMessage(
+                "a1", false,
+                "É uma ficção científica com romance.",
+            ),
+            ReiIaMessage(
+                "u2", true,
+                "O que você acha de DARLING in the FRANXX?",
+            ),
+            ReiIaMessage(
+                "a2", false,
+                "Vale a pena se você curte drama e mecha.",
+            ),
+        )
+        val card = AiAnimeCard(
+            animeId = 0L,
+            title = "DARLING in the FRANXX",
+            aniListId = 24,
+        )
+        val chips = ReiRespostaCurta.sugestoesContextuais(
+            pergunta = "O que você acha de DARLING in the FRANXX?",
+            historico = historico,
+            cards = listOf(card),
+            fallback = listOf(
+                "Me conta mais de DARLING in the FRANXX",
+                "Vale a pena assistir DARLING in the FRANXX?",
+                "Onde assistir DARLING in the FRANXX?",
+            ),
+        )
+        assertTrue(chips.none { it.contains("me conta mais", true) })
+        assertTrue(chips.none { it.contains("vale a pena", true) })
+        assertTrue(chips.any { it.contains("onde assistir", true) })
     }
 
     @Test
