@@ -4944,12 +4944,13 @@ class ReiIaBrain(
                 null
             } else ReiIaReply(
                 text = "Pesquisei " +
-                    if (fonte == "wikidata") {
+                    (if (fonte == "wikidata") {
                         "no Wikidata"
-                    } else "na Wikipedia" +
-                    " e nao achei isso la. " +
-                    "Responda curto e direto, " +
-                    "sem inventar.",
+                    } else {
+                        "na Wikipedia"
+                    }) +
+                    " e não achei nada confirmado lá. " +
+                    "Não vou inventar uma resposta.",
                 chips = defaultChips(),
                 originLabel = if (
                     fonte == "wikidata"
