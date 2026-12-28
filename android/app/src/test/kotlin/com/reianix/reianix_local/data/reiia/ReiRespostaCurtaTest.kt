@@ -114,8 +114,7 @@ class ReiRespostaCurtaTest {
         )
         assertTrue(
             instrucao.contains(
-                "tamanho acompanha " +
-                    "a complexidade",
+                "Tamanho medio",
             ),
         )
         assertTrue(

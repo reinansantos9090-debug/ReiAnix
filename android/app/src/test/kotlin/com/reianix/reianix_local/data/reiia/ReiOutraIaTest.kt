@@ -32,7 +32,7 @@ class ReiOutraIaTest {
                 p.contains("Markdown") ||
                     p.contains("markdown"),
             )
-            assertTrue(p.contains("teto generoso"))
+            assertTrue(p.contains("Tamanho médio"))
             assertTrue(
                 p.contains(
                     ReiRespostaCurta
