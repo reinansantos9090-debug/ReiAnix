@@ -542,7 +542,7 @@ class ReiModeloPrimeiroCardPretoTest {
     }
 
     @Test
-    fun diretoFalhaTardeSemSegundaChamada() {
+    fun diretoFalhaPermiteUmaRecuperacaoLimitadaDepoisDaPesquisa() {
         val gw = ReiIaBrainHarnessTest.FakeGateway()
         var chamadas = 0
         val r = runBlocking {
@@ -556,7 +556,10 @@ class ReiModeloPrimeiroCardPretoTest {
                 ReiIaSession(), emptyList(), true,
             )
         }
-        assertEquals(1, chamadas)
+        // A primeira chamada expira aos 50 ms. A pesquisa
+        // local remota termina rapidamente e ainda há
+        // orçamento suficiente para uma única recuperação.
+        assertEquals(2, chamadas)
         assertTrue(
             "ferramenta buscou: " + gw.calls,
             gw.calls.any { it.startsWith("buscarAniList") },
