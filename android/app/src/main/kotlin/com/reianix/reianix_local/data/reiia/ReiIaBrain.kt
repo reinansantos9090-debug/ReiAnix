@@ -4866,7 +4866,11 @@ class ReiIaBrain(
             Regex(
                 """\s+(?:sem|nada de)\s+(?:o |a )?""" +
                     """(?:anilist|kitsu|wikipedia|""" +
-                    """wikidata)$""",
+                    """wikidata)""" +
+                    """(?:\s*(?:,|nem|e|ou)\s*""" +
+                    """(?:sem\s+)?(?:o |a )?""" +
+                    """(?:anilist|kitsu|wikipedia|""" +
+                    """wikidata))*$""",
             ),
             "",
         ).trim()
@@ -4884,12 +4888,13 @@ class ReiIaBrain(
             ReiFontes.FonteUnica.ANILIST ||
             unicaWiki == ReiFontes.FonteUnica.KITSU
         ) return null
-        val semWikipedia = ReiFontes.excluida(
-            q, ReiFontes.FonteUnica.WIKIPEDIA,
-        )
-        val semWikidata = ReiFontes.excluida(
-            q, ReiFontes.FonteUnica.WIKIDATA,
-        )
+        // Gate wiki ligado (QA 10834):
+        // exclusao composta "sem Wikipedia
+        // nem Wikidata" fecha as duas.
+        val semWikipedia = !ReiFontes
+            .wikipediaPermitidaItem(q, q)
+        val semWikidata = !ReiFontes
+            .wikidataPermitidaItem(q, q)
         if (semWikipedia && semWikidata) return null
         val fonte = when {
             unicaWiki ==
@@ -6791,11 +6796,11 @@ class ReiIaBrain(
                         soKitsu || soWikidata ||
                         soWikipedia ||
                         termoWiki == null ||
-                        ReiFontes.excluida(
-                            qNormFontes,
-                            ReiFontes.FonteUnica
-                                .WIKIPEDIA,
-                        )
+                        !ReiFontes
+                            .wikipediaPermitidaItem(
+                                qNormFontes,
+                                qNormFontes,
+                            )
                     ) {
                         null
                     } else {
@@ -6812,11 +6817,11 @@ class ReiIaBrain(
                         soKitsu || soWikipedia ||
                         soWikidata ||
                         termoWiki == null ||
-                        ReiFontes.excluida(
-                            qNormFontes,
-                            ReiFontes.FonteUnica
-                                .WIKIDATA,
-                        )
+                        !ReiFontes
+                            .wikidataPermitidaItem(
+                                qNormFontes,
+                                qNormFontes,
+                            )
                     ) {
                         null
                     } else {

@@ -107,36 +107,85 @@ object ReiContextoConversa {
             ?: return null
         val t = ReiRespostaCurta.norm(ultima.text)
         if (t.isBlank()) return null
-        // Lista privada nunca sai: favoritos,
-        // biblioteca com titulos, memoria
-        // guardada, historico/progresso ou card
-        // local da biblioteca na fala.
         if (ultima.cards.any {
                 it.animeId > 0 && !cardPublico(it)
             }
         ) return null
-        if (Regex(
-                "\\b(favoritos?|memoria|" +
-                    "guardad[oa]s?|historico|" +
-                    "progresso|onde parei|" +
-                    "estava assistindo|" +
-                    "tava assistindo|minha lista|" +
-                    "minha colecao|meus animes|" +
-                    "meu nome|minha idade|" +
-                    "minha irma|meu irmao|" +
-                    "minha mae|meu pai|moro em)\\b",
-            ).containsMatchIn(t) ||
-            Regex(
-                "biblioteca (tem|com)|" +
-                    "tem na (sua )?biblioteca|" +
-                    "na sua biblioteca tem",
-            ).containsMatchIn(t)
-        ) return null
-        // Fala de anime/recomendacao (allowlist)
-        // ou fala generica sem conteudo privado
-        // (capacidade/ajuda) pode explicar.
+        // Allowlist de verdade (QA 10834): a
+        // fala so sai com prova publica —
+        // (a) fala de anime/recomendacao sem
+        // marcador privado nem fato pessoal
+        // ("voce terminou X e deu nota 9",
+        // "guardei aqui na conversa: ...",
+        // "sua biblioteca: X e Y" nunca saem,
+        // mesmo com vocabulario de anime), ou
+        // (b) capacidade/ajuda generica segura.
+        // Qualquer outra fala fica no aparelho:
+        // sem prova publica, null.
+        val publica = (
+            falaPermitida(ultima) &&
+                !fatoPessoal.containsMatchIn(t)
+            ) || capacidadeSegura(t)
+        if (!publica) return null
         return ultima.text.trim()
             .takeIf { it.isNotBlank() }
+    }
+
+    /** Fato pessoal da pessoa (QA 10834):
+     * progresso, nota dada, gosto, memoria
+     * guardada ou posse — veto sobre a fala
+     * de anime, que sozinha nao prova que a
+     * fala e publica. */
+    private val fatoPessoal = Regex(
+        "\\b(guardei|anotei|salvei|lembrei|" +
+            "registrei|memorizei|aqui na conversa|" +
+            "na nossa conversa|voce (terminou|" +
+            "assistiu|viu|deu|gosta|prefere|" +
+            "adora|odeia|queria|pediu|falou|" +
+            "disse|mencionou|comentou|esta no|" +
+            "ta no|parou|mora|tem)\\b|" +
+            "\\b(seu|sua|seus|suas) (anime|" +
+            "biblioteca|lista|colecao|favorito|" +
+            "favoritos|historico|progresso|" +
+            "nome|idade|nota|avaliacao|" +
+            "preferido|preferida)\\b|" +
+            "\\bdeu nota\\b|\\bnota que voce\\b",
+    )
+
+    /** Capacidade/ajuda generica segura
+     * (QA 10834): identidade, saudacao com
+     * oferta de ajuda e lista do que o Rei
+     * consegue — sem fato da pessoa, sem
+     * marcador privado e sem card local. */
+    private fun capacidadeSegura(t: String): Boolean {
+        // Capacidade generica pode citar
+        // biblioteca/favoritos pelo nome; o
+        // que nunca entra e fato da pessoa
+        // (progresso, nota dada, memoria
+        // guardada, nome/idade) na mesma fala.
+        if (Regex(
+                "\\b(guardei|anotei|salvei|" +
+                    "lembrei|aqui na conversa|" +
+                    "voce (terminou|assistiu|viu|" +
+                    "deu|gosta|prefere|mora))\\b|" +
+                    "\\bdeu nota\\b|" +
+                    "\\b(seu nome|sua idade)\\b",
+            ).containsMatchIn(t)
+        ) return false
+        return Regex(
+            "\\b(consigo|posso) (te )?" +
+                "(ajudar|recomendar|indicar|" +
+                "sugerir|pesquisar|buscar|" +
+                "explicar|mostrar|falar|contar|" +
+                "preparar)\\b|" +
+                "\\beu (ajudo|recomendo|indico|" +
+                "pesquiso|explico)\\b|" +
+                "\\bsou o rei\\b|" +
+                "\\bcriado pela equipe\\b|" +
+                "^(oi|ola|claro|entendido|beleza)" +
+                "\\b[^.?!]{0,40}\\b(ajudar|ajuda|" +
+                "anime|recomenda\\w*)\\b",
+        ).containsMatchIn(t)
     }
 
     /**
@@ -171,39 +220,72 @@ object ReiContextoConversa {
                     ) == alvo
             }
         ) return limpo
-        // Titulo que so apareceu em fala privada
-        // (lista de favoritos/biblioteca/
-        // memoria) nao sai; titulo de conversa
-        // publica ou sem rastro privado sai.
-        val soPrivado = historico.any { msg ->
-            !msg.fromUser &&
-                !falaPermitida(msg) && (
-                alvo in ReiRespostaCurta.norm(
-                    msg.text,
-                ) || msg.cards.any {
+        // Allowlist de verdade (QA 10834):
+        // sem prova publica no historico, o
+        // foco nao sai — foco privado sem
+        // rastro (biblioteca/favoritos/
+        // memoria) fica no aparelho. Prova:
+        // titulo em fala permitida do Rei, em
+        // card publico do historico, ou dito
+        // pela pessoa em pedido de anime sem
+        // posse privada ("Witch Hat Atelier
+        // minha irma queria assistir vale
+        // apena?" prova o titulo, nao a irma).
+        val provaPublica = historico.any { msg ->
+            val texto = ReiRespostaCurta.norm(
+                msg.text,
+            )
+            val citado = alvo in texto ||
+                msg.cards.any {
                     ReiRespostaCurta.norm(
                         it.title,
                     ) == alvo
                 }
-                )
-        } && historico.none { msg ->
-            falaPermitida(msg) && (
-                alvo in ReiRespostaCurta.norm(
-                    msg.text,
-                ) || msg.cards.any {
+            if (!citado) {
+                false
+            } else if (msg.cards.any {
                     cardPublico(it) &&
                         ReiRespostaCurta.norm(
                             it.title,
                         ) == alvo
                 }
-                )
+            ) {
+                true
+            } else if (!msg.fromUser) {
+                falaPermitida(msg) &&
+                    !fatoPessoal.containsMatchIn(
+                        texto,
+                    )
+            } else {
+                vocabAnime.containsMatchIn(texto) &&
+                    !marcadorPosse.containsMatchIn(
+                        texto,
+                    ) &&
+                    !ReiFontes.rotaPrivada(texto)
+            }
         }
-        return limpo.takeIf { !soPrivado }
+        return limpo.takeIf { provaPublica }
     }
+
+    /** Posse privada do titulo (QA 10834):
+     * favoritos/biblioteca/memoria/progresso
+     * da pessoa. Parente citado num pedido
+     * de anime nao e posse do titulo. */
+    private val marcadorPosse = Regex(
+        "\\b(favoritos?|biblioteca|historico|" +
+            "memoria|guardad[oa]s?|guardei|" +
+            "minha lista|minha colecao|" +
+            "meus animes|meu progresso|" +
+            "onde parei|onde eu parei|" +
+            "estava assistindo|tava assistindo|" +
+            "na sua lista|ja esta na)\\b",
+    )
 
     private val marcadorPrivado = Regex(
         "\\b(favoritos?|biblioteca|historico|" +
-            "memoria|guardad[oa]s?|salv[oa]s?|" +
+            "memoria|guardad[oa]s?|guardei|anotei|" +
+            "salvei|lembrei|registrei|memorizei|" +
+            "aqui na conversa|salv[oa]s?|" +
             "minha lista|minha colecao|" +
             "meus animes|meu progresso|" +
             "onde parei|onde eu parei|" +
@@ -253,6 +335,12 @@ object ReiContextoConversa {
         if (t.isBlank()) return false
         if (ReiFontes.rotaPrivada(t)) return false
         if (marcadorPrivado.containsMatchIn(t)) {
+            return false
+        }
+        // Fato pessoal nao entra nem com
+        // vocabulario de anime (QA 10834):
+        // "voce terminou o anime X ontem".
+        if (fatoPessoal.containsMatchIn(t)) {
             return false
         }
         if (mensagem.cards.any {

@@ -241,16 +241,19 @@ object ReiFontes {
                         item, FonteUnica.KITSU,
                     )
                 ) append(" sem Kitsu")
-                if (excluida(
-                        mensagemToda,
-                        FonteUnica.WIKIPEDIA,
+                // Wikipedia/Wikidata pelo gate
+                // por item (QA 10834): exclusao
+                // composta dita em outro item
+                // ("sem Wikipedia nem
+                // Wikidata") propaga as duas.
+                if (!wikipediaPermitidaItem(
+                        item, mensagemToda,
                     ) && !excluida(
                         item, FonteUnica.WIKIPEDIA,
                     )
                 ) append(" sem Wikipedia")
-                if (excluida(
-                        mensagemToda,
-                        FonteUnica.WIKIDATA,
+                if (!wikidataPermitidaItem(
+                        item, mensagemToda,
                     ) && !excluida(
                         item, FonteUnica.WIKIDATA,
                     )
@@ -339,32 +342,69 @@ object ReiFontes {
         val q = norm(qBruta)
         val nome = fontesPorNome
             .first { it.second == fonte }.first
-        return contem(
-            q,
-            "sem $nome", "sem o $nome",
-            "sem a $nome", "nada de $nome",
-            "nao quero $nome", "nao quero o $nome",
-            "nao quero a $nome",
-            "nao pesquisa no $nome",
-            "nao pesquisar no $nome",
-            "nao pesquisa na $nome",
-            "nao pesquisar na $nome",
-            "sem pesquisar no $nome",
-            "sem pesquisar na $nome",
-            "nao recomenda do $nome",
-            "nao recomenda da $nome",
-            "nao busca no $nome",
-            "nao busca na $nome",
-            "nao usa $nome", "nao usar $nome",
-            "nao usa o $nome", "nao usa a $nome",
-            "sem usar $nome", "sem usar o $nome",
-            "sem usar a $nome",
-            "nao quero usar $nome",
-            "nao quero usar o $nome",
-            "nao quero usar a $nome",
-            "nunca usa $nome", "nunca usar $nome",
-            "$nome nao quero",
+        if (contem(
+                q,
+                "sem $nome", "sem o $nome",
+                "sem a $nome", "nada de $nome",
+                "nao quero $nome", "nao quero o $nome",
+                "nao quero a $nome",
+                "nao pesquisa no $nome",
+                "nao pesquisar no $nome",
+                "nao pesquisa na $nome",
+                "nao pesquisar na $nome",
+                "sem pesquisar no $nome",
+                "sem pesquisar na $nome",
+                "nao recomenda do $nome",
+                "nao recomenda da $nome",
+                "nao busca no $nome",
+                "nao busca na $nome",
+                "nao usa $nome", "nao usar $nome",
+                "nao usa o $nome", "nao usa a $nome",
+                "sem usar $nome", "sem usar o $nome",
+                "sem usar a $nome",
+                "nao quero usar $nome",
+                "nao quero usar o $nome",
+                "nao quero usar a $nome",
+                "nunca usa $nome", "nunca usar $nome",
+                "$nome nao quero",
+            )
+        ) return true
+        // Exclusao composta (QA 10834): a
+        // negacao vale pra lista inteira de
+        // fontes ligadas por nem/e/ou/virgula
+        // — "sem Wikipedia nem Wikidata",
+        // "sem AniList nem Kitsu", "nao quero
+        // AniList, Kitsu nem Wikipedia",
+        // "nem AniList nem Kitsu". Fonte
+        // depois de outro verbo nao entra
+        // ("sem Wikipedia, recomenda pelo
+        // Wikidata" so exclui a Wikipedia).
+        val fontes = "(?:anilist|kitsu|" +
+            "wikipedia|wikidata)"
+        val lista = Regex(
+            "\\b(?:sem(?: usar| pesquisar)?|" +
+                "nada de|nao quero(?: usar)?|" +
+                "nao usa|nao usar|nunca usa|" +
+                "nao pesquisa(?:r)?|nao busca(?:r)?|" +
+                "nao recomenda|nem|exclui|" +
+                "excluir|dispensa|evita|evitar|" +
+                "ignora|ignorar)\\b" +
+                "(?:\\s+(?:o|a|no|na|do|da))?" +
+                "\\s*" + fontes +
+                "(?:\\s*(?:,|nem|e|ou)\\s*" +
+                "(?:sem\\s+)?" +
+                "(?:o|a|no|na|do|da)?\\s*" +
+                fontes + ")+",
         )
+        return lista.findAll(q).any { m ->
+            Regex("\\b$nome\\b")
+                .containsMatchIn(m.value)
+        } || Regex(
+            "\\b(?:exclui|excluir|dispensa|" +
+                "evita|evitar|ignora|ignorar)" +
+                "\\s+(?:o|a|no|na|do|da)?\\s*" +
+                nome + "\\b",
+        ).containsMatchIn(q)
     }
 
     /**
@@ -535,9 +575,10 @@ object ReiFontes {
                 """\s+(?:sem|nada de)\s+""" +
                     """(?:o |a )?(?:anilist|kitsu|""" +
                     """wikipedia|wikidata)""" +
-                    """(?:\s+e\s+sem\s+(?:o |a )?""" +
+                    """(?:\s*(?:,|nem|e|ou)\s*""" +
+                    """(?:sem\s+)?(?:o |a )?""" +
                     """(?:anilist|kitsu|wikipedia|""" +
-                    """wikidata))?$""",
+                    """wikidata))*$""",
             ),
             "",
         ).trim()
