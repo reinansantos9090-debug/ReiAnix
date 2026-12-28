@@ -1,6 +1,5 @@
 package com.reianix.reianix_local.data.reiia
 
-import android.database.sqlite.SQLiteDatabase
 import com.reianix.reianix_local.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,53 +20,35 @@ object ReiExperimentosToggle {
         true // permanente parte do Rei (2026-12-25)
 }
 
-/** FTS5 trigram em memoria sobre titulos da biblioteca.
- * Sem migracao de schema; falha = conjunto vazio (varredura
- * fuzzy continua). */
+/**
+ * Filtro de trigramas sem criar uma base SQLite temporaria.
+ * O FTS5 anterior abria uma BD, criava indice e inseria
+ * toda a biblioteca a cada typo; o score fuzzy ja percorre
+ * os titulos, portanto o filtro OR em memoria preserva a
+ * ideia de candidato por substring sem custo de setup.
+ */
 object ReiFts5Busca {
     fun idsQueCasam(
         titulosPorId: Map<Long, List<String>>,
         needle: String,
-    ): Set<Long> = runCatching {
-        val tokens = needle.split(" ")
+    ): Set<Long> {
+        val tokens = needle.lowercase()
+            .split(Regex("\\s+"))
             .filter { it.length >= 3 }
+            .distinct()
         if (tokens.isEmpty() || titulosPorId.isEmpty()) {
             return emptySet()
         }
-        val db = SQLiteDatabase.create(null)
-        try {
-            db.execSQL(
-                "CREATE VIRTUAL TABLE fts USING " +
-                    "fts5(titulo, tokenize='trigram')",
-            )
-            db.beginTransaction()
-            try {
-                val stmt = db.compileStatement(
-                    "INSERT INTO fts(rowid,titulo) VALUES(?,?)",
-                )
-                for ((id, titulos) in titulosPorId) {
-                    stmt.bindLong(1, id)
-                    stmt.bindString(2, titulos.joinToString(" "))
-                    stmt.executeInsert()
-                    stmt.clearBindings()
-                }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
+        return buildSet {
+            for ((id, titulos) in titulosPorId) {
+                if (titulos.any { titulo ->
+                        val normalizado = titulo.lowercase()
+                        tokens.any { token ->
+                            normalizado.contains(token)
+                        }
+                    }
+                ) add(id)
             }
-            val match = tokens.joinToString(" OR ") {
-                "\"" + it.replace("\"", "") + "\""
-            }
-            val out = mutableSetOf<Long>()
-            db.rawQuery(
-                "SELECT rowid FROM fts WHERE fts MATCH ?",
-                arrayOf(match),
-            ).use { c ->
-                while (c.moveToNext()) out += c.getLong(0)
-            }
-            out
-        } finally {
-            db.close()
         }
-    }.getOrDefault(emptySet())
+    }
 }

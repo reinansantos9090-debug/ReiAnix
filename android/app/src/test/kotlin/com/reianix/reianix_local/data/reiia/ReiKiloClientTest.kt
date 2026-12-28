@@ -966,4 +966,16 @@ class ReiKiloClientTest {
             )
         }
     }
+    @Test
+    fun promptPreservaContinuidadeSemCumprimentoRepetido() {
+        val regra = "retome exatamente o assunto em andamento"
+        assertTrue(ReiKiloClient.SYSTEM_PROMPT.contains(regra))
+        assertTrue(ReiKiloClient.SYSTEM_PROMPT_CURTO.contains(regra))
+        assertTrue(
+            ReiRespostaCurta.instrucaoCurta("sim").contains(
+                "retome exatamente o assunto em andamento",
+            ),
+        )
+    }
+
 }

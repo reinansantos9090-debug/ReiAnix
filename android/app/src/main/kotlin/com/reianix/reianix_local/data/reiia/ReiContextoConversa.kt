@@ -606,6 +606,63 @@ object ReiContextoConversa {
         )
 
     /**
+     * Respostas curtas de continuidade nao carregam
+     * informacao privada sozinhas: preserva "sim",
+     * "nao", "gostei" etc. somente quando respondem
+     * imediatamente a uma fala publica do Rei.
+     */
+    private val respostasCurtasDeContinuidade = setOf(
+        "sim", "nao", "gostei", "nao gostei",
+        "gostei muito", "nao gostei muito",
+        "curti", "nao curti", "adorei", "nao adorei",
+        "legal", "entendi", "isso", "isso mesmo",
+        "claro", "pode", "pode sim", "pode ser",
+        "quero", "quero sim", "nao quero",
+        "nenhum", "nenhuma", "os dois", "as duas",
+        "a segunda", "o segundo", "a terceira",
+        "o terceiro", "a primeira", "o primeiro",
+        "essa", "esse", "aquele", "aquela",
+        "prefiro essa", "prefiro esse",
+        "prefiro a segunda", "prefiro o segundo",
+        "prefiro a primeira", "prefiro o primeiro",
+        "mais", "outro", "outra",
+    )
+
+    private val marcadorPerguntaPrivada = Regex(
+        "\\b(guardar|guarde|guarda|salvar|salve|" +
+            "anotar|anote|memoria|lembrar|lembre|" +
+            "favoritos?|biblioteca|historico|" +
+            "progresso)\\b",
+    )
+
+    private fun respostaCurtaContinuaTurno(
+        historico: List<ReiIaMessage>,
+        indice: Int,
+    ): Boolean {
+        val atual = historico[indice]
+        if (!atual.fromUser) return false
+        val texto = ReiRespostaCurta.norm(atual.text)
+        if (texto !in respostasCurtasDeContinuidade) {
+            return false
+        }
+        val anterior = historico.subList(0, indice)
+            .asReversed()
+            .firstOrNull { it.text.isNotBlank() }
+            ?: return false
+        if (anterior.fromUser) return false
+        val falaAnterior = ReiRespostaCurta.norm(
+            anterior.text,
+        )
+        // "sim" a uma pergunta sobre memoria,
+        // favoritos ou dados locais continua privado.
+        if (marcadorPerguntaPrivada.containsMatchIn(
+                falaAnterior,
+            )
+        ) return false
+        return falaPermitida(anterior)
+    }
+
+    /**
      * Resumo minimo: ultimas 3 trocas (ate 6
      * falas, truncadas), opcao ordinal resolvida
      * quando a pergunta usa referencia, e a
@@ -618,10 +675,16 @@ object ReiContextoConversa {
         focoTitulo: String?,
     ): String {
         val uteis = historico
-            .filter { it.text.isNotBlank() }
-            .filter {
-                falaPermitida(it) ||
-                    contextoFamiliarAnonimo(it)
+            .mapIndexedNotNull { indice, mensagem ->
+                mensagem.takeIf {
+                    it.text.isNotBlank() && (
+                        falaPermitida(it) ||
+                            contextoFamiliarAnonimo(it) ||
+                            respostaCurtaContinuaTurno(
+                                historico, indice,
+                            )
+                        )
+                }
             }
             .takeLast(6)
         if (uteis.isEmpty()) return ""

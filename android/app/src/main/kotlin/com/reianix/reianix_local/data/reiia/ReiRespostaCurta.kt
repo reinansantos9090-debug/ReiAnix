@@ -359,7 +359,12 @@ object ReiRespostaCurta {
             "da conversa: referencias como aquele anime, " +
             "a segunda opcao e como falei antes apontam " +
             "pro que ja foi dito; nao repita pergunta ja " +
-            "respondida. Nao cite fonte nem pesquisa " +
+            "respondida. Se a pessoa responder com uma " +
+            "confirmacao ou fala curta, interprete pela " +
+            "ultima pergunta, retome exatamente o assunto " +
+            "em andamento e nao repita cumprimento; nao " +
+            "abra com oi/ola se ela nao cumprimentou " +
+            "neste turno. Nao cite fonte nem pesquisa " +
             "paralela se a pessoa nao pediu a fonte. " +
             "AniList e Kitsu sao complementares: " +
             "AniList tem prioridade e o card/capa " +

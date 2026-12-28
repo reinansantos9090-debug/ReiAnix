@@ -3432,8 +3432,8 @@ class AiLibraryGateway(
             offset += page.size
             if (page.size < 100) break
         }
-        // Experimentos (app normal): FTS5 trigram traz candidatos
-        // que a varredura perderia; fuzzy forte pontua todos.
+        // Experimentos (app normal): trigramas em memoria
+        // trazem candidatos por substring; fuzzy pontua todos.
         val ftsIds = if (ReiExperimentosToggle.ativo()) {
             ReiFts5Busca.idsQueCasam(
                 todos.associate { rec ->

@@ -7398,10 +7398,14 @@ class ReiIaBrain(
                         "fonte nenhuma." +
                         semViolencia
                 }
-            val respostaDireta = kiloPerguntar(
-                rawQuestion, session,
-                instrucaoTurno = instrucaoDireta,
-            )?.let {
+            val respostaDireta = withTimeoutOrNull(
+                orcamentoDiretoMs,
+            ) {
+                kiloPerguntar(
+                    rawQuestion, session,
+                    instrucaoTurno = instrucaoDireta,
+                )
+            }?.let {
                 ReiRespostaCurta
                     .limparFonteNaoPedida(
                         it, rawQuestion,
