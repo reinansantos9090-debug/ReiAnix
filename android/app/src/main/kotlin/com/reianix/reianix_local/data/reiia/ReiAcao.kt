@@ -105,6 +105,27 @@ object ReiAcao {
     }
 
     /**
+     * Negacao de acao de FAVORITO (QA 10829):
+     * so essa intercepta com ack local. "Nao
+     * quero que tira o segundo" e lote/lista
+     * e segue o fluxo proprio dele.
+     */
+    fun acaoFavoritoNegada(qNorm: String): Boolean {
+        val q = qNorm.trim()
+        if (!acaoNegada(q)) return false
+        if (Regex(
+                "\\b(primeiro|segundo|terceiro|" +
+                    "quarto|quinto|ultimo)\\b",
+            ).containsMatchIn(q)
+        ) return false
+        return Regex(
+            "\\b(favorita|favoritar|" +
+                "desfavorita|desfavoritar|" +
+                "favoritos?)\\b",
+        ).containsMatchIn(q)
+    }
+
+    /**
      * Clausula de acao dentro de multi-clausula
      * (QA 10829): "favorita horimiya e
      * recomenda romance" -> "favorita

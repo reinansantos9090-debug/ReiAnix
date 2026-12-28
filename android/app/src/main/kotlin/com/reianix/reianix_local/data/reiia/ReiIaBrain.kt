@@ -218,7 +218,7 @@ class ReiIaBrain(
                 !ReiAcao.ehMultiPedido(
                     normalizeInformal(rawQuestion),
                 ) &&
-                ReiAcao.acaoNegada(
+                ReiAcao.acaoFavoritoNegada(
                     normalizeInformal(rawQuestion),
                 )
             ) {
@@ -6023,7 +6023,7 @@ class ReiIaBrain(
                         "${segundo.title}."
                     itensParaProvedor += item
                 }
-                ReiAcao.acaoNegada(q) &&
+                ReiAcao.acaoFavoritoNegada(q) &&
                     !ReiAcao.ehMultiPedido(q) -> {
                     // Item negado nao prepara nada
                     // nem vai ao provedor fingir.

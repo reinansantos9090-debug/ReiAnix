@@ -105,7 +105,36 @@ object ReiContextoConversa {
         val ultima = historico.asReversed()
             .firstOrNull { !it.fromUser }
             ?: return null
-        if (!falaPermitida(ultima)) return null
+        val t = ReiRespostaCurta.norm(ultima.text)
+        if (t.isBlank()) return null
+        // Lista privada nunca sai: favoritos,
+        // biblioteca com titulos, memoria
+        // guardada, historico/progresso ou card
+        // local da biblioteca na fala.
+        if (ultima.cards.any {
+                it.animeId > 0 && !cardPublico(it)
+            }
+        ) return null
+        if (Regex(
+                "\b(favoritos?|memoria|" +
+                    "guardad[oa]s?|historico|" +
+                    "progresso|onde parei|" +
+                    "estava assistindo|" +
+                    "tava assistindo|minha lista|" +
+                    "minha colecao|meus animes|" +
+                    "meu nome|minha idade|" +
+                    "minha irma|meu irmao|" +
+                    "minha mae|meu pai|moro em)\b",
+            ).containsMatchIn(t) ||
+            Regex(
+                "biblioteca (tem|com)|" +
+                    "tem na (sua )?biblioteca|" +
+                    "na sua biblioteca tem",
+            ).containsMatchIn(t)
+        ) return null
+        // Fala de anime/recomendacao (allowlist)
+        // ou fala generica sem conteudo privado
+        // (capacidade/ajuda) pode explicar.
         return ultima.text.trim()
             .takeIf { it.isNotBlank() }
     }
@@ -128,6 +157,13 @@ object ReiContextoConversa {
             ?.takeIf { it.isNotBlank() }
             ?: return null
         val alvo = ReiRespostaCurta.norm(limpo)
+        // Foco de card privado da ferramenta
+        // (biblioteca/favoritos) nao sai.
+        if (cardsFerramenta.any {
+                ReiRespostaCurta.norm(it.title) ==
+                    alvo && !cardPublico(it)
+            }
+        ) return null
         if (cardsFerramenta.any {
                 cardPublico(it) &&
                     ReiRespostaCurta.norm(
@@ -135,7 +171,21 @@ object ReiContextoConversa {
                     ) == alvo
             }
         ) return limpo
-        val aparece = historico.any { msg ->
+        // Titulo que so apareceu em fala privada
+        // (lista de favoritos/biblioteca/
+        // memoria) nao sai; titulo de conversa
+        // publica ou sem rastro privado sai.
+        val soPrivado = historico.any { msg ->
+            !falaPermitida(msg) && (
+                alvo in ReiRespostaCurta.norm(
+                    msg.text,
+                ) || msg.cards.any {
+                    ReiRespostaCurta.norm(
+                        it.title,
+                    ) == alvo
+                }
+                )
+        } && historico.none { msg ->
             falaPermitida(msg) && (
                 alvo in ReiRespostaCurta.norm(
                     msg.text,
@@ -147,7 +197,7 @@ object ReiContextoConversa {
                 }
                 )
         }
-        return limpo.takeIf { aparece }
+        return limpo.takeIf { !soPrivado }
     }
 
     private val marcadorPrivado = Regex(

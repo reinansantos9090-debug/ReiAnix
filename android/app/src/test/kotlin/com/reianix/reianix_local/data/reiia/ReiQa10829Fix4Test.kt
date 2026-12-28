@@ -316,8 +316,8 @@ class ReiQa10829Fix4Test {
             ReiIaBrainHarnessTest.FakeGateway(),
             prompts,
             "3. Indico um romance curto.",
-            "1. favorita Obra Local 1 " +
-                "2. favorita Obra Local 2 " +
+            "1. favorita Obra Local 1\n" +
+                "2. favorita Obra Local 2\n" +
                 "3. recomenda um romance",
         )
         assertNotNull(r.acaoPreparada)
@@ -399,10 +399,13 @@ class ReiQa10829Fix4Test {
         assertEquals(
             ReiFontes.FonteUnica.WIKIPEDIA,
             ReiFontes.fonteUnica(
-                "recomenda romance" +
-                    ReiFontes.sufixoFonteItem(
-                        "recomenda romance", soWiki,
-                    ),
+                ReiRespostaCurta.norm(
+                    "recomenda romance" +
+                        ReiFontes.sufixoFonteItem(
+                            "recomenda romance",
+                            soWiki,
+                        ),
+                ),
             ),
         )
         assertFalse(

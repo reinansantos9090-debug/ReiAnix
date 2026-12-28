@@ -124,7 +124,10 @@ class ReiIaHistoryWindowTest {
         assertTrue("retained=$retained", retained <= 300)
         // Tetos na ativa pesada.
         val heavy = loaded.messages.last()
-        assertTrue(heavy.text.length <= 4000)
+        assertTrue(
+            heavy.text.length <=
+                ReiIaHistoryWindow.MAX_TEXT,
+        )
         assertTrue(heavy.cards.size <= REI_MAX_CARDS)
         assertTrue(
             heavy.cards.all { it.title.length <= 160 },
@@ -185,7 +188,7 @@ class ReiIaHistoryWindowTest {
             ReiIaMessage(
                 id = if (i % 40 == 0) "dup" else "m$i",
                 fromUser = i % 2 == 0,
-                text = "x".repeat(9000),
+                text = "x".repeat(30000),
                 cards = List(20) {
                     AiAnimeCard(animeId = it.toLong(), title = "t")
                 },
@@ -208,7 +211,10 @@ class ReiIaHistoryWindowTest {
         val capped = ReiIaHistoryWindow.capMessage(
             messages.first(),
         )
-        assertEquals(4000, capped.text.length)
+        assertEquals(
+            ReiIaHistoryWindow.MAX_TEXT,
+            capped.text.length,
+        )
         assertEquals(REI_MAX_CARDS, capped.cards.size)
         assertEquals(8, capped.linkBoxes.size)
         assertTrue(
