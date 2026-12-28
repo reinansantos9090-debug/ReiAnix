@@ -111,4 +111,43 @@ class ReiIaEpisodeCountFastPathTest {
             )
             assertEquals(1, chamadasKilo)
         }
+
+    @Test
+    fun `um episodio usa singular sem chamar o Kilo`() =
+        runBlocking {
+            val gateway = ReiIaBrainHarnessTest.FakeGateway().apply {
+                factualCards = listOf(
+                    AiAnimeCard(
+                        animeId = 0,
+                        title = "DARLING in the FRANXX",
+                        aniListId = null,
+                        episodes = 1,
+                    ),
+                )
+            }
+            var chamadasKilo = 0
+            val brain = ReiIaBrain(
+                gateway = gateway,
+                knowledge = ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = {
+                    chamadasKilo++
+                    "Ainda não tenho esse total confirmado."
+                },
+                kiloOnline = { true },
+            )
+
+            val resposta = brain.reply(
+                rawQuestion =
+                    "Quantos episódios tem DARLING in the FRANXX?",
+                personality = ReiIaPersonality.AMIGAVEL,
+                session = ReiIaSession(),
+                memories = emptyList(),
+                memoryEnabled = true,
+            )
+
+            assertEquals("Tem 1 episódio no total!", resposta.text)
+            assertEquals(0, chamadasKilo)
+        }
 }
