@@ -428,10 +428,13 @@ class ReiQa10829Fix4Test {
         )
         assertTrue(
             ReiFontes.excluida(
-                "indica comedia" +
-                    ReiFontes.sufixoFonteItem(
-                        "indica comedia", semWiki,
-                    ),
+                ReiRespostaCurta.norm(
+                    "indica comedia" +
+                        ReiFontes.sufixoFonteItem(
+                            "indica comedia",
+                            semWiki,
+                        ),
+                ),
                 ReiFontes.FonteUnica.WIKIPEDIA,
             ),
         )

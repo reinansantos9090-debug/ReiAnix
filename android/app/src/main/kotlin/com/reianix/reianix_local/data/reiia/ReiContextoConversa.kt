@@ -116,7 +116,7 @@ object ReiContextoConversa {
             }
         ) return null
         if (Regex(
-                "\b(favoritos?|memoria|" +
+                "\\b(favoritos?|memoria|" +
                     "guardad[oa]s?|historico|" +
                     "progresso|onde parei|" +
                     "estava assistindo|" +
@@ -124,7 +124,7 @@ object ReiContextoConversa {
                     "minha colecao|meus animes|" +
                     "meu nome|minha idade|" +
                     "minha irma|meu irmao|" +
-                    "minha mae|meu pai|moro em)\b",
+                    "minha mae|meu pai|moro em)\\b",
             ).containsMatchIn(t) ||
             Regex(
                 "biblioteca (tem|com)|" +
@@ -176,7 +176,8 @@ object ReiContextoConversa {
         // memoria) nao sai; titulo de conversa
         // publica ou sem rastro privado sai.
         val soPrivado = historico.any { msg ->
-            !falaPermitida(msg) && (
+            !msg.fromUser &&
+                !falaPermitida(msg) && (
                 alvo in ReiRespostaCurta.norm(
                     msg.text,
                 ) || msg.cards.any {
