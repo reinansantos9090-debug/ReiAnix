@@ -13,65 +13,59 @@ class ReiOutraIaTest {
 
     @Test
     fun promptsPersonalidadeLiberdadeSemProibicoes() {
-        for (p in listOf(
+        // Prompt unico curto/direto aprovado:
+        // CURTO e o mesmo SYSTEM_PROMPT, sem
+        // repetir regra no turno.
+        assertEquals(
             ReiKiloClient.SYSTEM_PROMPT,
             ReiKiloClient.SYSTEM_PROMPT_CURTO,
-        )) {
-            assertTrue(p.contains("amigável"))
-            assertTrue(p.contains("empatia"))
-            assertTrue(p.contains("humor espontâneo"))
-            assertTrue(p.contains("brincadeira"))
-            assertTrue(p.contains("irritação"))
-            assertTrue(p.contains("confusão"))
-            assertTrue(p.contains("sem roteiro"))
-            assertTrue(
-                p.contains("Sugestão adicional") ||
-                    p.contains("sugestão adicional"),
-            )
-            assertTrue(
-                p.contains("Markdown") ||
-                    p.contains("markdown"),
-            )
-            assertTrue(p.contains("Tamanho médio"))
-            assertTrue(
-                p.contains(
-                    ReiRespostaCurta
-                        .TETO_CHARS_PADRAO
-                        .toString(),
-                ),
-            )
-            assertFalse(
-                p.contains("sem limite rígido"),
-            )
-            assertTrue(
-                p.contains("pareado na mesma linha"),
-            )
-            assertFalse(p.contains("sem markdown"))
-            assertFalse(
-                p.contains("sem alternativa que não"),
-            )
-            assertFalse(
-                p.contains("Kitsu só quando pedirem"),
-            )
-            assertTrue(
-                p.contains("complementares"),
-            )
-            assertTrue(
-                p.contains("fonte exclusiva pedida", true),
-            )
-            assertTrue(p.contains("confirma"))
-            assertTrue(p.contains("nunca finja") ||
-                p.contains("Nunca finja") ||
-                p.contains("nunca diga que favoritou"))
-        }
-        val instrucao = ReiRespostaCurta
-            .instrucaoCurta("recomenda romance")
-        assertTrue(instrucao.contains("empatia"))
-        assertTrue(instrucao.contains("Markdown"))
-        assertTrue(
-            instrucao.contains("complementares"),
         )
-        assertFalse(instrucao.contains("sem markdown"))
+        val p = ReiKiloClient.SYSTEM_PROMPT
+        assertTrue(p.contains("amigável"))
+        assertTrue(p.contains("empatia"))
+        assertTrue(p.contains("humor leve"))
+        assertTrue(
+            p.contains("sem repetir a pergunta"),
+        )
+        assertTrue(
+            p.contains("2 a 3 frases médias"),
+        )
+        assertTrue(
+            p.contains(
+                "pergunta factual simples " +
+                    "recebe só o dado pedido, " +
+                    "em uma frase",
+            ),
+        )
+        assertTrue(
+            p.contains("Sugestão só se útil e nova"),
+        )
+        assertTrue(p.contains("Markdown"))
+        assertFalse(p.contains("sem markdown"))
+        assertFalse(
+            p.contains("sem alternativa que não"),
+        )
+        assertFalse(
+            p.contains("Kitsu só quando pedirem"),
+        )
+        assertTrue(p.contains("complementares"))
+        assertTrue(
+            p.contains("fonte exclusiva pedida"),
+        )
+        assertTrue(p.contains("confirma"))
+        assertTrue(p.contains("nunca finja"))
+        // Delta do turno: vazio sem restricao;
+        // sem violencia entra so quando pedido.
+        assertEquals(
+            "",
+            ReiRespostaCurta
+                .instrucaoCurta("recomenda romance"),
+        )
+        assertTrue(
+            ReiRespostaCurta.instrucaoCurta(
+                "recomenda romance sem violencia",
+            ).contains("sem violencia"),
+        )
     }
 
     @Test
@@ -110,8 +104,15 @@ class ReiOutraIaTest {
         )
         assertTrue(resumo.contains("Toradora"))
         assertTrue(resumo.contains("Horimiya"))
+        // Ordinal resolvido no resumo; a regra
+        // de nao repetir mora no prompt unico.
         assertTrue(
-            resumo.contains("nao repita pergunta"),
+            resumo.contains(
+                "A opcao 2 citada e: Toradora",
+            ),
+        )
+        assertTrue(
+            resumo.contains("Opcoes ja mostradas"),
         )
         // Fala privada nao entra no resumo.
         assertFalse(resumo.contains("meus favoritos"))
@@ -458,24 +459,30 @@ class ReiOutraIaTest {
     }
 
     @Test
-    fun tetoPadraoGenerosoIgualPrompt() {
+    fun tetoPadraoCurtoIgualPrompt() {
+        // Teto padrao curto aprovado: 450
+        // tokens / 1200 caracteres, igual ao
+        // "2 a 3 frases medias" do prompt.
         assertEquals(
-            1400,
+            450,
             ReiRespostaCurta.tetoTokens("oi"),
         )
         assertEquals(
-            4000,
+            1200,
             ReiRespostaCurta.tetoCaracteres("oi"),
         )
-        assertTrue(
-            ReiRespostaCurta
-                .instrucaoCurta("oi")
-                .contains("4000"),
+        assertEquals(
+            ReiRespostaCurta.TETO_TOKENS_PADRAO,
+            ReiRespostaCurta.tetoTokens("oi"),
         )
         assertTrue(
-            ReiRespostaCurta
-                .instrucaoCurta("oi")
-                .contains("pareado na mesma linha"),
+            ReiKiloClient.SYSTEM_PROMPT.contains(
+                "2 a 3 frases médias",
+            ),
+        )
+        assertEquals(
+            "",
+            ReiRespostaCurta.instrucaoCurta("oi"),
         )
     }
 }

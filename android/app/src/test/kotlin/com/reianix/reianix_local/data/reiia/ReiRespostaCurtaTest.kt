@@ -100,6 +100,25 @@ class ReiRespostaCurtaTest {
                 "Oi Rei, tudo bem?",
             ).isEmpty(),
         )
+        // Item unico numerado nao vira multi
+        // falso (hijack do turno simples).
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "1. Quero um anime de romance " +
+                    "curtinho. O que você " +
+                    "indica e por quê?",
+            ).isEmpty(),
+        )
+        // Reformulacao da mesma pergunta
+        // tambem nao vira multi.
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "Você consegue me ajudar a " +
+                    "assistir então? Significa " +
+                    "que pelo ReiAnix dá pra " +
+                    "assistir animes online?",
+            ).isEmpty(),
+        )
         // Saida reusa completarNumeradas.
         val saida = ReiRespostaCurta
             .completarNumeradas(
@@ -132,8 +151,10 @@ class ReiRespostaCurtaTest {
             "nota 8.6 confirmada: $resposta",
             resposta.orEmpty().contains("8.6"),
         )
+        // Opiniao em 2 frases; o terceiro
+        // ponto e o decimal da nota 8.6.
         assertEquals(
-            2,
+            3,
             resposta.orEmpty()
                 .count { it == '.' },
         )

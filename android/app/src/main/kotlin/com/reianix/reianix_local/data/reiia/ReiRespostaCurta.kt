@@ -124,6 +124,15 @@ object ReiRespostaCurta {
     ): List<ItemNumerado> {
         val numeradas = segmentarNumeradas(raw)
         if (numeradas.size >= 2) return numeradas
+        // Item unico numerado ("1. quero
+        // romance... O que voce indica?") nao
+        // e multi: o marcador quebrava a frase
+        // e o resto virava 2 itens falsos,
+        // sequestrando o turno simples (kilo
+        // online, rotacao e fonte padrao).
+        if (Regex("^\\s*\\d{1,2}[.)]\\s+")
+                .containsMatchIn(raw)
+        ) return emptyList()
         // Frases com terminador preservado;
         // quebra de linha tambem separa.
         val frases = Regex(
@@ -134,6 +143,17 @@ object ReiRespostaCurta {
             )
         }.filter { it.isNotBlank() }.toList()
         if (frases.size < 2) return emptyList()
+        // Reformulacao da mesma pergunta
+        // ("...entao? significa que...?") e
+        // um pedido so, nao multi.
+        if (frases.drop(1).any {
+                val q = norm(it)
+                q.startsWith("significa que") ||
+                    q.startsWith("quer dizer") ||
+                    q.startsWith("isso quer dizer") ||
+                    q.startsWith("ou seja")
+            }
+        ) return emptyList()
         fun pedido(frase: String): Boolean {
             if (frase.endsWith("?")) return true
             val q = norm(frase)

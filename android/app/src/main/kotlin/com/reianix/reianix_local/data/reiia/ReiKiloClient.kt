@@ -2108,6 +2108,7 @@ object ReiKiloClient {
                     0.9
                 },
             )
+            .put("max_tokens", maxTokens)
             .put("stream", stream)
             .toString()
     }

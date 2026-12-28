@@ -2064,13 +2064,16 @@ class ReiIaBrainHarnessTest {
             "wiki nao precisa: $fontesWiki",
             fontesWiki.isEmpty(),
         )
+        // Fonte padrao mora no SYSTEM_PROMPT
+        // unico (prompt do turno nao repete).
         assertTrue(
             "fonte padrao no prompt",
-            prompts.last().contains(
-                "AniList e Kitsu sao complementares",
-            ) && prompts.last().contains(
-                "fonte exclusiva pedida",
-            ),
+            ReiKiloClient.SYSTEM_PROMPT.contains(
+                "AniList e Kitsu são complementares",
+            ) && ReiKiloClient.SYSTEM_PROMPT
+                .contains(
+                    "fonte exclusiva pedida",
+                ),
         )
         assertTrue(
             "sem corte 420: ${r.text.length}",
@@ -3003,12 +3006,22 @@ class ReiIaBrainHarnessTest {
                 prompt.contains("$n."),
             )
         }
+        // Voz no SYSTEM_PROMPT unico; no
+        // turno, ordem curta da multi.
         assertTrue(
             "instrucao curta natural",
-            prompt.contains("amigavel") &&
+            ReiKiloClient.SYSTEM_PROMPT
+                .contains("amigável") &&
+                ReiKiloClient.SYSTEM_PROMPT
+                    .contains(
+                        "Responda tudo que foi " +
+                            "perguntado",
+                    ) &&
                 prompt.contains(
-                    "Responda tudo que foi " +
-                        "perguntado",
+                    "Responda TODAS",
+                ) &&
+                prompt.contains(
+                    "1 a 2 frases diretas",
                 ),
         )
         assertFalse(
