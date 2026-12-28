@@ -1878,7 +1878,9 @@ class ReiIaBrainHarnessTest {
         assertTrue(vale.cards.isNotEmpty())
         assertTrue(
             gwVale.calls.any {
-                it == "nota:witch hat atelier"
+                it == "buscarAniList:witch hat atelier"
+            } && gwVale.calls.any {
+                it == "buscarAniListSemFallbackKitsu"
             },
         )
         assertTrue(
