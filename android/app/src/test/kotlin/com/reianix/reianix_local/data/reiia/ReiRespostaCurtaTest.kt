@@ -180,7 +180,7 @@ class ReiRespostaCurtaTest {
         )
         // Contagem local de arquivos não é tratada como total oficial.
         assertEquals(
-            "Ainda nao tenho o total de episodios confirmado para esse anime.",
+            "Ainda não tenho o total de episódios confirmado para esse anime.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 "Quantos episodios tem DARLING in the FRANXX?",
                 listOf(card.copy(animeId = 88L, aniListId = null)),
