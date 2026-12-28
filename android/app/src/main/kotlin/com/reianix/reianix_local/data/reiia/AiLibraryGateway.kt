@@ -930,7 +930,14 @@ class AiLibraryGateway(
         tituloFallback: String?,
         permitirFallbackKitsu: Boolean,
     ): AiResult<List<AiPersonagem>> = guard {
-        if (aniListId <= 0) return@guard AiResult.Failure(UNAVAILABLE)
+        if (aniListId <= 0) {
+            return@guard if (permitirFallbackKitsu) {
+                personagensKitsuFallback(tituloFallback, limit)
+                    ?: AiResult.Ok(emptyList())
+            } else {
+                AiResult.Failure(UNAVAILABLE)
+            }
+        }
         when (val r = deps.characterCache.load(aniListId)) {
             is AniListResult.Success -> {
                 if (r.value.isNotEmpty()) {
@@ -963,7 +970,18 @@ class AiLibraryGateway(
         val provider = ReiAnixKitsuCatalogProvider()
         val busca = runCatching { provider.searchAnime(titulo, 4) }
             .getOrNull() as? ReiAnixCatalogResult.Success ?: return null
-        val anime = busca.value.firstOrNull() ?: return null
+        val anime = busca.value
+            .asSequence()
+            .filter { it.ids.kitsuId != null }
+            .filter {
+                casamentoPlaceholder(
+                    titulo, it.title,
+                    anoCandidato = it.releaseYear,
+                )
+            }
+            .maxByOrNull {
+                ReiIaFuzzy.titleScore(titulo, it.title)
+            } ?: return null
         val kitsuId = anime.ids.kitsuId ?: return null
         val chars = runCatching {
             provider.charactersForAnime(kitsuId, limit.coerceIn(1, 18))
