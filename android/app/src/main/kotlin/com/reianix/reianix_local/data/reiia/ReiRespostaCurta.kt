@@ -471,11 +471,15 @@ object ReiRespostaCurta {
         val card = correspondentes.distinctBy {
             norm(it.title)
         }.singleOrNull() ?: return null
-        val generos = ReiExportFixB.generosPt(
-            card.genres.take(2),
-        ).takeIf { it.isNotBlank() }
-        if (generos != null) {
-            return "Vale a pena, sim, se você curte $generos."
+        val generos = card.genres.take(2)
+            .map { ReiExportFixB.generosPt(listOf(it)) }
+            .filter { it.isNotBlank() }
+        if (generos.isNotEmpty()) {
+            val lista = when (generos.size) {
+                1 -> generos.single()
+                else -> generos.joinToString(" e ")
+            }
+            return "Vale a pena, sim, se você curte $lista."
         }
         val nota = Regex("""([0-9]+[,.][0-9]+)""")
             .find(card.scoreLabel.orEmpty())
@@ -505,8 +509,10 @@ object ReiRespostaCurta {
 
         val onde = jaPerguntou(
             "onde assistir", "onde posso assistir", "onde ver",
-            "onde passa", "em qual plataforma", "streaming",
-            "qual plataforma", "disponivel em",
+            "onde passa", "em qual plataforma", "em que plataforma",
+            "qual plataforma", "qual servico", "qual serviço",
+            "onde eu vejo", "como assistir", "streaming",
+            "disponivel em",
         )
         val parecido = jaPerguntou(
             "parecido", "parecida", "parecidos", "parecidas",
@@ -520,12 +526,15 @@ object ReiRespostaCurta {
             "episodio", "episodios", "quantos ep", "quantas ep",
         )
         val historia = jaPerguntou(
-            "me conta mais", "conta mais", "sinopse",
-            "historia", "enredo", "sobre o anime",
-            "detalhes do anime",
+            "me conta mais", "conta mais", "me fala sobre",
+            "fala sobre", "me explica sobre", "me explica a historia",
+            "sinopse", "historia", "enredo", "sobre o anime",
+            "detalhes do anime", "o que acontece em",
         )
         val opiniao = jaPerguntou(
-            "vale a pena", "e bom", "eh bom", "compensa", "presta",
+            "vale a pena", "vale assistir", "e bom", "eh bom",
+            "e boa", "eh boa", "compensa", "presta",
+            "o que acha", "o que voce acha", "o que vc acha",
             "devo assistir", "devo ver", "acha que devo",
             "melhor eu assistir", "melhor assistir",
         )
