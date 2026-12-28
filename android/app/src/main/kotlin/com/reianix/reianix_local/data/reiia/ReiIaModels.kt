@@ -206,6 +206,120 @@ fun AiAnimeCard.ehPlaceholderReiResolvivel():
         studio == null && !favorite &&
         progressFraction == null
 
+/**
+ * Titulo normalizado p/ identidade de
+ * card (Grupo 3 E): minuscula sem
+ * acento/pontuacao, ano final solto sai
+ * ("Horimiya (2021)" = "Horimiya").
+ * Temporada/parte NAO sai: obra
+ * diferente continua diferente.
+ */
+fun reiTituloCardNorm(titulo: String): String {
+    val base = java.text.Normalizer.normalize(
+        titulo.lowercase(),
+        java.text.Normalizer.Form.NFD,
+    ).replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim().replace(Regex("\\s+"), " ")
+    return base.replace(
+        Regex("\\s+(19|20)\\d{2}$"), "",
+    ).trim()
+}
+
+/**
+ * Dedup de cards (Grupo 3 E): mesmo
+ * aniListId/animeId ou mesmo titulo
+ * normalizado com ano compativel funde
+ * num card so, preferindo o resolvido
+ * (placeholder preto + resolvido viram
+ * o resolvido, capa/ano do placeholder
+ * preenchem o que falta). Anos
+ * diferentes NUNCA fundem; ids AniList
+ * diferentes tambem nao. Ordem da
+ * primeira ocorrencia preservada.
+ */
+fun reiDedupCards(
+    cards: List<AiAnimeCard>,
+): List<AiAnimeCard> {
+    val resultado = mutableListOf<AiAnimeCard>()
+    fun mesmoCard(
+        a: AiAnimeCard, b: AiAnimeCard,
+    ): Boolean {
+        if (a.aniListId != null &&
+            b.aniListId != null
+        ) {
+            return a.aniListId == b.aniListId
+        }
+        if (a.animeId > 0 && b.animeId > 0) {
+            return a.animeId == b.animeId
+        }
+        if (a.year != null && b.year != null &&
+            a.year != b.year
+        ) return false
+        val na = reiTituloCardNorm(a.title)
+        return na.isNotBlank() &&
+            na == reiTituloCardNorm(b.title)
+    }
+    fun fundir(
+        a: AiAnimeCard, b: AiAnimeCard,
+    ): AiAnimeCard {
+        val base = when {
+            a.ehPlaceholderReiResolvivel() &&
+                !b.ehPlaceholderReiResolvivel() -> b
+            else -> a
+        }
+        val outro = if (base === a) b else a
+        val urls = (
+            base.coverUrls +
+                listOfNotNull(base.coverUrl) +
+                outro.coverUrls +
+                listOfNotNull(outro.coverUrl)
+            ).distinct()
+        return base.copy(
+            animeId = if (base.animeId > 0) {
+                base.animeId
+            } else {
+                outro.animeId
+            },
+            year = base.year ?: outro.year,
+            genres = base.genres.ifEmpty {
+                outro.genres
+            },
+            scoreLabel = base.scoreLabel
+                ?: outro.scoreLabel,
+            detail = base.detail ?: outro.detail,
+            progressFraction = base.progressFraction
+                ?: outro.progressFraction,
+            favorite = base.favorite ||
+                outro.favorite,
+            coverPath = base.coverPath
+                ?: outro.coverPath,
+            gone = base.gone && outro.gone,
+            aniListId = base.aniListId
+                ?: outro.aniListId,
+            coverUrl = urls.firstOrNull(),
+            statusLabel = base.statusLabel
+                ?: outro.statusLabel,
+            studio = base.studio ?: outro.studio,
+            coverUrls = urls,
+            episodes = base.episodes
+                ?: outro.episodes,
+        )
+    }
+    for (card in cards) {
+        val idx = resultado.indexOfFirst {
+            mesmoCard(it, card)
+        }
+        if (idx < 0) {
+            resultado += card
+        } else {
+            resultado[idx] =
+                fundir(resultado[idx], card)
+        }
+    }
+    return resultado
+}
+
 /** Episodios do card: campo estruturado manda; detail so p/ card antigo. */
 val AiAnimeCard.episodesOrDetail: Int?
     get() = episodes?.takeIf { it > 0 } ?: detail?.let {

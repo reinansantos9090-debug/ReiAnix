@@ -134,6 +134,7 @@ import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
 import com.reianix.reianix_local.data.reiia.ReiFontes
 import com.reianix.reianix_local.data.reiia.ehPlaceholderReiResolvivel
+import com.reianix.reianix_local.data.reiia.reiDedupCards
 import com.reianix.reianix_local.data.reiia.reiModeloPrefetchCapa
 import com.reianix.reianix_local.data.reiia.ReiIaThinking
 import com.reianix.reianix_local.data.reiia.ReiRespostaCurta
@@ -863,9 +864,12 @@ draft = ""
                         // so do turno atual, sem
                         // persistir; final substitui.
                         onKiloPartial = { parcial ->
+                            // Parcial menor corrigido
+                            // tambem entra (Grupo 3
+                            // E): guarda e !=, nao
+                            // so maior.
                             if (myTurn == turnId &&
-                                parcial.length >
-                                parcialRei.length
+                                parcial != parcialRei
                             ) {
                                 parcialRei = parcial
                             }
@@ -952,8 +956,9 @@ draft = ""
                 // publica ja com os cards da
                 // resposta; enrich/prefetch rodam
                 // depois e so trocam a capa.
-                var cardsMensagem = reply.cards
-                    .take(REI_MAX_CARDS)
+                var cardsMensagem =
+                    reiDedupCards(reply.cards)
+                        .take(REI_MAX_CARDS)
                 // Enrich antes de publicar (QA B6):
                 // placeholder preto/fallback tenta
                 // resolver identidade+capa em ate
@@ -996,10 +1001,16 @@ draft = ""
                             }.getOrNull()
                         }
                     if (enriquecidos != null &&
-                        enriquecidos.size ==
-                        cardsMensagem.size
+                        enriquecidos.isNotEmpty()
                     ) {
-                        cardsMensagem = enriquecidos
+                        // Dedup do enrich: card
+                        // resolvido funde com o
+                        // placeholder, lista pode
+                        // encolher (Grupo 3 E).
+                        cardsMensagem =
+                            reiDedupCards(
+                                enriquecidos,
+                            ).take(REI_MAX_CARDS)
                     }
                 }
                 // Fatos e opiniao simples: usa apenas metadados
@@ -1115,9 +1126,10 @@ draft = ""
                     val idiomaEnrich =
                         session.context.language
                             ?: "pt"
-                    // Patch so no mesmo turno e na
-                    // mesma conversa (QA B3):
-                    // turno novo, troca/apagar de
+                    // Patch so na mesma conversa
+                    // e na mesma mensagem (Grupo
+                    // 3 E): turno novo nao
+                    // descarta; troca/apagar de
                     // conversa no meio descarta o
                     // patch tardio em vez de
                     // sobrescrever estado novo
@@ -1183,9 +1195,12 @@ draft = ""
                                 ) {
                                     break
                                 }
-                                if (myTurn != turnId) {
-                                    break
-                                }
+                                // Patch sem guarda de
+                                // turno (Grupo 3 E):
+                                // so conversa+mensagem
+                                // mandam; turno novo nao
+                                // descarta capa certa
+                                // da mensagem antiga.
                                 val current = state
                                     ?: break
                                 if (current
@@ -1210,8 +1225,8 @@ draft = ""
                                 // ano/nota/generos/
                                 // capa), identidade
                                 // pela mensagem+indice
-                                // e guardas de turno/
-                                // conversa acima.
+                                // e guarda de conversa
+                                // acima.
                                 fun patchCard(
                                     list: List<ReiIaMessage>,
                                 ) = list.map { message ->
@@ -1275,12 +1290,25 @@ draft = ""
                                         )
                                     }
                                 }
+                                // Reler o state antes
+                                // de persistir: patch
+                                // tardio nao sobrescreve
+                                // estado novo com
+                                // snapshot velho.
+                                val atualState = state
+                                    ?: break
+                                if (atualState
+                                        .activeConversationId !=
+                                    conversaDoTurno
+                                ) {
+                                    break
+                                }
                                 val patchedMessages =
                                     patchCard(
-                                        current.messages,
+                                        atualState.messages,
                                     )
                                 if (patchedMessages ==
-                                    current.messages
+                                    atualState.messages
                                 ) {
                                     break
                                 }
@@ -1292,11 +1320,11 @@ draft = ""
                                     )
                                 }
                                 persist(
-                                    current.copy(
+                                    atualState.copy(
                                         messages =
                                             patchedMessages,
                                         conversations =
-                                            current
+                                            atualState
                                                 .conversations
                                                 .map { conv ->
                                                     if (conv.id ==
@@ -2946,7 +2974,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
             // crescendo enquanto gera.
             item(key = "rei-parcial") {
                 Text(
-                    parcialRei,
+                    // Parcial com o mesmo
+                    // markdown do final
+                    // (Grupo 3 E): **negrito**
+                    // nao aparece cru.
+                    boldText(parcialRei),
                     style = ReiAnixTokens
                         .TypographyTokens.body.copy(
                             fontFamily =

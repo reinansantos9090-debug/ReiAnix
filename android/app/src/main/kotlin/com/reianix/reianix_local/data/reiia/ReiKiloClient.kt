@@ -883,6 +883,11 @@ object ReiKiloClient {
         }
         var vencedor: Candidato? = null
         var parcialVencedor = ""
+        // Parcial respeita o teto da
+        // pergunta (Grupo 3 E), igual ao
+        // texto final.
+        val tetoParcial = ReiRespostaCurta
+            .tetoCaracteres(clean)
         var ultimoProgressoMs = inicio
         var fins = 0
         var final: String? = null
@@ -897,8 +902,10 @@ object ReiKiloClient {
                 if (evento != null) {
                     when (evento) {
                         is EventoStream.Parcial -> {
-                            val limpo =
-                                sanitize(evento.texto)
+                            val limpo = sanitize(
+                                evento.texto,
+                                teto = tetoParcial,
+                            )
                             if (vencedor == null &&
                                 parcialValido(limpo)
                             ) {
@@ -928,8 +935,7 @@ object ReiKiloClient {
                             if (evento.candidato ==
                                 vencedor &&
                                 !limpo.isNullOrBlank() &&
-                                limpo.length >
-                                parcialVencedor.length
+                                limpo != parcialVencedor
                             ) {
                                 parcialVencedor = limpo
                                 ultimoProgressoMs =
@@ -2548,6 +2554,11 @@ object ReiKiloClient {
         }
         semThink = semThink.replace(
             Regex("(?i)</think>"), "",
+        )
+        // Marcador interno nunca aparece na
+        // tela, nem no parcial (Grupo 3 E).
+        semThink = semThink.replace(
+            Regex("""\[\[retenir:[^\]]*]]"""), "",
         )
         // Markdown renderizavel (QA 2026-12-27):
         // **negrito** pareado na mesma linha,

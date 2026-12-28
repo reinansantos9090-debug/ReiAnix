@@ -1287,6 +1287,9 @@ class AiLibraryGateway(
                     listOf("MOVIE")
                 } else emptyList(),
                 page = poolPage,
+                // Grupo 3 D: avoidGenres na
+                // consulta (genre_not_in).
+                avoidGenres = avoidGenres.toList(),
                         )
                     }
                 }.awaitAll()
@@ -3056,16 +3059,21 @@ class AiLibraryGateway(
         permitirAniList: Boolean = true,
         permitirKitsu: Boolean = true,
     ): List<AiAnimeCard> = coroutineScope {
-        cards.map { card ->
-            async {
-                enrichCard(
-                    card, language,
-                    permitirShikimori,
-                    permitirAniList,
-                    permitirKitsu,
-                )
-            }
-        }.awaitAll()
+        // Dedup do enrich (Grupo 3 E):
+        // placeholder resolvido nao duplica
+        // com o card ja resolvido da lista.
+        reiDedupCards(
+            cards.map { card ->
+                async {
+                    enrichCard(
+                        card, language,
+                        permitirShikimori,
+                        permitirAniList,
+                        permitirKitsu,
+                    )
+                }
+            }.awaitAll(),
+        )
     }
 
     private suspend fun enrichCard(
@@ -3097,8 +3105,20 @@ class AiLibraryGateway(
                 permitirShikimori,
             )
         }
+        // Capa so do Shikimori nao encerra o
+        // enrich (Grupo 3 E): identidade/
+        // capa da fonte propria ainda
+        // resolve; shikimori.one sozinho nao
+        // e remoteOk.
         val remoteOk = (card.coverUrls + listOfNotNull(card.coverUrl))
-            .any { validReiAnixArtworkHttpUrl(it) != null }
+            .mapNotNull(::validReiAnixArtworkHttpUrl)
+            .any {
+                !it.contains(
+                    "://shikimori.one/",
+                ) && !it.contains(
+                    "://www.shikimori.one/",
+                )
+            }
         val localOk = !card.coverPath.isNullOrBlank() &&
             deps.artworkService.isDecodableCoverFile(card.coverPath)
         val localPodre = !card.coverPath.isNullOrBlank() && !localOk
@@ -3119,9 +3139,10 @@ class AiLibraryGateway(
         ) {
             CoroutineScope(Dispatchers.IO).async {
                 try {
-                    ReiShikimoriCover.capa(
-                        card.title, card.year,
-                    )
+                    ReiShikimoriCover
+                        .capaComRating(
+                            card.title, card.year,
+                        )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -3177,17 +3198,45 @@ class AiLibraryGateway(
                 if (!ehKitsu) {
                     semPodre
                 } else {
-                    val fresh = buscarKitsuFallback(
-                        card.title, 4, language,
-                    )?.let {
-                        (it as? AiResult.Ok)?.value
-                    }?.firstOrNull { cand ->
-                        cand.title.equals(
-                            card.title, true,
-                        ) && (cand.coverUrls
-                            .isNotEmpty() ||
-                            ReiAnixAdultArtworkPolicy
-                                .blocked(cand.genres))
+                    // Norm + ano + ambiguidade
+                    // (Grupo 3 E): titulo exato
+                    // normalizado; sem ano no
+                    // card e candidatos de anos
+                    // diferentes, nenhum vence.
+                    val candidatosKitsu =
+                        buscarKitsuFallback(
+                            card.title, 4, language,
+                        )?.let {
+                            (it as? AiResult.Ok)?.value
+                        }.orEmpty().filter { cand ->
+                            reiTituloCardNorm(
+                                cand.title,
+                            ) == reiTituloCardNorm(
+                                card.title,
+                            ) && (cand.coverUrls
+                                .isNotEmpty() ||
+                                ReiAnixAdultArtworkPolicy
+                                    .blocked(
+                                        cand.genres,
+                                    ))
+                        }
+                    val fresh = when {
+                        candidatosKitsu.isEmpty() ->
+                            null
+                        card.year != null ->
+                            candidatosKitsu
+                                .firstOrNull {
+                                    it.year ==
+                                        card.year
+                                } ?: candidatosKitsu
+                                .filter {
+                                    it.year == null
+                                }.singleOrNull()
+                        candidatosKitsu
+                            .mapNotNull { it.year }
+                            .distinct().size > 1 ->
+                            null
+                        else -> candidatosKitsu.first()
                     }
                     if (fresh != null &&
                         ReiAnixAdultArtworkPolicy
@@ -3222,13 +3271,20 @@ class AiLibraryGateway(
                 listOfNotNull(proprio.coverUrl)
             ).mapNotNull(::validReiAnixArtworkHttpUrl)
             .distinct()
-        if (shikimori in atuais) return proprio
+        val shikimoriUrls = shikimori.urls
+            .mapNotNull(::validReiAnixArtworkHttpUrl)
+            .distinct()
+        if (shikimoriUrls.isEmpty() ||
+            shikimoriUrls.all { it in atuais }
+        ) return proprio
         // Shikimori logo apos a primeira (fonte
         // propria manda); sem capa propria, ele
-        // vira a capa do card preto.
-        val urls = listOfNotNull(
-            atuais.firstOrNull(),
-        ) + shikimori + atuais.drop(1)
+        // vira a capa do card preto. Cadeia
+        // completa: original antes preview.
+        val urls = (
+            listOfNotNull(atuais.firstOrNull()) +
+                shikimoriUrls + atuais.drop(1)
+            ).distinct()
         return proprio.copy(
             coverUrl = urls.firstOrNull(),
             coverUrls = urls,
@@ -3831,14 +3887,26 @@ class AiLibraryGateway(
             buscado: String,
             candidatos: List<AiAnimeCard>,
             anoBuscado: Int? = null,
-        ): AiAnimeCard? = candidatos
-            .filter {
+        ): AiAnimeCard? {
+            val casados = candidatos.filter {
                 !it.gone && casamentoPlaceholder(
                     buscado, it.title,
                     anoBuscado, it.year,
                 )
             }
-            .maxByOrNull {
+            // Guarda de ambiguidade (Grupo 3
+            // E): mesmo titulo normalizado em
+            // anos diferentes e busca sem ano
+            // = nenhum, nunca o primeiro.
+            if (anoBuscado == null &&
+                casados.groupBy {
+                    reiTituloCardNorm(it.title)
+                }.values.any { grupo ->
+                    grupo.mapNotNull { it.year }
+                        .distinct().size > 1
+                }
+            ) return null
+            return casados.maxByOrNull {
                 ReiIaFuzzy.titleScore(
                     buscado, it.title,
                 ) + if (
@@ -3850,6 +3918,7 @@ class AiLibraryGateway(
                     0.0
                 }
             }
+        }
 
         /**
          * Corrida do resolvedor: AniList,
@@ -3974,9 +4043,8 @@ class AiLibraryGateway(
                             pronto.copy(
                                 coverUrl =
                                     capaPronta.url,
-                                coverUrls = listOf(
-                                    capaPronta.url,
-                                ),
+                                coverUrls =
+                                    capaPronta.urls,
                             )
                         } else {
                             pronto
@@ -4006,7 +4074,7 @@ class AiLibraryGateway(
                     card.copy(
                         coverPath = null,
                         coverUrl = capa!!.url,
-                        coverUrls = listOf(capa!!.url),
+                        coverUrls = capa!!.urls,
                     )
                 } else {
                     // Sem identidade e sem prova

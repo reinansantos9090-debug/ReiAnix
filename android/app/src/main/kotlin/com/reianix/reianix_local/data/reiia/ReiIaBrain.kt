@@ -237,7 +237,7 @@ class ReiIaBrain(
             // provedor nao finge que preparou.
             if (!kiloToolMode &&
                 ReiRespostaCurta
-                    .segmentarNumeradas(rawQuestion)
+                    .segmentarTodas(rawQuestion)
                     .size < 2 &&
                 !ReiAcao.ehMultiPedido(
                     normalizeInformal(rawQuestion),
@@ -258,7 +258,7 @@ class ReiIaBrain(
             }
             if (!kiloToolMode &&
                 ReiRespostaCurta
-                    .segmentarNumeradas(rawQuestion)
+                    .segmentarTodas(rawQuestion)
                     .size < 2 &&
                 !ReiAcao.ehMultiPedido(
                     normalizeInformal(rawQuestion),
@@ -6107,8 +6107,12 @@ class ReiIaBrain(
                 card.genres.any { mesmoGenero(want, it) }
             }
         ) return false
+        // Excecao da tag negada (sem mecha
+        // nao barra Sci-Fi inteiro), menos
+        // no sem-violencia: ai Action/Horror
+        // saem de verdade (Grupo 3 D).
         if (card.genres.any { g ->
-                avoidedGenres(q).any {
+                avoidGenresRec(q).any {
                     mesmoGenero(it, g)
                 }
             }
@@ -6341,11 +6345,10 @@ class ReiIaBrain(
         }
         return ReiIaReply(
             text = resposta ?: (
-                "Pesquisei so " + onde +
-                    " e nao achei isso la. " +
-                    "Responda curto e direto, " +
-                    "sem inventar e sem usar " +
-                    "outra fonte."
+                "Pesquisei " + onde +
+                    " e não achei nada " +
+                    "confirmado lá. Não vou " +
+                    "inventar uma resposta."
                 ),
             chips = defaultChips(),
             originLabel = rotulo,
@@ -6819,7 +6822,7 @@ class ReiIaBrain(
                                         limit =
                                             quantidade,
                                         avoidGenres =
-                                            avoidedGenres(
+                                            avoidGenresRec(
                                                 q,
                                             ),
                                         extraGenres =
@@ -6851,6 +6854,15 @@ class ReiIaBrain(
                                             ReiFontes.fallbackKitsuPermitidoItem(
                                                 q, qTodaNorm,
                                             ),
+                                        // Complemento da
+                                        // multi com os
+                                        // mesmos filtros
+                                        // de tag do item.
+                                        tags = tagsOf(
+                                            q, null,
+                                        ),
+                                        avoidTags =
+                                            avoidTagsOf(q),
                                     )
                                 }
                             }.getOrNull()
@@ -7017,8 +7029,8 @@ class ReiIaBrain(
                 ),
             )
             append(
-                " Cada item em 2 a 4 frases " +
-                    "curtas e diretas, sem textao. " +
+                " Cada item em 1 a 2 frases " +
+                    "diretas, sem textao. " +
                     "Item de recomendacao: liste " +
                     "os titulos dos cards dele " +
                     "com motivo curto de cada um. " +
@@ -7076,9 +7088,8 @@ class ReiIaBrain(
             chips = defaultChips(),
             originLabel =
                 "Consulta aos provedores gratuitos",
-            cards = cardsTodos.distinctBy {
-                it.aniListId ?: it.title.lowercase()
-            }.take(REI_MAX_CARDS),
+            cards = reiDedupCards(cardsTodos)
+                .take(REI_MAX_CARDS),
             context = session.context.copy(
                 pendingSlot = null,
                 fallbackStreak = 0,
@@ -7106,7 +7117,7 @@ class ReiIaBrain(
         // todas na ordem (print: respondeu so
         // seinen e nada a ver).
         val itensNumerados = ReiRespostaCurta
-            .segmentarNumeradas(rawQuestion)
+            .segmentarTodas(rawQuestion)
         if (itensNumerados.size >= 2) {
             return multiNumeradaOnline(
                 itensNumerados, personality,
@@ -7356,14 +7367,13 @@ class ReiIaBrain(
             val instrucaoDireta =
                 if (tituloDireto != null) {
                     "Responda direto como Rei, " +
-                        "1 a 3 frases curtas, " +
+                        "2 a 3 frases médias, " +
                         "direto na primeira frase. " +
                         "Opiniao sobre o titulo " +
-                        "citado, motivo em uma " +
-                        "frase curta, " +
+                        "citado, motivo claro, " +
                         "sem oferecer " +
                         "alternativa que nao foi " +
-                        "pedida. Nao invente " +
+                        "pedida. Nunca invente " +
                         "personagens, nota, " +
                         "episodios, data ou status " +
                         "e nao afirme " +
@@ -7377,8 +7387,8 @@ class ReiIaBrain(
                     val tamanho = when {
                         quantidadeDireta <= 1 ->
                             "resposta direta em " +
-                                "1 a 3 frases curtas, " +
-                                "com motivo breve " +
+                                "2 a 3 frases médias, " +
+                                "com motivo claro " +
                                 "ligado ao criterio"
                         quantidadeDireta <= 3 ->
                             "lista objetiva, sem " +
@@ -7407,7 +7417,7 @@ class ReiIaBrain(
                         "vez, motivo ligado ao " +
                         "pedido, sem repetir " +
                         "titulo ja mostrado " +
-                        "nesta conversa. Nao " +
+                        "nesta conversa. Nunca " +
                         "invente personagens, " +
                         "nota, episodios, data " +
                         "ou status e nao " +
@@ -8284,6 +8294,39 @@ class ReiIaBrain(
             notificarCardsProntos(tool.cards)
             return comAcaoMulti(
                 tool.copy(text = respostaOpiniao),
+            )
+        }
+        // Fonte wiki exclusiva sem resultado
+        // (Grupo 3 F): retorno final local
+        // antes do kiloPerguntar, sem chamar
+        // provedor nem inventar. Padrao dos
+        // retornos antecipados acima.
+        if ((soWikipedia || soWikidata) &&
+            tool != null &&
+            tool.text.startsWith("Pesquisei ") &&
+            "não achei nada confirmado lá" in
+            tool.text
+        ) {
+            Log.i(
+                "ReiTurno",
+                "turnoMs=" +
+                    (System.currentTimeMillis() -
+                        inicioTurnoMs) +
+                    " wikiExclusivaSemResultado=true",
+            )
+            return comAcaoMulti(
+                tool.copy(
+                    chips = tool.chips.ifEmpty {
+                        defaultChips()
+                    },
+                    context = (
+                        tool.context
+                            ?: session.context
+                        ).copy(
+                        fallbackStreak = 0,
+                        pendingRequest = null,
+                    ),
+                ),
             )
         }
         // Cards finais ja conhecidos: capas
@@ -49129,7 +49172,15 @@ class ReiIaBrain(
                 // seq42: genero que so veio da tag negada sai
                 // do avoid ("sem mecha" exclui a tag Mecha no
                 // AniList, nao toda ficcao cientifica).
-                .filter { it !in avoidTagGenresOf(q) }
+                // Excecao do sem-violencia (Grupo
+                // 3 D): "sem gore/sangue/violencia"
+                // mantem Action/Horror fora, a
+                // tag Gore nao reabre o genero.
+                .filter {
+                    ReiRespostaCurta
+                        .pedeSemViolencia(q) ||
+                        it !in avoidTagGenresOf(q)
+                }
                 .toSet()
             val requestedQty = if (Regex("""-\d""").containsMatchIn(rawQuestion)) -1 else parseQuantity(q)
             if (requestedQty != null && requestedQty <= 0) {
@@ -54318,6 +54369,12 @@ class ReiIaBrain(
         "porrada" to "Action", "porradaria" to "Action",
         "gore" to "Horror", "sangue" to "Horror",
         "sangrento" to "Horror", "sangrenta" to "Horror",
+        "violencia" to "Horror",
+        "violento" to "Horror",
+        "violenta" to "Horror",
+        "morte" to "Drama", "mortes" to "Drama",
+        "tragedia" to "Drama",
+        "tragedias" to "Drama",
         "chororo" to "Drama",
         "suspirar" to "Romance", "suspiro" to "Romance",
         "apaixonado" to "Romance", "apaixonada" to "Romance",
@@ -54384,7 +54441,7 @@ class ReiIaBrain(
         // declaracao contam por ele, sem alternancia
         // paralela que o genero vizinho fura (O7).
         "kodomo" to "Slice of Life", "kodomos" to "Slice of Life",
-        "ecchi" to "Comedy", "ecchis" to "Comedy",
+        "ecchi" to "Ecchi", "ecchis" to "Ecchi",
         "horrors" to "Horror", "comedies" to "Comedy",
         "actions" to "Action", "fantasies" to "Fantasy",
         "mysteries" to "Mystery", "adventures" to "Adventure",
@@ -54437,6 +54494,22 @@ class ReiIaBrain(
         "magia" to ("Fantasy" to "Magic"),
         "culinaria" to ("Slice of Life" to "Food"),
         "artes marciais" to ("Action" to "Martial Arts"),
+        // Grupo 3 D: luta/morte/gore sao
+        // tag de verdade no AniList, com o
+        // genero proximo do lado.
+        "luta" to ("Action" to "Martial Arts"),
+        "lutas" to ("Action" to "Martial Arts"),
+        "porrada" to ("Action" to "Martial Arts"),
+        "morte" to ("Drama" to "Tragedy"),
+        "mortes" to ("Drama" to "Tragedy"),
+        "tragedia" to ("Drama" to "Tragedy"),
+        "tragedias" to ("Drama" to "Tragedy"),
+        "ninguem morre" to ("Drama" to "Tragedy"),
+        "gore" to ("Horror" to "Gore"),
+        "sangue" to ("Horror" to "Gore"),
+        "violencia" to ("Horror" to "Gore"),
+        "violento" to ("Horror" to "Gore"),
+        "violenta" to ("Horror" to "Gore"),
         "garota magica" to ("Fantasy" to "Mahou Shoujo"),
         "mahou shoujo" to ("Fantasy" to "Mahou Shoujo"),
         "magical girl" to ("Fantasy" to "Mahou Shoujo"),
@@ -54446,33 +54519,60 @@ class ReiIaBrain(
         Regex("""\b""" + Regex.escape(alias) + """\b""")
             .find(q)?.range?.first ?: -1
 
+    /** Tag negada no pedido: negacao antes
+     *  ou frase que ja e a negacao
+     *  ("ninguem morre" = sem tragedia,
+     *  nunca pedido de tragedia). */
+    private fun tagNegada(
+        q: String, alias: String,
+    ): Boolean {
+        val idx = tagHit(q, alias)
+        if (idx < 0) return false
+        return alias.startsWith("ninguem ") ||
+            negatedBefore(q, idx)
+    }
+
     /** Tags pedidas (positivas). [genre] filtra pelo genero
      *  proximo (pares: "2 mecha e 3 romance" nao cola Mecha
      *  no par de romance); null = todas as pedidas. */
     private fun tagsOf(q: String, genre: String?): List<String> =
         tagAliases.entries.filter { (alias, mapped) ->
             (genre == null || mapped.first == genre) &&
-                tagHit(q, alias).let { it >= 0 && !negatedBefore(q, it) }
+                tagHit(q, alias) >= 0 &&
+                !tagNegada(q, alias)
         }.map { it.value.second }.distinct()
 
     /** Tags negadas ("sem mecha"): exclui a tag, nao o genero. */
     private fun avoidTagsOf(q: String): List<String> =
         tagAliases.entries.filter { (alias, _) ->
-            tagHit(q, alias).let { it >= 0 && negatedBefore(q, it) }
+            tagNegada(q, alias)
         }.map { it.value.second }.distinct()
 
     /** Generos que so entraram no avoid pela tag negada. */
     private fun avoidTagGenresOf(q: String): Set<String> =
         tagAliases.entries.filter { (alias, _) ->
-            tagHit(q, alias).let { it >= 0 && negatedBefore(q, it) }
+            tagNegada(q, alias)
         }.map { it.value.first }.toSet()
+
+    /** Avoid de recomendacao: tag negada
+     *  exclui so a tag (genero proximo
+     *  sai do avoid), EXCETO sem-violencia
+     *  pedido, onde Action/Horror ficam
+     *  fora de verdade (Grupo 3 D). */
+    private fun avoidGenresRec(q: String): Set<String> =
+        if (ReiRespostaCurta.pedeSemViolencia(q)) {
+            avoidedGenres(q)
+        } else {
+            avoidedGenres(q) - avoidTagGenresOf(q)
+        }
 
     /** Rotulo pt do tema pedido ("mecha"), p/ entrega nao
      *  chamar mecha de ficcao cientifica generica. */
     private fun tagLabelOf(q: String, genre: String?): String? =
         tagAliases.entries.firstOrNull { (alias, mapped) ->
             (genre == null || mapped.first == genre) &&
-                tagHit(q, alias).let { it >= 0 && !negatedBefore(q, it) }
+                tagHit(q, alias) >= 0 &&
+                !tagNegada(q, alias)
         }?.key
 
     private fun genreOfSemHumor(q: String): String? =

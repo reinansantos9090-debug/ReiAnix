@@ -109,22 +109,33 @@ object ReiKitsuFallback {
         if (aniCards.isEmpty() ||
             kitsuCards.isEmpty()
         ) return aniCards
-        fun chave(titulo: String): String =
-            titulo.lowercase()
-                .replace(Regex("[^a-z0-9]+"), " ")
-                .trim()
         return aniCards.map { ani ->
             if (ReiAnixAdultArtworkPolicy
                     .blocked(ani.genres)
             ) {
                 return@map ani
             }
-            val kitsu = kitsuCards.firstOrNull {
-                chave(it.title) ==
-                    chave(ani.title) &&
-                    (it.year == null ||
-                        ani.year == null ||
-                        it.year == ani.year)
+            // Norm unica + ambiguidade de ano
+            // (Grupo 3 E): mesmo titulo com
+            // anos diferentes e card sem ano
+            // nao mistura capa de outra obra;
+            // ano conhecido casa o ano exato
+            // (ou candidato sem ano unico).
+            val candidatos = kitsuCards.filter {
+                reiTituloCardNorm(it.title) ==
+                    reiTituloCardNorm(ani.title)
+            }
+            val kitsu = when {
+                candidatos.isEmpty() -> null
+                ani.year != null ->
+                    candidatos.firstOrNull {
+                        it.year == ani.year
+                    } ?: candidatos
+                        .filter { it.year == null }
+                        .singleOrNull()
+                candidatos.mapNotNull { it.year }
+                    .distinct().size > 1 -> null
+                else -> candidatos.first()
             } ?: return@map ani
             if (ReiAnixAdultArtworkPolicy
                     .blocked(kitsu.genres)
@@ -180,16 +191,12 @@ object ReiKitsuFallback {
         principal: List<AiAnimeCard>,
         complemento: List<AiAnimeCard>,
         cap: Int,
-    ): List<AiAnimeCard> {
-        if (principal.size >= cap) {
-            return principal.take(cap)
-        }
-        val vistos = principal
-            .map { it.title.lowercase() }
-            .toMutableSet()
-        val extras = complemento.filter {
-            vistos.add(it.title.lowercase())
-        }
-        return (principal + extras).take(cap)
-    }
+    ): List<AiAnimeCard> =
+        // Dedup unico (Grupo 3 E):
+        // placeholder+resolvido e duplicado
+        // interno fundem e liberam vaga pro
+        // complemento; anos diferentes nao
+        // fundem. Principal primeiro.
+        reiDedupCards(principal + complemento)
+            .take(cap)
 }

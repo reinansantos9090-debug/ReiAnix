@@ -109,6 +109,81 @@ object ReiRespostaCurta {
     }
 
     /**
+     * Multi de verdade sem numeros (Grupo 3
+     * D): numerada manda; senao perguntas
+     * com "?" ou frases de pedido em
+     * sequencia viram itens 1..n na ordem,
+     * reusando completarNumeradas na saida.
+     * Frase solta de conversa/preferencia no
+     * meio barra (nao e multi): "quero
+     * romance. gosto de comedia" e um pedido
+     * so, e saudacao inicial curta sai.
+     */
+    fun segmentarTodas(
+        raw: String,
+    ): List<ItemNumerado> {
+        val numeradas = segmentarNumeradas(raw)
+        if (numeradas.size >= 2) return numeradas
+        // Frases com terminador preservado;
+        // quebra de linha tambem separa.
+        val frases = Regex(
+            """[^?.!;\n]+[?.!;]?""",
+        ).findAll(raw).map {
+            it.value.trim().replace(
+                Regex("\\s+"), " ",
+            )
+        }.filter { it.isNotBlank() }.toList()
+        if (frases.size < 2) return emptyList()
+        fun pedido(frase: String): Boolean {
+            if (frase.endsWith("?")) return true
+            val q = norm(frase)
+            return Regex(
+                "\\b(recomenda\\w*|indica\\w*|" +
+                    "sugere|sugira|" +
+                    "quero (um|uma|anime|animes)|" +
+                    "queria (um|uma|anime|animes)|" +
+                    "me passa|me manda|" +
+                    "me da|me fala|me conta|" +
+                    "mostra|traz|arruma|separa|" +
+                    "lista|vale a pena|compensa|" +
+                    "quantos|quantas|qual|quais|" +
+                    "quem|quando|onde|como|" +
+                    "por que|o que|explica|" +
+                    "compara|favorita\\w*|" +
+                    "segundo da lista|" +
+                    "terceiro da lista)\\b",
+            ).containsMatchIn(q)
+        }
+        var itens = frases
+        // Saudacao/intro curta sem pedido na
+        // frente nao vira item ("oi rei. ...").
+        if (itens.size >= 3 && !pedido(itens.first()) &&
+            itens.first().length <= 40
+        ) {
+            itens = itens.drop(1)
+        }
+        if (itens.size < 2 || itens.size > 8) {
+            return emptyList()
+        }
+        val perguntas = itens.count {
+            it.endsWith("?")
+        }
+        val pedidos = itens.count(::pedido)
+        // Perguntas "?" em sequencia ou frases
+        // todas de pedido; mistura com frase
+        // de conversa nao segmenta.
+        if (pedidos != itens.size) {
+            return emptyList()
+        }
+        if (perguntas == 0 && itens.size < 2) {
+            return emptyList()
+        }
+        return itens.mapIndexed { i, texto ->
+            ItemNumerado(i + 1, texto)
+        }
+    }
+
+    /**
      * "Sem violencia/gore/sangue" vira filtro
      * real SO quando a pessoa pedir (nao gosta,
      * nao quer, sem, nada de, odeia). Pedir
@@ -295,7 +370,7 @@ object ReiRespostaCurta {
      */
     fun ehFactualSimples(texto: String): Boolean {
         val pergunta = perguntaCruaDoPrompt(texto)
-        if (segmentarNumeradas(pergunta).size >= 2) {
+        if (segmentarTodas(pergunta).size >= 2) {
             return false
         }
         if (pedeDetalhe(pergunta) ||
@@ -325,7 +400,7 @@ object ReiRespostaCurta {
      * factual > explicacao > padrao. */
     fun tetoTokens(prompt: String): Int {
         val pergunta = perguntaCruaDoPrompt(prompt)
-        val itens = segmentarNumeradas(pergunta)
+        val itens = segmentarTodas(pergunta)
         return when {
             itens.size >= 2 -> (
                 TETO_TOKENS_MULTI_BASE +
@@ -349,7 +424,7 @@ object ReiRespostaCurta {
      * ordem de ramos do teto de tokens. */
     fun tetoCaracteres(prompt: String): Int {
         val pergunta = perguntaCruaDoPrompt(prompt)
-        val itens = segmentarNumeradas(pergunta)
+        val itens = segmentarTodas(pergunta)
         return when {
             itens.size >= 2 -> (
                 TETO_CHARS_MULTI_BASE +
@@ -494,16 +569,28 @@ object ReiRespostaCurta {
         val generos = card.genres.take(2)
             .map { ReiExportFixB.generosPt(listOf(it)) }
             .filter { it.isNotBlank() }
+        val nota = Regex("""([0-9]+[,.][0-9]+)""")
+            .find(card.scoreLabel.orEmpty())
+            ?.groupValues?.get(1)
         if (generos.isNotEmpty()) {
             val lista = when (generos.size) {
                 1 -> generos.single()
                 else -> generos.joinToString(" e ")
             }
-            return "Vale a pena, sim, se você curte $lista."
+            // Nota confirmada do card entra na
+            // segunda frase (Your Lie 8.6):
+            // opiniao 2 frases, sem inventar
+            // personagem/sinopse.
+            return if (nota != null) {
+                "Vale a pena, sim, se você " +
+                    "curte $lista. A nota no " +
+                    "catálogo é $nota, então é " +
+                    "bem avaliado pra quem " +
+                    "gosta do tema."
+            } else {
+                "Vale a pena, sim, se você curte $lista."
+            }
         }
-        val nota = Regex("""([0-9]+[,.][0-9]+)""")
-            .find(card.scoreLabel.orEmpty())
-            ?.groupValues?.get(1)
         return nota?.let {
             "A nota no catálogo é $it; pode valer a pena se o tema te interessa."
         }
