@@ -234,6 +234,86 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
+    fun totalDeEpisodiosSelecionaTituloCitadoMesmoComOutrosCards() {
+        val pergunta =
+            "Quantos episodios tem DARLING in the FRANXX?"
+        val outro = AiAnimeCard(
+            animeId = 0L,
+            title = "Horimiya",
+            aniListId = 22,
+            episodes = 13,
+        )
+        val kitsu = AiAnimeCard(
+            animeId = 0L,
+            title = "DARLING in the FRANXX",
+            detail = "Fonte: Kitsu · 24 episódios · Série",
+            episodes = 24,
+        )
+        assertEquals(
+            "Tem 24 episódios no total!",
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                pergunta, listOf(outro, kitsu),
+            ),
+        )
+        assertEquals(
+            "Ainda não tenho esse total confirmado.",
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                pergunta,
+                listOf(
+                    kitsu,
+                    kitsu.copy(
+                        detail = "Fonte: AniList · 70 episódios",
+                        aniListId = 44,
+                        episodes = 70,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun opiniaoSimplesUsaSomenteMetadadosDoCard() {
+        val card = AiAnimeCard(
+            animeId = 0L,
+            title = "DARLING in the FRANXX",
+            genres = listOf("Drama", "Mecha", "Romance"),
+            detail = "Fonte: Kitsu · 24 episódios · Série",
+            episodes = 24,
+        )
+        val resposta = ReiRespostaCurta.respostaOpiniaoConfirmada(
+            "DARLING in the FRANXX é bom?",
+            listOf(card),
+        )
+        assertEquals(
+            "Vale a pena, sim, se você curte Drama, Mecha.",
+            resposta,
+        )
+        // Pergunta com preferencia/restricao nao e reduzida
+        // a uma frase generica: continua no fluxo contextual.
+        assertEquals(
+            null,
+            ReiRespostaCurta.respostaOpiniaoConfirmada(
+                "Vale a pena se eu não gosto de romance?",
+                listOf(card),
+            ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta.respostaOpiniaoConfirmada(
+                "Quais são os personagens principais?",
+                listOf(card),
+            ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta.respostaOpiniaoConfirmada(
+                "DARLING in the FRANXX é bom?",
+                listOf(card.copy(genres = emptyList(), scoreLabel = null)),
+            ),
+        )
+    }
+
+    @Test
     fun sugestoesNaoRepetemAssuntosJaPerguntados() {
         val historico = listOf(
             ReiIaMessage("u1", true, "Quantos episodios tem DARLING in the FRANXX?"),
