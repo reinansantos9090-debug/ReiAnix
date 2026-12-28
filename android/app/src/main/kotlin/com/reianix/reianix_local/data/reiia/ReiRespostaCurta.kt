@@ -368,7 +368,7 @@ object ReiRespostaCurta {
     fun perguntaTotalEpisodios(pergunta: String): Boolean {
         val q = norm(pergunta)
         return Regex(
-            """\bquantos\s+(?:episodios?|eps?)\b|\b(?:numero|total)\s+de\s+episodios?\b|\bepisodios?\s+tem\b""",
+            """\bquantos\s+(?:episodios?|eps?)\b|\b(?:numero|total)\s+de\s+episodios?\b|\bepisodios?\s+tem\b|\btem\s+quantos\s+episodios?\b""",
         ).containsMatchIn(q)
     }
 
@@ -384,7 +384,7 @@ object ReiRespostaCurta {
         if (!perguntaTotalEpisodios(pergunta)) return null
         val card = cards.filterNot { it.gone }.singleOrNull()
             ?.takeIf { (it.aniListId ?: 0) > 0 }
-        val total = card?.episodesOrDetail
+        val total = card?.episodes?.takeIf { it > 0 }
         return if (card != null && total != null && total > 0) {
             "${card.title} tem $total episodios."
         } else {
