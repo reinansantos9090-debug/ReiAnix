@@ -8266,7 +8266,9 @@ class ReiIaBrain(
                 rawQuestion, it.cards,
             )
         }
-        if (respostaOpiniao != null && tool != null) {
+        if (respostaOpiniao != null && tool != null &&
+            diretoFalhouEmMs == null
+        ) {
             notificarCardsProntos(tool.cards)
             return comAcaoMulti(
                 tool.copy(text = respostaOpiniao),
