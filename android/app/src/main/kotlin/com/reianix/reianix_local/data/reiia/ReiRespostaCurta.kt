@@ -386,9 +386,9 @@ object ReiRespostaCurta {
             ?.takeIf { (it.aniListId ?: 0) > 0 }
         val total = card?.episodes?.takeIf { it > 0 }
         return if (card != null && total != null && total > 0) {
-            "${card.title} tem $total episodios."
+            "${card.title} tem $total episódios."
         } else {
-            "Ainda nao tenho o total de episodios confirmado para esse anime."
+            "Ainda não tenho o total de episódios confirmado para esse anime."
         }
     }
 
@@ -444,10 +444,10 @@ object ReiRespostaCurta {
                 if (!onde) sugestoes += "Onde assistir $titulo?"
                 if (!parecido) sugestoes += "Animes parecidos com $titulo"
                 if (!personagens) {
-                    sugestoes += "Quem sao os personagens principais de $titulo?"
+                    sugestoes += "Quem são os personagens principais de $titulo?"
                 }
-                if (!episodios) sugestoes += "Quantos episodios tem $titulo?"
-                if (!historia) sugestoes += "Como e a historia de $titulo?"
+                if (!episodios) sugestoes += "Quantos episódios tem $titulo?"
+                if (!historia) sugestoes += "Como é a história de $titulo?"
                 if (!opiniao) sugestoes += "Vale a pena assistir $titulo?"
             }
             return sugestoes.distinct().take(3)
@@ -455,7 +455,7 @@ object ReiRespostaCurta {
         if (disponiveis.size > 1) {
             if (!onde) sugestoes += "Onde assistir ${disponiveis.first().title}?"
             if (!parecido) sugestoes += "Animes parecidos com esses"
-            if (!episodios) sugestoes += "Quantos episodios tem ${disponiveis.first().title}?"
+            if (!episodios) sugestoes += "Quantos episódios tem ${disponiveis.first().title}?"
             return sugestoes.distinct().take(3)
         }
 
