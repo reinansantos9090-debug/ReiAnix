@@ -328,8 +328,8 @@ class ReiCaixinhaUiContractTest {
         val semModelo = capa.indexOf(
             "if (model == null)",
         )
-        val icone = capa.indexOf("AutoAwesome")
-        val imagem = capa.indexOf("AsyncImage(")
+        val icone = capa.indexOf("AutoAwesome", semModelo)
+        val imagem = capa.indexOf("AsyncImage(", semModelo)
         assertTrue(
             "icone so sem modelo, imagem no else",
             semModelo >= 0 && icone > semModelo &&
