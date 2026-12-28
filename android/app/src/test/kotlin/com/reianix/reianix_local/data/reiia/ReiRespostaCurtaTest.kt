@@ -174,8 +174,14 @@ class ReiRespostaCurtaTest {
     @Test
     fun tetoBaixoComExcecaoExplicacaoEMulti() {
         assertEquals(
-            900,
+            450,
             ReiRespostaCurta.tetoTokens(
+                "Pergunta atual: oi, tudo bem?",
+            ),
+        )
+        assertEquals(
+            650,
+            ReiRespostaCurta.tetoCaracteres(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
@@ -183,15 +189,15 @@ class ReiRespostaCurtaTest {
             ReiRespostaCurta.tetoTokens(
                 "qual a diferenca entre shounen " +
                     "e seinen?",
-            ) > 900,
+            ) > 450,
         )
         assertTrue(
             ReiRespostaCurta.tetoTokens(exatas28) >
-                900,
+                450,
         )
         assertTrue(
             ReiRespostaCurta
-                .tetoCaracteres(exatas28) > 1100,
+                .tetoCaracteres(exatas28) > 650,
         )
     }
 
@@ -435,12 +441,12 @@ class ReiRespostaCurtaTest {
                 "oi, tudo bem?",
             )
         assertEquals(
-            900,
+            450,
             ReiRespostaCurta
                 .tetoTokens(promptSimples),
         )
         assertEquals(
-            1100,
+            650,
             ReiRespostaCurta
                 .tetoCaracteres(promptSimples),
         )

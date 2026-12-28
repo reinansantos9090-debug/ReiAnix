@@ -133,6 +133,24 @@ class ReiIaBrain(
     // externo atual (tela mostra escrevendo).
     private var onKiloPartialAtual:
         ((String) -> Unit)? = null
+    // Cards finais conhecidos antes do provedor
+    // responder: a tela pre-carrega as capas
+    // enquanto o texto ainda nao chegou, pra
+    // mensagem e card aparecerem juntos.
+    private var onCardsReadyAtual:
+        ((List<AiAnimeCard>) -> Unit)? = null
+
+    private fun notificarCardsProntos(
+        cards: List<AiAnimeCard>,
+    ) {
+        val finais = cards.distinctBy {
+            it.aniListId ?: it.title.lowercase()
+        }.take(REI_MAX_CARDS)
+        if (finais.isEmpty()) return
+        runCatching {
+            onCardsReadyAtual?.invoke(finais)
+        }
+    }
     // pAZ juiz4: sem-ingles propaga pras partes
     // recursivas (clausula canonica sem a frase
     // nao reseta o filtro); turno novo reseta.
@@ -143,9 +161,13 @@ class ReiIaBrain(
         memories: List<String>,
         memoryEnabled: Boolean,
         onKiloPartial: ((String) -> Unit)? = null,
+        onCardsReady: ((List<AiAnimeCard>) -> Unit)? = null,
     ): ReiIaReply {
         if (onKiloPartial != null) {
             onKiloPartialAtual = onKiloPartial
+        }
+        if (onCardsReady != null) {
+            onCardsReadyAtual = onCardsReady
         }
         val detectado = Regex(
             // pBA juiz4': parafrase comum da
@@ -4972,6 +4994,125 @@ class ReiIaBrain(
         }
     }
 
+
+    /** Titulo citado em pergunta de opiniao
+     * ("Horimiya e bom?", "vale a pena indicar
+     * Made in Abyss pra ela?"): o card desse
+     * titulo acompanha a resposta, sem
+     * alternativa nao pedida. Genero/generico
+     * nao e titulo. */
+    private fun tituloCitadoOpiniao(q: String): String? {
+        val padroes = listOf(
+            Regex(
+                """vale a pena (?:indicar|assistir|ver|""" +
+                    """comecar)? ?(?:o |a )?(.+?)""" +
+                    """(?: pra (?:ela|ele|mim|voce|""" +
+                    """crianca|menina|menino)| para """ +
+                    """(?:ela|ele|mim|voce|crianca|""" +
+                    """menina|menino))?$""",
+            ),
+            Regex(
+                """^(.+?) (?:vale a pena|vale apena|""" +
+                    """compensa assistir)(?: .*)?$""",
+            ),
+            Regex(
+                """^(.+?) e bom(?: mesmo)?""" +
+                    """(?: pra .+| para .+)?$""",
+            ),
+            Regex(
+                """o que (?:voce )?acha (?:de|do|da) """ +
+                    """(?:o |a )?(.+)$""",
+            ),
+        )
+        for (padrao in padroes) {
+            val bruto = padrao.find(q)
+                ?.groupValues?.get(1)?.trim()
+                ?.removeSuffix("?")
+                ?.trim()
+                ?: continue
+            // Frase anterior nao e titulo: fica so
+            // o trecho depois do ultimo ponto.
+            val titulo = bruto
+                .substringAfterLast(". ")
+                .trim()
+                .removePrefix("o ")
+                .removePrefix("a ")
+                .trim()
+            if (titulo.length < 3 ||
+                titulo.split(" ").size > 10 ||
+                generosPedidos(titulo).isNotEmpty() ||
+                titulo in setOf(
+                    "esse", "essa", "isso", "ele",
+                    "ela", "voce",
+                ) ||
+                containsAny(
+                    titulo,
+                    "um anime", "uma anime",
+                    "esse anime", "essa anime",
+                    "reianix", "assistir",
+                    "indicar", "recomenda",
+                    "anime bom", "algo bom",
+                )
+            ) continue
+            return titulo
+        }
+        return null
+    }
+
+    /** Card e o titulo citado (nao alternativa):
+     * titulo igual/contido ou tokens todos. */
+    private fun cardDoTituloCitado(
+        card: AiAnimeCard,
+        titulo: String,
+    ): Boolean {
+        val cardNorm = normalizeInformal(card.title)
+        val tituloNorm = normalizeInformal(titulo)
+        if (cardNorm == tituloNorm ||
+            cardNorm.contains(tituloNorm) ||
+            tituloNorm.contains(cardNorm)
+        ) return true
+        val tokens = tituloNorm.split(" ")
+            .filter { it.length >= 3 }
+        return tokens.isNotEmpty() &&
+            tokens.all { it in cardNorm }
+    }
+
+    /** Opiniao sobre titulo citado: busca so
+     * esse titulo no AniList (padrao) e anexa
+     * 1 card compativel, sem alternativa. */
+    private suspend fun tituloCitadoToolReply(
+        titulo: String,
+    ): ReiIaReply {
+        val r = gateway.buscarAniList(
+            titulo, 4,
+            permitirFallbackKitsu = false,
+        )
+        val card = when (r) {
+            is AiResult.Ok -> r.value.firstOrNull {
+                cardDoTituloCitado(it, titulo)
+            }
+            else -> null
+        }
+        return ReiIaReply(
+            text = if (card != null) {
+                "O anime citado e ${card.title}. " +
+                    "Responda curto e direto sobre " +
+                    "ele, sem oferecer alternativa " +
+                    "que nao foi pedida."
+            } else {
+                "Nao confirmei esse titulo na " +
+                    "pesquisa. Responda curto e " +
+                    "direto, sem inventar e sem " +
+                    "oferecer alternativa que nao " +
+                    "foi pedida."
+            },
+            cards = listOfNotNull(card),
+            chips = defaultChips(),
+            originLabel = "Consulta ao AniList",
+            focusTitle = card?.title,
+        )
+    }
+
     private suspend fun kitsuToolReply(
         rawQuestion: String,
     ): ReiIaReply {
@@ -5776,6 +5917,61 @@ class ReiIaBrain(
                             "consegui responder ele " +
                             "agora."
                 }
+                tituloCitadoOpiniao(q) != null &&
+                    !pedidoKitsu(q) &&
+                    ReiFontes.fonteUnica(q) == null &&
+                    !ReiFontes.excluida(
+                        q,
+                        ReiFontes.FonteUnica.ANILIST,
+                    ) -> {
+                    // Titulo citado: 1 card AniList
+                    // dele, sem alternativa (print
+                    // Made in Abyss sem violencia).
+                    itensParaProvedor += item
+                    val titulo = tituloCitadoOpiniao(q)!!
+                    val tool = runCatching {
+                        tituloCitadoToolReply(titulo)
+                    }.getOrNull()
+                    val cards = tool?.cards.orEmpty()
+                    if (cards.isNotEmpty()) {
+                        listaAnterior = cards
+                        cardsTodos += cards
+                        dadosPorItem +=
+                            "[${item.numero}] Card do " +
+                            "titulo citado, sem " +
+                            "alternativa:\n" +
+                            cards.mapIndexed {
+                                i, card ->
+                                "- ${i + 1}. " +
+                                    card.title +
+                                    (card.year?.let {
+                                        " ($it)"
+                                    } ?: "") +
+                                    (card
+                                        .episodesOrDetail
+                                        ?.let {
+                                            ", $it " +
+                                                "episodios"
+                                        } ?: "") +
+                                    (card.scoreLabel
+                                        ?.let {
+                                            ", nota $it"
+                                        } ?: "") +
+                                    (if (card.genres
+                                            .isNotEmpty()
+                                    ) {
+                                        ", generos " +
+                                            card.genres
+                                                .take(4)
+                                                .joinToString(
+                                                    "/",
+                                                )
+                                    } else {
+                                        ""
+                                    })
+                            }.joinToString("\n")
+                    }
+                }
                 kiloPrecisaFerramenta(
                     item.texto, session,
                 ) -> {
@@ -5853,6 +6049,8 @@ class ReiIaBrain(
                                             c.releasingOnly,
                                         poucoConhecido =
                                             c.poucoConhecido,
+                                        permitirFallbackKitsu =
+                                            false,
                                     )
                             }.getOrNull()
                         ) {
@@ -5966,6 +6164,9 @@ class ReiIaBrain(
                     "Nao pule nenhum numero.",
             )
         }
+        // Capas pre-carregam enquanto o provedor
+        // responde; mensagem e card juntos.
+        notificarCardsProntos(cardsTodos)
         val resposta = if (
             itensParaProvedor.isEmpty() ||
             kiloTentado || !kiloEstaOnline()
@@ -6083,8 +6284,6 @@ class ReiIaBrain(
         val precisaWiki = precisaWikipedia(qNormFontes)
         val pesquisaExterna =
             ReiFontes.pesquisaExternaAnime(qNormFontes)
-        val pedidoKitsuSemSo =
-            pedidoKitsu(qNormFontes) && !soKitsu
         // Rota privada (rodada 3, juiz 4/Rei):
         // biblioteca/memoria/favoritos/historico/
         // contagem respondem LOCAL, sem provedor
@@ -6184,15 +6383,26 @@ class ReiIaBrain(
         ) {
             ReiIaReply(
                 text = "Consigo pesquisar no Kitsu " +
-                    "sim. AniList e Kitsu sao " +
-                    "pesquisados em paralelo; se " +
-                    "voce mandar so um deles, " +
-                    "respeito so a fonte pedida e " +
-                    "recomendo de la. Responda " +
-                    "curto e direto, sem explicar " +
-                    "demais.",
+                    "sim, quando voce pedir pelo " +
+                    "nome. Por padrao eu pesquiso " +
+                    "so no AniList; se voce mandar " +
+                    "so um deles, respeito so a " +
+                    "fonte pedida e recomendo de " +
+                    "la. Responda curto e direto, " +
+                    "sem explicar demais.",
                 chips = defaultChips(),
                 originLabel = "Consulta ao Kitsu",
+            )
+        } else if (
+            tituloCitadoOpiniao(qNormFontes) != null &&
+            !privadaTurno && !semAniList &&
+            !pedidoKitsu(qNormFontes) &&
+            fonteUnica == null
+        ) {
+            // Titulo citado: card AniList dele
+            // junto da resposta, sem alternativa.
+            tituloCitadoToolReply(
+                tituloCitadoOpiniao(qNormFontes)!!,
             )
         } else if (
             kiloPrecisaFerramenta(rawQuestion, session) ||
@@ -6211,22 +6421,21 @@ class ReiIaBrain(
             null
         }
 
-        // Desenho aprovado (2026-12-27) + B2/B3:
-        // AniList + Kitsu EM PARALELO sempre que a
-        // pergunta precisa de pesquisa externa de
-        // anime; Wikipedia/Wikidata SO quando
-        // precisar, com graca real dentro do
-        // deadline unico de ~9s desde o inicio do
-        // turno (extras em paralelo com o tempo
-        // restante, nunca somando sequencial).
-        // Precisa de wiki tambem dispara a pesquisa
-        // (definicao/autor/data puros). Base fora do
-        // escopo cancelavel dos extras: extra lento
+        // Ordem do Reinan (2026-12-27): AniList
+        // e a fonte padrao, Kitsu SO quando
+        // pedirem pelo nome (rota explicita
+        // acima), sem extra paralelo automatico.
+        // Wikipedia/Wikidata SO quando precisar
+        // ou pedidas, em paralelo com a principal
+        // dentro do deadline unico de ~9s desde
+        // o inicio do turno. Base fora do escopo
+        // cancelavel dos extras: extra lento
         // nunca derruba principal nem cards.
         // Conversa direta nao dispara busca.
         val precisaPesquisa = reusoCards == null && (
             kiloPrecisaFerramenta(rawQuestion, session) ||
                 pedidoKitsu(qNormFontes) ||
+                tituloCitadoOpiniao(qNormFontes) != null ||
                 fonteUnica != null || precisaWiki ||
                 privadaTurno
             )
@@ -6236,8 +6445,6 @@ class ReiIaBrain(
                 System.currentTimeMillis())
                 .coerceAtLeast(1L)
         var extrasFontes = ""
-        var kitsuCardsFontes: List<AiAnimeCard> =
-            emptyList()
         // Privada nem entra no escopo de pesquisa:
         // extras todos barrados e timeout da base
         // nao pode trocar a resposta local completa
@@ -6251,8 +6458,6 @@ class ReiIaBrain(
                 val principal = async {
                     ferramentaPrincipal()
                 }
-                val generosFontes =
-                    generosPedidos(qNormFontes).toList()
                 val tituloFontes =
                     tituloVivoConversa(session)
                 // Termo wiki (B3): explicito vence
@@ -6261,175 +6466,6 @@ class ReiIaBrain(
                 val termoWiki = ReiFontes.termoWiki(
                     qNormFontes, tituloFontes,
                 )
-                // Titulo do extra (rodada 3, juiz
-                // 2): explicito da pergunta, ou foco
-                // vivo so em fato/comunidade. Sem
-                // genero e sem titulo, extra nao
-                // entra (nada de trending no escuro
-                // em fato/comunidade/recomendacao
-                // generica).
-                val tituloExtra =
-                    ReiFontes.tituloFato(qNormFontes)
-                        ?: tituloFontes?.takeIf {
-                            containsAny(
-                                qNormFontes,
-                                "nota", "sinopse",
-                                "comunidade", "review",
-                                "forum", "feed",
-                                "protagonista",
-                                "personagem", "estudio",
-                                "episodios",
-                                "temporadas",
-                                "vale a pena",
-                                "esse anime",
-                                "essa anime",
-                            )
-                        }
-                // Kitsu extra (B5): so pesquisa
-                // externa de anime, nunca biblioteca/
-                // memoria/ajuda local/definicao pura.
-                // Titulo citado em vale-a-pena/
-                // indicar: extra por genero vira
-                // alternativa nao pedida (print
-                // Made in Abyss); extra so pelo
-                // titulo citado, como card.
-                val tituloCitadoValeAPena =
-                    containsAny(
-                        qNormFontes,
-                        "vale a pena", "vale indicar",
-                        "vale a pena indicar",
-                        "compensa indicar",
-                        "indicar pra", "indicar para",
-                    ) && tituloExtra != null
-                val kitsuExtra = async {
-                    if (fonteUnica != null ||
-                        privadaTurno ||
-                        pedidoKitsu(qNormFontes) ||
-                        semAniList ||
-                        !pesquisaExterna ||
-                        semKitsu
-                    ) {
-                        null
-                    } else {
-                        runCatching {
-                            val c = recConstraints(
-                                qNormFontes,
-                            )
-                            when {
-                                generosFontes
-                                    .isNotEmpty() &&
-                                    !tituloCitadoValeAPena ->
-                                    gateway
-                                        .recomendarKitsu(
-                                        genre =
-                                            generosFontes
-                                                .first(),
-                                        extraGenres =
-                                            generosFontes
-                                                .drop(1),
-                                        limit = 3,
-                                        avoidGenres =
-                                            avoidedGenres(
-                                                qNormFontes,
-                                            ),
-                                        maxEpisodes =
-                                            c.maxEpisodes,
-                                        minEpisodes =
-                                            c.minEpisodes,
-                                        noMovies =
-                                            c.noMovies,
-                                        movieOnly =
-                                            c.movieOnly,
-                                        yearFrom =
-                                            c.yearFrom,
-                                        yearTo = c.yearTo,
-                                        minScore =
-                                            c.minScore,
-                                        maxScore =
-                                            c.maxScore,
-                                        finishedOnly =
-                                            c.finishedOnly,
-                                        releasingOnly =
-                                            c.releasingOnly,
-                                    )
-                                !tituloExtra
-                                    .isNullOrBlank() ->
-                                    gateway.buscarKitsu(
-                                        tituloExtra, 3,
-                                    )
-                                else -> null
-                            }
-                        }.getOrNull()
-                    }
-                }
-                // Pedido Kitsu sem "so" (B4): cards
-                // sao do Kitsu (fonte pedida); AniList
-                // pesquisa em paralelo como extra e
-                // nunca substitui o card do Kitsu.
-                val anilistExtra = async {
-                    if (!pedidoKitsuSemSo ||
-                        privadaTurno ||
-                        semAniList
-                    ) {
-                        null
-                    } else {
-                        runCatching {
-                            val c = recConstraints(
-                                qNormFontes,
-                            )
-                            when {
-                                generosFontes
-                                    .isNotEmpty() &&
-                                    !tituloCitadoValeAPena ->
-                                    gateway
-                                        .recomendarAniList(
-                                        genre =
-                                            generosFontes
-                                                .first(),
-                                        limit = 3,
-                                        avoidGenres =
-                                            avoidedGenres(
-                                                qNormFontes,
-                                            ),
-                                        extraGenres =
-                                            generosFontes
-                                                .drop(1),
-                                        yearFrom =
-                                            c.yearFrom,
-                                        yearTo = c.yearTo,
-                                        minScore =
-                                            c.minScore,
-                                        maxScore =
-                                            c.maxScore,
-                                        minEpisodes =
-                                            c.minEpisodes,
-                                        maxEpisodes =
-                                            c.maxEpisodes,
-                                        movieOnly =
-                                            c.movieOnly,
-                                        noMovies =
-                                            c.noMovies,
-                                        finishedOnly =
-                                            c.finishedOnly,
-                                        releasingOnly =
-                                            c.releasingOnly,
-                                        poucoConhecido =
-                                            c.poucoConhecido,
-                                        permitirFallbackKitsu =
-                                            false,
-                                    )
-                                !tituloExtra
-                                    .isNullOrBlank() ->
-                                    gateway.buscarAniList(
-                                        tituloExtra, 3,
-                                        permitirFallbackKitsu =
-                                            false,
-                                    )
-                                else -> null
-                            }
-                        }.getOrNull()
-                    }
-                }
                 // Exclusao por fonte (B3): sem
                 // Wikipedia ainda entra Wikidata e
                 // vice-versa.
@@ -6516,54 +6552,11 @@ class ReiIaBrain(
                             restantePesquisaMs(),
                         ) { extra.await() }
                     }
-                val kc = when (
-                    val r = aguardarExtra(kitsuExtra)
-                ) {
-                    is AiResult.Ok -> r.value
-                    else -> emptyList()
-                }
-                val aniExtraCards = when (
-                    val r = aguardarExtra(anilistExtra)
-                ) {
-                    is AiResult.Ok -> r.value
-                    else -> emptyList()
-                }
                 val wikiTxt = aguardarExtra(wikiExtra)
                 val wikidataTxt =
                     aguardarExtra(wikidataExtra)
-                kitsuExtra.cancel()
-                anilistExtra.cancel()
                 wikiExtra.cancel()
                 wikidataExtra.cancel()
-                extrasFontes = buildString {
-                    // Extra so entra como card
-                    // compativel anexado, nunca
-                    // lista falavel de titulos nem
-                    // citacao de fonte/pesquisa
-                    // paralela sem pedido.
-                    if (kc.isNotEmpty()) {
-                        appendLine(
-                            "Dado extra interno do " +
-                                "Kitsu: ha card " +
-                                "compativel anexado; " +
-                                "nao cite fonte nem " +
-                                "pesquisa paralela e " +
-                                "nao liste titulo fora " +
-                                "dos cards.",
-                        )
-                    }
-                    if (aniExtraCards.isNotEmpty()) {
-                        appendLine(
-                            "Dado extra interno do " +
-                                "AniList: nao " +
-                                "substitui os cards " +
-                                "do Kitsu pedidos; " +
-                                "recomende dos cards " +
-                                "do Kitsu, sem citar " +
-                                "fonte nem listar " +
-                                "titulo fora dos cards.",
-                        )
-                    }
                     wikiTxt?.takeIf {
                         it.isNotBlank()
                     }?.let {
@@ -6575,7 +6568,6 @@ class ReiIaBrain(
                         appendLine(it.take(400))
                     }
                 }.trim()
-                kitsuCardsFontes = kc
                 base
             }
         }
@@ -6598,6 +6590,7 @@ class ReiIaBrain(
         // filtro abaixo, sem pesquisar tudo de novo.
         if (tool != null && !privadaTurno &&
             !semAniList &&
+            tituloCitadoOpiniao(qNormFontes) == null &&
             !pedidoKitsu(qNormFontes) &&
             (fonteUnica == null || soAniList) &&
             tool.cards.none {
@@ -6654,7 +6647,7 @@ class ReiIaBrain(
                             poucoConhecido =
                                 c.poucoConhecido,
                             permitirFallbackKitsu =
-                                !soAniList && !semKitsu,
+                                false,
                         )
                     }
                 ) {
@@ -6704,13 +6697,23 @@ class ReiIaBrain(
         // Card incompatível sai e o texto da
         // ferramenta e regenerado sem o titulo
         // removido (Kilo nao cita o errado).
+        // Excecao: card do titulo citado fica
+        // junto da resposta mesmo se o veredito
+        // for nao (ex.: sem violencia), sem
+        // alternativa no lugar dele.
+        val tituloCitadoTurno =
+            tituloCitadoOpiniao(qNormFontes)
+        fun cardFica(card: AiAnimeCard): Boolean =
+            cardCompativelPedido(card, rawQuestion) ||
+                (tituloCitadoTurno != null &&
+                    cardDoTituloCitado(
+                        card, tituloCitadoTurno,
+                    ))
         if (tool != null && !privadaTurno &&
-            tool.cards.any {
-                !cardCompativelPedido(it, rawQuestion)
-            }
+            tool.cards.any { !cardFica(it) }
         ) {
             val bons = tool.cards.filter {
-                cardCompativelPedido(it, rawQuestion)
+                cardFica(it)
             }
             tool = tool.copy(
                 cards = bons,
@@ -6779,55 +6782,21 @@ class ReiIaBrain(
                 )
             }
         }
-        // Fontes paralelas (Kitsu/Wikipedia/
-        // Wikidata) entram no dado do Kilo depois
-        // dos filtros; card do Kitsu so se o
-        // AniList nao trouxe card compativel e o
-        // card do Kitsu tambem e compativel.
+        // Wikipedia/Wikidata (so quando precisar
+        // ou pedidas) entram no dado do Kilo
+        // depois dos filtros; Kitsu nao entra
+        // como extra automatico.
         if (!privadaTurno &&
-            (extrasFontes.isNotBlank() ||
-                kitsuCardsFontes.isNotEmpty())
+            extrasFontes.isNotBlank()
         ) {
-            // B5: card extra nao preenche ferramenta
-            // local/privada nem fonte unica.
-            val ferramentaLocal = tool != null && (
-                ReiFontes.rotaPrivada(qNormFontes) ||
-                    fonteUnica != null ||
-                    sourceLabelPrivado(
-                        tool.sourceLabel,
-                    ) ||
-                    tool.memoryProposal != null ||
-                    tool.memorySave != null ||
-                    tool.memoryDismiss != null ||
-                    tool.memoryForget != null ||
-                    (tool.cards.isNotEmpty() &&
-                        tool.cards.all {
-                            it.animeId > 0 &&
-                                it.aniListId == null
-                        })
-                )
-            val kitsuBons = if (ferramentaLocal) {
-                emptyList()
-            } else {
-                kitsuCardsFontes.filter {
-                    cardCompativelPedido(it, rawQuestion)
-                }
-            }
             tool = when {
-                tool == null && extrasFontes.isBlank() ->
-                    null
                 tool == null -> ReiIaReply(
                     text = extrasFontes,
                     chips = defaultChips(),
-                    cards = kitsuBons,
                 )
                 else -> tool.copy(
                     text = extrasFontes +
-                        if (extrasFontes.isBlank()) ""
-                        else "\n" + tool.text.trim(),
-                    cards = tool.cards.ifEmpty {
-                        kitsuBons
-                    },
+                        "\n" + tool.text.trim(),
                 )
             }
         }
@@ -6841,6 +6810,7 @@ class ReiIaBrain(
         // pelos novos; sem pool novo, mantem.
         if (tool != null && tool.cards.isNotEmpty() &&
             !privadaTurno && !semAniList &&
+            tituloCitadoOpiniao(qNormFontes) == null &&
             reusoCards == null &&
             !pedidoKitsu(qNormFontes) &&
             (fonteUnica == null || soAniList) &&
@@ -6914,7 +6884,7 @@ class ReiIaBrain(
                             poucoConhecido =
                                 cRot.poucoConhecido,
                             permitirFallbackKitsu =
-                                !soAniList && !semKitsu,
+                                false,
                         )
                     }
                 ) {
@@ -7033,6 +7003,12 @@ class ReiIaBrain(
                     ?: session.context,
             )
         }
+        // Cards finais ja conhecidos: capas
+        // pre-carregam enquanto o provedor
+        // responde, mensagem e card juntos.
+        notificarCardsProntos(
+            tool?.cards.orEmpty(),
+        )
         val resposta = kiloPerguntar(
             rawQuestion, session, tool,
         )?.let {

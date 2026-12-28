@@ -310,8 +310,12 @@ class ReiIaBrainHarnessTest {
         aniListId: Int,
         limit: Int,
         tituloFallback: String?,
+        permitirFallbackKitsu: Boolean,
     ): AiResult<List<AiPersonagem>> = run {
         calls += "personagens:$aniListId"
+        if (!permitirFallbackKitsu) {
+            calls += "personagensSemFallbackKitsu"
+        }
         if (failPersonagens) AiResult.Failure("harness personagens fora")
         else AiResult.Ok(personagens.take(limit))
     }
@@ -1933,16 +1937,16 @@ class ReiIaBrainHarnessTest {
         println("HARNESS kilo-responde-tudo PASS")
     }
 
-    // Desenho aprovado 2026-12-27: AniList+Kitsu
-    // em paralelo sempre que pesquisa; Wikipedia/
-    // Wikidata so quando precisar (definicao,
-    // autor/criador/data, pedida pelo nome) e sem
-    // travar; so AniList = sem Kitsu/wiki; so
-    // Kitsu = so Kitsu. Provedor falhando nunca
-    // vira template local online e a resposta
-    // completa nao e cortada em 420.
+    // Ordem do Reinan 2026-12-27: AniList e a
+    // fonte padrao, Kitsu so quando pedirem pelo
+    // nome, sem extra paralelo automatico;
+    // Wikipedia/Wikidata so quando precisar
+    // (definicao, autor/criador/data, pedida
+    // pelo nome); so AniList = sem Kitsu/wiki;
+    // so Kitsu = so Kitsu. Provedor falhando
+    // nunca vira template local online.
     @Test
-    fun `anilist kitsu paralelo wiki so quando precisa`() {
+    fun `anilist padrao kitsu so pedido wiki quando precisa`() {
         ReiParaphraseHybrid.init(
             RuntimeEnvironment.getApplication(),
         )
@@ -1996,21 +2000,25 @@ class ReiIaBrainHarnessTest {
                 "O que você indica e por quê?",
         )
         assertTrue(
-            "kitsu paralelo: ${gw.calls}",
-            gw.calls.any {
-                it.startsWith("recomendarKitsu:")
+            "sem kitsu default: ${gw.calls}",
+            gw.calls.none {
+                it.startsWith("recomendarKitsu:") ||
+                    it.startsWith("buscarKitsu:")
             },
         )
         // Recomendacao comum nao precisa de wiki:
-        // AniList+Kitsu paralelo, wiki fora.
+        // AniList padrao, Kitsu e wiki fora.
         assertTrue(
             "wiki nao precisa: $fontesWiki",
             fontesWiki.isEmpty(),
         )
         assertTrue(
-            "extras no prompt",
-            prompts.last().contains("Kitsu") &&
-                !prompts.last().contains("wikipedia"),
+            "fonte padrao no prompt",
+            prompts.last().contains(
+                "AniList e a fonte padrao",
+            ) && prompts.last().contains(
+                "Kitsu so quando pedirem pelo nome",
+            ),
         )
         assertTrue(
             "sem corte 420: ${r.text.length}",
@@ -2078,9 +2086,10 @@ class ReiIaBrainHarnessTest {
             ),
         )
         assertTrue(
-            "kitsu paralelo com wiki: ${gwWiki.calls}",
-            gwWiki.calls.any {
-                it.startsWith("recomendarKitsu:")
+            "sem kitsu com wiki: ${gwWiki.calls}",
+            gwWiki.calls.none {
+                it.startsWith("recomendarKitsu:") ||
+                    it.startsWith("buscarKitsu:")
             },
         )
 
@@ -2102,7 +2111,7 @@ class ReiIaBrainHarnessTest {
             ),
         )
         assertTrue(falha.cards.isNotEmpty())
-        println("HARNESS fontes-paralelo-wiki PASS")
+        println("HARNESS anilist-padrao-wiki PASS")
     }
 
     // Rodada 2 bloqueantes QA/Juiz/Rei (B2-B6):
@@ -2295,8 +2304,8 @@ class ReiIaBrainHarnessTest {
             fontesWiki.all { it.first == "isekai" },
         )
 
-        // B4: pedido Kitsu sem "so": cards do Kitsu,
-        // AniList extra em paralelo sem substituir.
+        // Pedido Kitsu pelo nome sem "so": cards
+        // do Kitsu, sem AniList extra paralelo.
         val gwPedidoKitsu = FakeGateway()
         fontesWiki.clear()
         val rPedido = ask(
@@ -2305,9 +2314,12 @@ class ReiIaBrainHarnessTest {
                 "romance curto de la",
         )
         assertTrue(
-            "pedido kitsu anilist extra: ${gwPedidoKitsu.calls}",
-            gwPedidoKitsu.calls.any {
-                it.startsWith("recomendarAniList:")
+            "pedido kitsu sem anilist extra: ${gwPedidoKitsu.calls}",
+            gwPedidoKitsu.calls.none {
+                it.startsWith("recomendarAniList:") ||
+                    it.startsWith("buscarAniList:")
+            } && gwPedidoKitsu.calls.any {
+                it.startsWith("recomendarKitsu:")
             },
         )
         assertTrue(
@@ -2317,8 +2329,8 @@ class ReiIaBrainHarnessTest {
                     it.title == "Anime do Kitsu"
                 },
         )
-        assertTrue(
-            "extra anilist nao substitui no prompt",
+        assertFalse(
+            "sem extra anilist no prompt",
             prompts.last().contains(
                 "nao substitui os cards do Kitsu",
             ),
@@ -2500,24 +2512,33 @@ class ReiIaBrainHarnessTest {
             semKitsu(gw),
         )
 
-        // Negacao fonte unica: nao restringe,
-        // as duas fontes pesquisam.
-        for (q in listOf(
+        // Negacao fonte unica: "nao so anilist"
+        // volta ao padrao AniList sem Kitsu
+        // automatico; "sem ser so kitsu" com
+        // Kitsu nomeado segue a rota explicita.
+        gw = FakeGateway()
+        ask(
+            gw,
             "nao quero so anilist, me recomenda um romance curto",
+        )
+        assertTrue(
+            "negacao anilist padrao sem kitsu: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarAniList:") ||
+                    it.startsWith("buscarAniList:")
+            } && semKitsu(gw),
+        )
+        gw = FakeGateway()
+        ask(
+            gw,
             "me recomenda um romance curto sem ser so kitsu",
-        )) {
-            gw = FakeGateway()
-            ask(gw, q)
-            assertTrue(
-                "negacao nao restringe: $q ${gw.calls}",
-                gw.calls.any {
-                    it.startsWith("recomendarAniList:") ||
-                        it.startsWith("buscarAniList:")
-                } && gw.calls.any {
-                    it.startsWith("recomendarKitsu:")
-                },
-            )
-        }
+        )
+        assertTrue(
+            "kitsu nomeado rota explicita: ${gw.calls}",
+            gw.calls.any {
+                it.startsWith("recomendarKitsu:")
+            },
+        )
 
         // Exclusao sem X: principal+fallback+extra.
         gw = FakeGateway()
@@ -2568,8 +2589,8 @@ class ReiIaBrainHarnessTest {
         fontesWiki.clear()
         ask(gw, "quem e o protagonista de frieren")
         assertTrue(
-            "protagonista extra kitsu titulo: ${gw.calls}",
-            gw.calls.any { it == "buscarKitsu:frieren" },
+            "protagonista sem kitsu automatico: ${gw.calls}",
+            semKitsu(gw),
         )
         assertTrue(
             "protagonista sem wiki: $fontesWiki",
@@ -2631,8 +2652,8 @@ class ReiIaBrainHarnessTest {
             "historico genero externo: ${gw.calls}",
             prompts.size > promptsAntesHist &&
                 gw.calls.any {
-                    it.startsWith("recomendarKitsu:")
-                },
+                    it.startsWith("recomendarAniList:")
+                } && semKitsu(gw),
         )
 
         // Detail sem status biblioteca no prompt.
@@ -3320,6 +3341,106 @@ class ReiIaBrainHarnessTest {
             prompts.last().contains("curto e direto"),
         )
         println("HARNESS kitsu-pedido PASS")
+    }
+
+    // Titulo citado: card AniList junto da
+    // mensagem (onCardsReady antes do provedor
+    // responder, pra capa pre-carregar) e sem
+    // alternativa nao pedida.
+    @Test
+    fun `titulo citado card junto sem alternativa`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val cardsProntos = mutableListOf<String>()
+        var provedorViuCards = false
+        fun ask(
+            gw: FakeGateway, q: String,
+        ) = runBlocking {
+            ReiIaBrain(
+                gw,
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = {
+                    provedorViuCards =
+                        cardsProntos.isNotEmpty()
+                    "Resposta curta do Rei."
+                },
+                kiloOnline = { true },
+            ).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+                onCardsReady = { cards ->
+                    cardsProntos += cards.map {
+                        it.title
+                    }
+                },
+            )
+        }
+        val gw = FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(
+                0, "Horimiya", 2021,
+                listOf("Romance"), "8,2",
+                aniListId = 124080, episodes = 13,
+            ),
+        )
+        val r = ask(gw, "Horimiya é bom?")
+        assertEquals(
+            listOf("Horimiya"),
+            r.cards.map { it.title },
+        )
+        assertTrue(
+            "cards prontos antes do provedor",
+            provedorViuCards &&
+                cardsProntos.contains("Horimiya"),
+        )
+        assertTrue(
+            "horimiya sem kitsu: ${gw.calls}",
+            gw.calls.none {
+                it.startsWith("recomendarKitsu:") ||
+                    it.startsWith("buscarKitsu:")
+            },
+        )
+
+        // Made in Abyss sem violencia: card so
+        // dele, nunca No Game No Life/alternativa.
+        cardsProntos.clear()
+        val gw2 = FakeGateway()
+        gw2.buscarExtra = listOf(
+            AiAnimeCard(
+                0, "Made in Abyss", 2017,
+                listOf("Adventure", "Drama"),
+                "8,6",
+                detail = "13 episódios · " +
+                    "violencia pesada",
+                aniListId = 97986, episodes = 13,
+            ),
+            AiAnimeCard(
+                0, "No Game No Life", 2014,
+                listOf("Adventure", "Comedy"),
+                "8,1",
+                aniListId = 19815, episodes = 12,
+            ),
+        )
+        val r2 = ask(
+            gw2,
+            "Minha irmã gosta de magia e desenho " +
+                "bonito, mas não gosta de " +
+                "violência. Vale a pena indicar " +
+                "Made in Abyss pra ela?",
+        )
+        assertEquals(
+            listOf("Made in Abyss"),
+            r2.cards.map { it.title },
+        )
+        assertFalse(
+            r2.cards.any {
+                it.title == "No Game No Life"
+            },
+        )
+        println("HARNESS titulo-citado-card PASS")
     }
 
     @Test

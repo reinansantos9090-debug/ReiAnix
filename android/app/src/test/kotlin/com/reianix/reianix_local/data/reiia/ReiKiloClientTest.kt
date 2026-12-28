@@ -642,9 +642,61 @@ class ReiKiloClientTest {
         val sistema = ReiKiloClient.SYSTEM_PROMPT_CURTO
         assertTrue(sistema.contains("equipe do Reinan"))
         assertTrue(sistema.contains("não é streaming"))
-        assertTrue(sistema.contains("em paralelo"))
+        assertTrue(
+            sistema.contains("AniList é a fonte padrão"),
+        )
+        assertTrue(
+            sistema.contains(
+                "Kitsu só quando pedirem pelo nome",
+            ),
+        )
         assertTrue(sistema.contains("só a fonte pedida"))
+        val principal = ReiKiloClient.SYSTEM_PROMPT
+        assertTrue(
+            principal.contains("AniList é a fonte padrão"),
+        )
+        assertTrue(
+            principal.contains(
+                "Kitsu só quando pedirem pelo nome",
+            ),
+        )
+        assertFalse(
+            principal.contains("pesquisados em paralelo"),
+        )
         assertTrue(sistema.contains("Wikipedia"))
+    }
+
+
+    @Test
+    fun sanitizeVazamentoMetaDuplicacaoEAsterisco() {
+        // Vazamento meta em ingles sai, fala fica.
+        assertEquals(
+            "Horimiya é bom e leve.",
+            ReiKiloClient.sanitize(
+                "Horimiya é bom e leve. " +
+                    "Ensure no markdown. No extra text.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Ensure no markdown, no extra text",
+            ),
+        )
+        // Aspas + mesma resposta duplicada.
+        assertEquals(
+            "Horimiya é bom. Vale a pena.",
+            ReiKiloClient.sanitize(
+                "\"Horimiya é bom. Vale a pena.\" " +
+                    "Horimiya é bom. Vale a pena.",
+            ),
+        )
+        // Asterisco markdown sai.
+        assertEquals(
+            "Eu indico Horimiya.",
+            ReiKiloClient.sanitize(
+                "Eu indico *Horimiya*.",
+            ),
+        )
     }
 
     @Test

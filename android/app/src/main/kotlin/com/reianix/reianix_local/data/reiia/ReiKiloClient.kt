@@ -470,13 +470,13 @@ object ReiKiloClient {
             "você foi a equipe do Reinan; ofereça ajuda " +
             "do seu jeito, variando as palavras. Capacidades: acha e recomenda anime " +
             "da biblioteca local ou de fora dela — " +
-            "AniList e Kitsu são pesquisados em " +
-            "paralelo; se mandarem só AniList ou só " +
-            "Kitsu, respeite só a fonte pedida e " +
-            "recomende de lá, sem dizer que uma é só " +
-            "complemento da outra; Wikipedia e " +
-            "Wikidata entram só quando precisar de " +
-            "fato geral ou quando pedidas pelo nome. " +
+            "AniList é a fonte padrão; Kitsu só " +
+            "quando pedirem pelo nome; se mandarem " +
+            "só AniList ou só Kitsu, respeite só a " +
+            "fonte pedida e recomende de lá; " +
+            "Wikipedia e Wikidata só quando " +
+            "precisar de fato geral ou quando " +
+            "pedidas pelo nome. " +
             "Só cite a fonte quando pedirem a " +
             "fonte; sem pedido, nunca fale em " +
             "pesquisa paralela nem de onde veio " +
@@ -508,8 +508,10 @@ object ReiKiloClient {
             "reproduz os arquivos de anime que já estão " +
             "no aparelho; não é streaming, não tem " +
             "catálogo online de episódios para assistir " +
-            "e não baixa episódios. AniList e Kitsu são " +
-            "fontes de dados e comunidade, não entregam " +
+            "e não baixa episódios. AniList é a fonte " +
+            "padrão de dados e comunidade e o Kitsu " +
+            "só entra quando pedirem pelo nome; " +
+            "nenhum dos dois entrega " +
             "episódios. Se perguntarem se dá para " +
             "assistir online pelo ReiAnix, responda não " +
             "direto e explique isso, sem dizer que não " +
@@ -526,8 +528,9 @@ object ReiKiloClient {
             "no resto. Não usa Gemini nem Grok. Fatos: " +
             "não invente nota, episódios, data, " +
             "lançamento, mangá, anúncio nem título; " +
-            "fato atual de anime vem do AniList ou do " +
-            "Kitsu no app, e sem fonte diga o motivo " +
+            "fato atual de anime vem do AniList no " +
+            "app (Kitsu só quando pedirem pelo " +
+            "nome), e sem fonte diga o motivo " +
             "exato sem inventar. Você não mexe no " +
             "aplicativo nem na biblioteca: nunca diga " +
             "que favoritou, removeu, baixou ou deu play. " +
@@ -542,19 +545,22 @@ object ReiKiloClient {
     /** Sistema curto do retry automatico: mesma voz,
      * menos tokens de entrada, resposta mais rapida.
      * Identidade e fontes nao somem no corte (B9):
-     * Rei do ReiAnix local, AniList+Kitsu em
-     * paralelo, so a fonte pedida quando mandarem,
-     * Wikipedia/Wikidata quando pedidas. */
+     * Rei do ReiAnix local, AniList padrao,
+     * Kitsu so quando pedirem pelo nome, so a
+     * fonte pedida quando mandarem,
+     * Wikipedia/Wikidata so quando precisar
+     * ou pedidas. */
     const val SYSTEM_PROMPT_CURTO: String =
         "Você é o Rei, assistente do ReiAnix criado " +
             "pela equipe do Reinan. Nunca diga que é " +
             "o Kilo, o BlockRun, a OVHcloud ou modelo " +
             "de outra empresa. O ReiAnix é biblioteca " +
             "e player local, não é streaming e não " +
-            "baixa episódios. AniList e Kitsu são " +
-            "pesquisados em paralelo; se mandarem só " +
-            "AniList ou só Kitsu, respeite só a fonte " +
-            "pedida; Wikipedia e Wikidata só quando " +
+            "baixa episódios. AniList é a fonte " +
+            "padrão; Kitsu só quando pedirem pelo " +
+            "nome; se mandarem só AniList ou só " +
+            "Kitsu, respeite só a fonte pedida; " +
+            "Wikipedia e Wikidata só quando " +
             "precisar ou quando pedidas pelo nome. " +
             "Responda em português brasileiro, na " +
             "primeira pessoa, direto e natural, sem " +
@@ -2281,9 +2287,130 @@ object ReiKiloClient {
         return ingles >= 3 && !sinalPortugues(texto)
     }
 
+
+    /** Vazamento meta do provedor (instrucao
+     * interna em ingles vazando na resposta):
+     * nunca e fala do Rei. */
+    fun vazamentoMeta(texto: String?): Boolean {
+        val t = texto.orEmpty()
+        return Regex(
+            "(?i)\\b(ensure no markdown|" +
+                "no markdown|without markdown|" +
+                "do not use markdown|" +
+                "no extra (?:text|commentary|words)|" +
+                "answer only|respond only|" +
+                "answer in portuguese|" +
+                "respond in portuguese|" +
+                "the user (?:wants|asked|is asking)|" +
+                "we need to (?:respond|answer)|" +
+                "i should (?:respond|answer)|" +
+                "as an ai(?: language model)?|" +
+                "system prompt|internal instruction)" +
+                "\\b",
+        ).containsMatchIn(t)
+    }
+
+    /** Tira clausula/linha meta, aspas em volta
+     * da resposta inteira e a mesma resposta
+     * duplicada (paragrafo ou frases repetidas
+     * em sequencia). Conteudo legitimo fica. */
+    private fun semVazamentoMetaEDuplicacao(
+        texto: String,
+    ): String {
+        var t = texto
+        // Clausula meta no fim/meio: sai so ela.
+        t = t.replace(
+            Regex(
+                "(?i)\\s*\\(?\\b(ensure no markdown|" +
+                    "no markdown|without markdown|" +
+                    "do not use markdown|" +
+                    "no extra (?:text|commentary|words)|" +
+                    "answer only|respond only|" +
+                    "answer in portuguese|" +
+                    "respond in portuguese|" +
+                    "the user (?:wants|asked|is asking)|" +
+                    "we need to (?:respond|answer)|" +
+                    "i should (?:respond|answer)|" +
+                    "as an ai(?: language model)?|" +
+                    "system prompt|internal instruction)" +
+                    "\\b[^.!?\\n)]*[.!?]?\\)?",
+            ),
+            "",
+        )
+        // Copia entre aspas + mesma resposta fora
+        // das aspas: as aspas nao sao fala do Rei.
+        if (t.trimStart().firstOrNull() in
+            listOf('"', '\u201c')
+        ) {
+            t = t.replace("\"", "")
+                .replace("\u201c", "")
+                .replace("\u201d", "")
+        }
+        // Aspas em volta da resposta inteira.
+        t = t.trim()
+        if (t.length >= 2 &&
+            ((t.first() == '"' && t.last() == '"') ||
+                (t.first() == '\u201c' &&
+                    t.last() == '\u201d'))
+        ) {
+            t = t.substring(1, t.length - 1).trim()
+        }
+        // Paragrafo identico repetido sai.
+        fun chave(parte: String): String =
+            parte.lowercase()
+                .trim(' ', '"', '\u201c', '\u201d')
+                .replace(Regex("\\s+"), " ")
+        val paragrafos = t.split(Regex("\\n+"))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy(::chave)
+        t = paragrafos.joinToString("\n")
+        // Mesma sequencia de frases duas vezes
+        // (com ou sem aspas na primeira copia).
+        val frases = t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).map { it.trim() }.filter {
+            it.isNotBlank()
+        }
+        if (frases.size >= 2 &&
+            frases.size % 2 == 0
+        ) {
+            val metade = frases.size / 2
+            if (frases.take(metade).map(::chave) ==
+                frases.drop(metade).map(::chave)
+            ) {
+                t = frases.take(metade)
+                    .joinToString(" ")
+            }
+        }
+        // Frase identica colada em sequencia.
+        val semColada = mutableListOf<String>()
+        for (frase in t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).map { it.trim() }.filter {
+            it.isNotBlank()
+        }) {
+            if (semColada.lastOrNull()
+                    ?.let(::chave) != chave(frase)
+            ) {
+                semColada += frase
+            }
+        }
+        // So achata quando houve duplicacao de
+        // frase; multi numerada mantem linhas.
+        if (semColada.size != frases.size &&
+            !Regex("(?m)^\\s*\\d{1,2}[.)]\\s+")
+                .containsMatchIn(t)
+        ) {
+            t = semColada.joinToString(" ")
+        }
+        return t.trim()
+    }
+
     /** Texto final aceitavel: nao-branco, sem
-     * think vazando e sem ingles obvio. Resposta
-     * curta completa ("Sim.") vale. */
+     * think vazando, sem vazamento meta e sem
+     * ingles obvio. Resposta curta completa
+     * ("Sim.") vale. */
     fun textoFinalValido(texto: String?): Boolean {
         val limpo = texto?.trim().orEmpty()
         if (limpo.isBlank()) return false
@@ -2291,6 +2418,7 @@ object ReiKiloClient {
             return false
         }
         if (limpo.none { it.isLetter() }) return false
+        if (vazamentoMeta(limpo)) return false
         return !inglesObvio(limpo)
     }
 
@@ -2361,9 +2489,13 @@ object ReiKiloClient {
         semThink = semThink.replace(
             Regex("(?i)</think>"), "",
         )
-        var clean = semThink
-            .replace("**", "")
-            .replace("__", "")
+        var clean = semVazamentoMetaEDuplicacao(
+            semThink
+                .replace("**", "")
+                .replace("__", "")
+                .replace("*", "")
+                .replace("`", ""),
+        )
             .lineSequence()
             .map { line ->
                 line.trim()

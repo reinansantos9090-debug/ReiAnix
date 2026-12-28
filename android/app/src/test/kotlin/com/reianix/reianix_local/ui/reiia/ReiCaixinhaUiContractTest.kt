@@ -248,7 +248,58 @@ class ReiCaixinhaUiContractTest {
         assertTrue("cancel nao limpa busy", bloco.contains("busy = false"))
         assertTrue("cancel nao limpa thinkingLong", bloco.contains("thinkingLong = false"))
         assertTrue("resposta tardia sem guarda de turno", fonte.contains("if (myTurn != turnId) return@launch"))
-        assertTrue("enrichCards sem timeout", fonte.contains("withTimeoutOrNull(6_000L)"))
+        assertTrue("enrichCards timeout curto", fonte.contains("withTimeoutOrNull(2_000L)"))
+        assertFalse("enrichCards sem 6s", fonte.contains("withTimeoutOrNull(6_000L)"))
         println("QA-UI interromper-pensando PASS")
     }
+    @Test
+    fun `mensagem e card juntos sem parcial visivel`() {
+        val fonte = tela()
+        // Parcial do provedor nunca vira mensagem.
+        assertFalse(
+            "streaming parcial visivel",
+            fonte.contains("streamingText"),
+        )
+        // Cards prontos antes do provedor: capa
+        // pre-carrega enquanto o texto nao chega.
+        assertTrue(fonte.contains("onCardsReady"))
+        assertTrue(fonte.contains("prefetchReiCapas"))
+        assertTrue(fonte.contains("ImageRequest.Builder"))
+        assertTrue(fonte.contains("SingletonImageLoader"))
+        // Enrich + await do prefetch com teto
+        // curto antes de persistir a mensagem.
+        val enrich = fonte.indexOf(
+            "withTimeoutOrNull(2_000L)",
+        )
+        val persist = fonte.indexOf(
+            "persist(",
+            enrich,
+        )
+        assertTrue(
+            "enrich antes de persistir",
+            enrich >= 0 && persist > enrich,
+        )
+        assertTrue(
+            fonte.contains("prefetchJobs") &&
+                fonte.contains("it.join()"),
+        )
+        // Capa nova do enrich tambem pre-carrega
+        // antes de persistir (definicao + chamada
+        // onCardsReady + chamada pos-enrich).
+        assertTrue(
+            fonte.split("prefetchReiCapas(").size >= 4,
+        )
+        // Busy limpa no finally, depois do
+        // persist: publicacao atomica.
+        val finallyIdx = fonte.indexOf("} finally {")
+        assertTrue(finallyIdx > persist)
+        assertTrue(
+            fonte.substring(finallyIdx)
+                .contains("busy = false"),
+        )
+        // Online sem piso artificial de pensando.
+        assertTrue(fonte.contains("onlineTurno"))
+        println("QA-UI mensagem-card-juntos PASS")
+    }
+
 }

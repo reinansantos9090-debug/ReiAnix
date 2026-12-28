@@ -9,10 +9,10 @@ package com.reianix.reianix_local.data.reiia
  * normalizada (sem acento, minuscula) do cerebro
  * e nao toca rede nem estado: testavel na JVM.
  *
- * Desenho aprovado (2026-12-27): AniList + Kitsu
- * em paralelo sempre que a pergunta precisa de
- * pesquisa; Wikipedia/Wikidata so quando precisar;
- * "so X" restringe de verdade a fonte pedida.
+ * Ordem do Reinan (2026-12-27): AniList e a
+ * fonte padrao; Kitsu so quando pedirem pelo
+ * nome; Wikipedia/Wikidata so quando precisar
+ * ou pedidas; "so X" restringe a fonte pedida.
  */
 object ReiFontes {
 

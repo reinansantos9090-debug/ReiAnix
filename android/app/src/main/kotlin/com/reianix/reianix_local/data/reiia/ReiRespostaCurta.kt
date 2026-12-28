@@ -22,8 +22,8 @@ object ReiRespostaCurta {
         val texto: String,
     )
 
-    const val TETO_TOKENS_PADRAO = 900
-    const val TETO_CHARS_PADRAO = 1100
+    const val TETO_TOKENS_PADRAO = 450
+    const val TETO_CHARS_PADRAO = 650
     const val TETO_TOKENS_DETALHE = 1600
     const val TETO_CHARS_DETALHE = 1500
 
@@ -330,7 +330,11 @@ object ReiRespostaCurta {
             "nao foi pedida nem que fira o que a " +
             "pessoa disse que nao gosta. Nao cite " +
             "fonte nem pesquisa paralela se a " +
-            "pessoa nao pediu a fonte. " +
+            "pessoa nao pediu a fonte. AniList e " +
+            "a fonte padrao; Kitsu so quando " +
+            "pedirem pelo nome; Wikipedia e " +
+            "Wikidata so quando precisar ou " +
+            "quando pedidas pelo nome. " +
             "Recomendacao: motivo de cada titulo, " +
             "curto e ligado ao criterio da " +
             "pessoa. Conteudo adulto explicito: " +

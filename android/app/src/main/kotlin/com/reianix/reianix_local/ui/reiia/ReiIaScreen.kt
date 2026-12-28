@@ -148,6 +148,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -242,6 +248,48 @@ private fun reiEstaOnline(context: Context): Boolean {
     )
 }
 
+
+/** Pre-carrega a primeira capa valida/local de
+ * cada card no mesmo loader da capa exibida,
+ * enquanto o provedor ainda responde: a
+ * mensagem final e o card aparecem juntos,
+ * sem capa chegando depois do texto. */
+private suspend fun prefetchReiCapas(
+    context: Context,
+    cards: List<AiAnimeCard>,
+) {
+    val models = cards.mapNotNull { card ->
+        if (card.gone) {
+            null
+        } else {
+            card.coverPath?.takeIf {
+                it.isNotBlank()
+            }?.let { File(it) }
+                ?: (card.coverUrls +
+                    listOfNotNull(card.coverUrl))
+                    .mapNotNull(
+                        ::validReiAnixArtworkHttpUrl,
+                    )
+                    .firstOrNull()
+        }
+    }.distinct()
+    if (models.isEmpty()) return
+    val loader = SingletonImageLoader.get(context)
+    coroutineScope {
+        models.map { model ->
+            async {
+                runCatching {
+                    loader.execute(
+                        ImageRequest.Builder(context)
+                            .data(model)
+                            .build(),
+                    )
+                }
+            }
+        }.awaitAll()
+    }
+}
+
 /**
  * Tela de conversa do Rei. Cards são clicáveis só para leitura (pedido do
  * Reinan): AniList abre a tela Detalhes do AniList existente; biblioteca
@@ -317,11 +365,8 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var thinkingLong by remember { mutableStateOf(false) }
-    // Streaming (autorizado 2026-12-27): texto do
-    // Rei aparecendo enquanto o Kilo escreve.
-    var streamingText by remember {
-        mutableStateOf("")
-    }
+    // Sem texto parcial visivel: pensando ate
+    // a mensagem final com os cards juntos.
     LaunchedEffect(busy) {
         thinkingLong = false
         if (busy) {
@@ -719,10 +764,19 @@ draft = ""
         searching = reiQuestionLooksLikeSearch(question)
         celebrating = false
         busy = true
-        streamingText = ""
         turnId += 1
         val myTurn = turnId
+        val onlineTurno =
+            reiEstaOnline(context.applicationContext)
         job = scope.launch {
+            // Prefetch das capas lancado pelo
+            // onCardsReady enquanto o provedor
+            // responde; aguardado no final.
+            val prefetchJobs =
+                java.util.Collections
+                    .synchronizedList(
+                        mutableListOf<Job>(),
+                    )
             try {
                 // "Rei está pensando…" visível por um tempo natural,
                 // como o Rei, antes da resposta aparecer.
@@ -737,13 +791,21 @@ draft = ""
                         session.copy(history = current.messages.takeLast(60)),
                         withUser.memories,
                         true,
-                        onKiloPartial = { parcial ->
-                            scope.launch {
-                                if (myTurn == turnId) {
-                                    streamingText =
-                                        parcial
+                        // Parcial do provedor nunca
+                        // vira mensagem visivel:
+                        // pensando ate o final.
+                        onKiloPartial = { },
+                        onCardsReady = { cards ->
+                            prefetchJobs +=
+                                scope.launch {
+                                    if (myTurn == turnId) {
+                                        prefetchReiCapas(
+                                            context
+                                                .applicationContext,
+                                            cards,
+                                        )
+                                    }
                                 }
-                            }
                         },
                     )
                 }
@@ -782,7 +844,29 @@ draft = ""
                     // "pensando mais um pouco…" já, sem esperar os 3s.
                     thinkingLong = true
                 }
-                val thinkingBudgetMs = ReiIaThinking.floorMs(question, reply, replyKind)
+                // Online o pensando real ja
+                // ocorreu (pesquisa+provedor):
+                // sem piso artificial depois do
+                // texto. Offline simples capado
+                // em 900ms; resto offline mantem
+                // o piso por complexidade.
+                val thinkingBudgetMs = if (onlineTurno) {
+                    0L
+                } else if (
+                    ReiIaThinking
+                        .isSimpleConversation(question)
+                ) {
+                    minOf(
+                        ReiIaThinking.floorMs(
+                            question, reply, replyKind,
+                        ),
+                        900L,
+                    )
+                } else {
+                    ReiIaThinking.floorMs(
+                        question, reply, replyKind,
+                    )
+                }
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
                 if (thinkingElapsed < thinkingBudgetMs) delay(thinkingBudgetMs - thinkingElapsed)
                 val cleanText = reply.text
@@ -800,11 +884,33 @@ draft = ""
                     // verdade do Brain e do Store (8).
                     // Card pelado de ordinal/pilha ganha capa aqui, num
                     // ponto so; card com capa nao paga consulta.
-                    cards = withTimeoutOrNull(6_000L) {
-                        gatewayForCardsDeferred.await().enrichCards(
-                            reply.cards.take(REI_MAX_CARDS),
-                            session.context.language ?: "pt",
+                    // Enrich + prefetch das capas
+                    // com teto total curto (~2s)
+                    // antes de persistir: mensagem
+                    // e card publicados juntos.
+                    cards = withTimeoutOrNull(2_000L) {
+                        val enriched =
+                            gatewayForCardsDeferred
+                                .await()
+                                .enrichCards(
+                                    reply.cards.take(
+                                        REI_MAX_CARDS,
+                                    ),
+                                    session.context
+                                        .language
+                                        ?: "pt",
+                                )
+                        synchronized(prefetchJobs) {
+                            prefetchJobs.toList()
+                        }.forEach { it.join() }
+                        // Capa nova vinda do enrich
+                        // tambem entra no cache antes
+                        // de publicar a mensagem.
+                        prefetchReiCapas(
+                            context.applicationContext,
+                            enriched,
                         )
+                        enriched
                     } ?: reply.cards.take(REI_MAX_CARDS),
                     chips = reply.chips
                         .take(ReiIaHistoryWindow.MAX_CHIPS)
@@ -977,7 +1083,6 @@ draft = ""
                 // Turno cancelado/antigo nao apaga o estado do novo.
                 if (myTurn == turnId) {
                     busy = false
-                    streamingText = ""
                     thinkingLong = false
                     searching = false
                     job = null
@@ -1061,7 +1166,6 @@ draft = ""
             listState = listState,
             busy = busy,
             thinkingLong = thinkingLong,
-            streamingText = streamingText,
             searchShown = searchShown,
             celebrating = celebrating,
             onExpandWindow = {
@@ -1989,7 +2093,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
     listState: androidx.compose.foundation.lazy.LazyListState,
     busy: Boolean,
     thinkingLong: Boolean,
-    streamingText: String = "",
     searchShown: Boolean,
     celebrating: Boolean,
     onExpandWindow: () -> Unit,
@@ -2159,20 +2262,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                     }
                 },
             )
-        }
-        if (busy && streamingText.isNotBlank()) {
-            item(key = "rei-streaming") {
-                // Resposta escrevendo ao vivo; a
-                // mensagem final substitui este texto.
-                Text(
-                    streamingText,
-                    style = ReiAnixTokens.TypographyTokens.body.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 22.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(
-                        horizontal = 14.dp,
-                    ),
-                )
-            }
         }
         if (busy) {
             item {

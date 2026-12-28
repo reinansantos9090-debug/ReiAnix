@@ -203,9 +203,10 @@ interface ReiIaGateway {
         term: String,
         limit: Int = 4,
         language: String = "pt",
-        // B4: "so AniList" desliga o fallback
-        // Kitsu do gateway; fonte pedida e ordem.
-        permitirFallbackKitsu: Boolean = true,
+        // AniList padrao (Reinan 2026-12-27): Kitsu
+        // so quando pedirem pelo nome; fallback
+        // desligado por padrao, fonte pedida e ordem.
+        permitirFallbackKitsu: Boolean = false,
     ): AiResult<List<AiAnimeCard>>
 
     suspend fun recomendarAniList(
@@ -236,9 +237,10 @@ interface ReiIaGateway {
         // o genero inteiro. Lista fechada do cerebro.
         tags: List<String> = emptyList(),
         avoidTags: List<String> = emptyList(),
-        // B4: "so AniList" desliga o fallback
-        // Kitsu do gateway; fonte pedida e ordem.
-        permitirFallbackKitsu: Boolean = true,
+        // AniList padrao (Reinan 2026-12-27): Kitsu
+        // so quando pedirem pelo nome; fallback
+        // desligado por padrao, fonte pedida e ordem.
+        permitirFallbackKitsu: Boolean = false,
     ): AiResult<List<AiAnimeCard>>
 
     /** Fonte pedida e ordem: recomendacao direto
@@ -358,6 +360,9 @@ interface ReiIaGateway {
         aniListId: Int,
         limit: Int = 8,
         tituloFallback: String? = null,
+        // Kitsu so pedido explicito pelo nome:
+        // sem fallback automatico de personagens.
+        permitirFallbackKitsu: Boolean = false,
     ): AiResult<List<AiPersonagem>> = AiResult.Failure(
         "Não consegui consultar os personagens agora. Tenta de novo em instantes.",
     )
@@ -747,7 +752,7 @@ class AiLibraryGateway(
         term: String,
         limit: Int = 4,
         language: String = "pt",
-        permitirFallbackKitsu: Boolean = true,
+        permitirFallbackKitsu: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
         val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
@@ -858,6 +863,7 @@ class AiLibraryGateway(
         aniListId: Int,
         limit: Int,
         tituloFallback: String?,
+        permitirFallbackKitsu: Boolean,
     ): AiResult<List<AiPersonagem>> = guard {
         if (aniListId <= 0) return@guard AiResult.Failure(UNAVAILABLE)
         when (val r = deps.characterCache.load(aniListId)) {
@@ -867,18 +873,23 @@ class AiLibraryGateway(
                         r.value.take(limit.coerceIn(1, 18))
                             .map { AiPersonagem(it.name, it.role) },
                     )
-                } else {
+                } else if (permitirFallbackKitsu) {
                     personagensKitsuFallback(tituloFallback, limit)
                         ?: AiResult.Ok(emptyList())
+                } else {
+                    AiResult.Ok(emptyList())
                 }
             }
             is AniListResult.Failure ->
-                personagensKitsuFallback(tituloFallback, limit)
-                    ?: AiResult.Failure(aniListErrorMessage(r.error))
+                (if (permitirFallbackKitsu) {
+                    personagensKitsuFallback(tituloFallback, limit)
+                } else {
+                    null
+                }) ?: AiResult.Failure(aniListErrorMessage(r.error))
         }
     }
 
-    /** Personagens via Kitsu quando AniList falha/vazio. */
+    /** Personagens via Kitsu so com pedido explicito. */
     private suspend fun personagensKitsuFallback(
         titulo: String?,
         limit: Int,
@@ -1055,7 +1066,7 @@ class AiLibraryGateway(
         poucoConhecido: Boolean = false, // seq15: faixa popularidade
         tags: List<String> = emptyList(), // seq42
         avoidTags: List<String> = emptyList(),
-        permitirFallbackKitsu: Boolean = true,
+        permitirFallbackKitsu: Boolean = false,
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // pD: hasFilters discover — status/sem-filme ampliam o pool.
