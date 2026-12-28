@@ -113,9 +113,16 @@ class ReiRespostaCurtaTest {
             ),
         )
         assertTrue(
-            instrucao.contains(
-                "Tamanho medio",
-            ),
+            instrucao.contains("primeira frase"),
+        )
+        assertTrue(
+            instrucao.contains("1 a 3 frases"),
+        )
+        assertTrue(
+            instrucao.contains("Nao invente episodios"),
+        )
+        assertTrue(
+            instrucao.contains("personagens"),
         )
         assertTrue(
             instrucao.contains("sem violencia"),
@@ -130,9 +137,16 @@ class ReiRespostaCurtaTest {
         val sistema = ReiKiloClient.SYSTEM_PROMPT
         assertTrue(sistema.contains("amigável"))
         assertTrue(
-            sistema.contains(
-                "explique só quando necessário",
-            ),
+            sistema.contains("primeira frase"),
+        )
+        assertTrue(
+            sistema.contains("1 a 3 frases curtas"),
+        )
+        assertTrue(
+            sistema.contains("Nunca invente episódios"),
+        )
+        assertTrue(
+            sistema.contains("personagens"),
         )
         assertFalse(
             sistema.contains("responda completo"),
@@ -145,6 +159,87 @@ class ReiRespostaCurtaTest {
                 "Quando a fonte importar, cite",
             ),
         )
+    }
+
+    @Test
+    fun totalDeEpisodiosSoUsaDadoAniListConfirmado() {
+        val card = AiAnimeCard(
+            animeId = 0L,
+            title = "DARLING in the FRANXX",
+            aniListId = 12345,
+            episodes = 24,
+        )
+        assertEquals(
+            "DARLING in the FRANXX tem 24 episodios.",
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                "Quantos episodios tem DARLING in the FRANXX?",
+                listOf(card),
+            ),
+        )
+        assertEquals(
+            "Ainda nao tenho o total de episodios confirmado para esse anime.",
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                "Quantos episodios tem DARLING in the FRANXX?",
+                listOf(card.copy(episodes = null)),
+            ),
+        )
+        // Contagem local de arquivos não é tratada como total oficial.
+        assertEquals(
+            "Ainda nao tenho o total de episodios confirmado para esse anime.",
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                "Quantos episodios tem DARLING in the FRANXX?",
+                listOf(card.copy(animeId = 88L, aniListId = null)),
+            ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta.respostaEpisodiosConfirmados(
+                "Esse anime é bom?",
+                listOf(card),
+            ),
+        )
+    }
+
+    @Test
+    fun sugestoesNaoRepetemAssuntosJaPerguntados() {
+        val historico = listOf(
+            ReiIaMessage("u1", true, "Quantos episodios tem DARLING in the FRANXX?"),
+            ReiIaMessage("a1", false, "Sao 24 episodios."),
+            ReiIaMessage("u2", true, "Me conta mais de DARLING in the FRANXX"),
+            ReiIaMessage("a2", false, "É uma historia de ficcao cientifica."),
+            ReiIaMessage(
+                "u3",
+                true,
+                "Minha irma nao gostou muito, voce acha que devo assistir?",
+            ),
+            ReiIaMessage("a3", false, "Acho que depende do seu gosto."),
+        )
+        val cards = listOf(
+            AiAnimeCard(
+                animeId = 0L,
+                title = "DARLING in the FRANXX",
+                aniListId = 12345,
+            ),
+        )
+        val sugestoes = ReiRespostaCurta.sugestoesContextuais(
+            pergunta = historico.last().text,
+            historico = historico,
+            cards = cards,
+            fallback = listOf(
+                "Me conta mais de DARLING in the FRANXX",
+                "Vale a pena assistir DARLING in the FRANXX?",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Onde assistir DARLING in the FRANXX?",
+                "Animes parecidos com DARLING in the FRANXX",
+                "Quem sao os personagens principais de DARLING in the FRANXX?",
+            ),
+            sugestoes,
+        )
+        assertTrue(sugestoes.none { it.contains("Me conta mais") })
+        assertTrue(sugestoes.none { it.contains("Vale a pena") })
     }
 
     @Test
