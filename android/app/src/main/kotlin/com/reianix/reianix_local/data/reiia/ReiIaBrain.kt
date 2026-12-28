@@ -4885,7 +4885,11 @@ class ReiIaBrain(
                     )
                 }
             ?: return null
-        val termoLimpo = termo.replace(
+        val termoLimpo = (
+            ReiFontes.termoWiki(
+                q, tituloVivoConversa(session),
+            ) ?: termo
+        ).replace(
             Regex(
                 """\s+(?:sem|nada de)\s+(?:o |a )?""" +
                     """(?:anilist|kitsu|wikipedia|""" +
@@ -4894,6 +4898,13 @@ class ReiIaBrain(
                     """(?:sem\s+)?(?:o |a )?""" +
                     """(?:anilist|kitsu|wikipedia|""" +
                     """wikidata))*$""",
+            ),
+            "",
+        ).replace(
+            Regex(
+                """\s+(?:so|somente|apenas)\s+""" +
+                    """(?:pelo|pela|no|na|do|da|o|a)?\s*""" +
+                    """(?:anilist|kitsu|wikipedia|wikidata)$""",
             ),
             "",
         ).trim()
