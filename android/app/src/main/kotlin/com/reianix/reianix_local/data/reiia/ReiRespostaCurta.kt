@@ -553,7 +553,7 @@ object ReiRespostaCurta {
         // "- ") fica fora da limpeza de frases:
         // "2." nao e frase e nao pode sumir.
         val marcadorLinha = Regex(
-            "^\\s*(?:[-*•]\\s*)?" +
+            "^\\s*(?:[-•]\\s*|\\*(?!\\*)\\s*)?" +
                 "(?:\\d{1,2}[.)]\\s+)?",
         )
         val linhasLimpas = texto.lineSequence()
