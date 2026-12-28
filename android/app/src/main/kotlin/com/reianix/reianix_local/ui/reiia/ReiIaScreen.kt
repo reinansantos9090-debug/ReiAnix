@@ -1025,7 +1025,7 @@ draft = ""
                     chips = ReiRespostaCurta
                         .sugestoesContextuais(
                             question,
-                            withUser.messages.takeLast(60),
+                            withUser.messages.takeLast(24),
                             cardsMensagem,
                             reply.chips,
                         )
