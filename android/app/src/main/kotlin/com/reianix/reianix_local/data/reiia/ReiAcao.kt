@@ -41,7 +41,10 @@ object ReiAcao {
     fun ehMultiPedido(qNorm: String): Boolean {
         val q = qNorm.trim()
         if (ReiRespostaCurta
-                .segmentarNumeradas(q).size >= 2
+                .segmentarNumeradas(q).size >= 2 ||
+            Regex(
+                "(?:^|\\s)\\d{1,2}[.)]\\s+",
+            ).findAll(q).count() >= 2
         ) return true
         // Acao + outro pedido na mesma frase:
         // "favorita X e recomenda romance",

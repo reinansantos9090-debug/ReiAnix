@@ -3115,7 +3115,9 @@ class ReiIaBrain(
                     "principal de pesquisa e o " +
                     "Kitsu completa quando ele " +
                     "falha, vem vazio ou falta " +
-                    "vaga; se você mandar só um " +
+                    "vaga; quando você manda, " +
+                    "pesquiso no Kitsu e recomendo " +
+                    "de lá; se você mandar só um " +
                     "deles, respeito só ele, sem " +
                     "fallback. Wikipedia e Wikidata " +
                     "também funcionam pra fato " +
@@ -3129,7 +3131,9 @@ class ReiIaBrain(
                     "principal de pesquisa e o " +
                     "Kitsu completa quando ele " +
                     "falha, vem vazio ou falta " +
-                    "vaga; se você mandar só um " +
+                    "vaga; quando você manda, " +
+                    "pesquiso no Kitsu e recomendo " +
+                    "de lá; se você mandar só um " +
                     "deles, respeito só ele, sem " +
                     "fallback. Wikipedia e Wikidata " +
                     "também funcionam pra fato geral."

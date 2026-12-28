@@ -419,7 +419,7 @@ class ReiOutraIaTest {
                         ),
                     title = "Horimiya",
                     coverUrl =
-                        "http://media.kitsu.app/poster.jpg",
+                        "https://media.kitsu.app/poster.jpg",
                     backdropUrl =
                         "https://media.kitsu.app/back.jpg",
                     bannerUrl =
