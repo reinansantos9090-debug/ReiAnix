@@ -8238,6 +8238,26 @@ class ReiIaBrain(
                     ?: session.context,
             ))
         }
+        // Pergunta factual simples: quando o próprio card
+        // já traz a quantidade estruturada e confirmada,
+        // o Rei responde com a própria voz sem pedir ao Kilo
+        // para repetir um dado que o app já conhece.
+        val respostaEpisodios = respostaContagemEpisodios(
+            rawQuestion, session, tool,
+        )
+        if (respostaEpisodios != null) {
+            notificarCardsProntos(
+                respostaEpisodios.cards,
+            )
+            Log.i(
+                "ReiTurno",
+                "turnoMs=" +
+                    (System.currentTimeMillis() -
+                        inicioTurnoMs) +
+                    " respostaFactualCard=true",
+            )
+            return comAcaoMulti(respostaEpisodios)
+        }
         // Cards finais ja conhecidos: capas
         // pre-carregam enquanto o provedor
         // responde, mensagem e card juntos.
@@ -8407,6 +8427,120 @@ class ReiIaBrain(
         "historico", "memoria",
     )
 
+
+    /**
+     * Reconhece apenas perguntas simples sobre o total de
+     * episódios da obra. Perguntas sobre episódios já lançados,
+     * assistidos, restantes ou múltiplos fatos continuam no fluxo
+     * normal para não confundir total com progresso/status.
+     */
+    private fun perguntaPedeTotalEpisodios(
+        rawQuestion: String,
+    ): Boolean {
+        val q = normalizeInformal(rawQuestion)
+        val pedeTotal = Regex(
+            """\\bquantos?\\s+(?:episodios|eps?)\\b|""" +
+                """\\b(?:total|quantidade|numero)\\s+""" +
+                """de\\s+(?:episodios|eps?)\\b""",
+        ).containsMatchIn(q)
+        if (!pedeTotal) return false
+        if (containsAny(
+                q,
+                "ja sairam", "ja foram lancados",
+                "foram lancados ate", "lancados ate hoje",
+                "quantos faltam", "quantos restam",
+                "faltam quantos", "restam quantos",
+                "ja assisti", "ja vi", "que eu assisti",
+                "que eu vi", "episodios disponiveis",
+                "episodios dublados", "episodios legendados",
+                "por temporada", "em cada temporada",
+                "ja acabou", "ja terminou",
+                "em lancamento", "status",
+                "vale a pena", "e bom", "e boa",
+                "qual a nota", "nota de", "sinopse",
+                "protagonista", "personagem", "estudio",
+                "quando sai", "data de lancamento",
+                "onde assistir", "parecido", "recomenda",
+            )
+        ) return false
+        return !Regex(
+            """\\be\\s+(?:quem|qual|quais|quando|onde|""" +
+                """por que|pq|a nota|o estudio|""" +
+                """os personagens|a sinopse)\\b""",
+        ).containsMatchIn(q)
+    }
+
+    /**
+     * Usa somente o número positivo já estruturado no card público
+     * AniList/Kitsu. Não faz rede, não espera e não deixa o modelo
+     * contradizer o próprio cartão.
+     */
+    private fun respostaContagemEpisodios(
+        rawQuestion: String,
+        session: ReiIaSession,
+        tool: ReiIaReply?,
+    ): ReiIaReply? {
+        if (!perguntaPedeTotalEpisodios(rawQuestion)) {
+            return null
+        }
+        val candidatos = tool?.cards.orEmpty().filter {
+            !it.gone && it.animeId == 0L &&
+                (it.episodesOrDetail ?: 0) > 0
+        }
+        if (candidatos.isEmpty()) return null
+
+        val q = normalizeInformal(rawQuestion)
+        val tituloExplicito = candidatos.filter { card ->
+            val titulo = normalizeInformal(card.title)
+            titulo.length >= 4 && titulo in q
+        }
+        val foco = tool?.focusTitle
+            ?: tituloVivoConversa(session)
+        val tituloEmFoco = foco?.let { nome ->
+            candidatos.filter {
+                normalizeInformal(it.title) ==
+                    normalizeInformal(nome)
+            }
+        }.orEmpty()
+        val correspondentes = when {
+            tituloExplicito.isNotEmpty() -> tituloExplicito
+            tituloEmFoco.isNotEmpty() -> tituloEmFoco
+            candidatos.size == 1 -> candidatos
+            else -> return null
+        }
+        // Se duas fontes trouxerem números conflitantes, não escolhe
+        // um deles arbitrariamente: o fluxo normal pede confirmação.
+        val totais = correspondentes.mapNotNull {
+            it.episodesOrDetail
+        }.distinct()
+        val total = totais.singleOrNull() ?: return null
+        val card = correspondentes.first {
+            it.episodesOrDetail == total
+        }
+        val texto = if (total == 1) {
+            "Tem 1 episódio no total!"
+        } else {
+            "Tem $total episódios no total!"
+        }
+        val contexto = (tool?.context ?: session.context).copy(
+            focusTitle = card.title,
+            seedTitle = (tool?.context ?: session.context)
+                .seedTitle ?: card.title,
+            pendingRequest = null,
+            pendingSlotRequest = null,
+            fallbackStreak = 0,
+        )
+        return (tool ?: ReiIaReply(text = texto)).copy(
+            text = texto,
+            cards = listOf(card),
+            chips = ReiRespostaCurta.sugestoesContextuais(
+                rawQuestion, session.history,
+                listOf(card), tool?.chips.orEmpty(),
+            ),
+            focusTitle = card.title,
+            context = contexto,
+        )
+    }
 
     /** Chips contextuais: seguem o assunto
      * (cards/foco/pergunta), nao lista fixa. */
