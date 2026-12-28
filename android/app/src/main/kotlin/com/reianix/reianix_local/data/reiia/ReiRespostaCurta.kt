@@ -332,7 +332,7 @@ object ReiRespostaCurta {
             "nem repita a pergunta. No padrao, use 1 a 3 frases " +
             "curtas; detalhe maior somente quando a pessoa pedir " +
             "ou for indispensavel para entender. Responda so o " +
-            "que foi pedido. Responda tudo que foi perguntado, inclusive cada item numerado, sem acrescentar assuntos. Retome exatamente o assunto em andamento. Nao invente episodios, temporadas, " +
+            "que foi pedido. Responda tudo que foi perguntado, inclusive cada item numerado, sem acrescentar assuntos. retome exatamente o assunto em andamento. Nao invente episodios, temporadas, " +
             "personagens, estudios, notas, datas, sinopse ou " +
             "acontecimentos: use apenas dados confirmados no " +
             "contexto, cards ou ferramenta. Se faltar confirmacao, " +
