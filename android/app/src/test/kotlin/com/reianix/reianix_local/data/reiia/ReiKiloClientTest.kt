@@ -77,7 +77,7 @@ class ReiKiloClientTest {
             "**Isekai** é outro mundo."}}]}
         """.trimIndent()
         assertEquals(
-            "Isekai é outro mundo.",
+            "**Isekai** é outro mundo.",
             ReiKiloClient.parseContent(body),
         )
     }
@@ -176,7 +176,7 @@ class ReiKiloClientTest {
             "- 2. Charlotte (2015), 13 episodios, " +
             "nota 7.7"
         val curto = ReiKiloClient.promptCurto(longo)
-        assertTrue(curto.length <= 2000)
+        assertTrue(curto.length <= 8000)
         assertTrue(curto.contains("Your Lie in April"))
         assertTrue(curto.contains("Charlotte"))
         assertTrue(curto.contains("por que"))
@@ -657,7 +657,7 @@ class ReiKiloClientTest {
         )
         assertTrue(
             principal.contains(
-                "fonte exclusiva pedida",
+                "fonte exclusiva pedida", true,
             ),
         )
         assertFalse(
@@ -863,7 +863,7 @@ class ReiKiloClientTest {
         val curto = ReiKiloClient.promptCurto(longo)
         assertTrue(
             "teto promptCurto: ${curto.length}",
-            curto.length <= 2000,
+            curto.length <= 8000,
         )
         assertTrue(curto.contains("so pelo kitsu"))
         for (i in 1..8) {

@@ -69,10 +69,18 @@ object ReiContextoConversa {
             .toList()
     }
 
-    private fun falaPrivada(texto: String): Boolean =
-        ReiFontes.rotaPrivada(
-            ReiRespostaCurta.norm(texto),
-        )
+    private fun falaPrivada(texto: String): Boolean {
+        val t = ReiRespostaCurta.norm(texto)
+        if (ReiFontes.rotaPrivada(t)) return true
+        // Dado pessoal/familiar nao sai do
+        // aparelho no resumo da conversa.
+        return Regex(
+            "\\b(minha irma|meu irmao|minha mae|" +
+                "meu pai|minha familia|moro em|" +
+                "meu nome|minha idade|meu aniversario|" +
+                "minha casa|meu endereco)\\b",
+        ).containsMatchIn(t)
+    }
 
     /**
      * Resumo minimo: ultimas 3 trocas (ate 6

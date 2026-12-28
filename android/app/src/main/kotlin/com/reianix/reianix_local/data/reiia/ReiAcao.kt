@@ -35,9 +35,14 @@ object ReiAcao {
     fun pedido(qNorm: String): ReiPedidoAcao? {
         val q = qNorm.trim()
         if (q.contains("quais") ||
+            q.contains("qual ") ||
+            q.startsWith("qual") ||
             q.contains("quantos") ||
             q.contains("meus favoritos?") ||
-            q.startsWith("o que")
+            q.contains("minha obra favorita") ||
+            q.contains("meu anime favorito") ||
+            q.startsWith("o que") ||
+            q.startsWith("quem")
         ) return null
         val remover = Regex(
             "\\b(desfavorita|desfavoritar|" +
@@ -76,7 +81,8 @@ object ReiAcao {
                         "o|a|os|as|um|uma|esse|essa|" +
                         "este|esta|aquele|aquela|ele|" +
                         "ela|pra mim|para mim|por favor|" +
-                        "favoritos?|minha lista|anime)\\b",
+                        "favoritos?|minha lista|anime|" +
+                        "voce|consegue|pode|quer|quero)\\b",
                 ),
                 " ",
             )

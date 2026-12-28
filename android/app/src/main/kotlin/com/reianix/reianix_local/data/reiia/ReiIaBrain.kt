@@ -7241,7 +7241,8 @@ class ReiIaBrain(
             return ReiIaReply(
                 text = "Não achei \u201C$termo\u201D na sua " +
                     "biblioteca local, então não " +
-                    "preparei ação nenhuma — " +
+                    "preparei ação nenhuma e ainda " +
+                    "não favoritei nada — " +
                     "favoritar só funciona com anime " +
                     "que já está no seu aparelho. " +
                     "Quer que eu procure esse anime " +
@@ -54251,7 +54252,9 @@ class ReiIaBrain(
                 "próximas conversas.\n" +
                 "• Explicar como as coisas do ReiAnix " +
                 "funcionam, quando você perguntar.\n" +
-                "• Preparar uma ação real pra você: " +
+                "• Mexer na sua biblioteca só com " +
+                "sua confirmação: preparar uma ação " +
+                "real pra você: " +
                 "favoritar ou tirar dos favoritos um " +
                 "anime da sua biblioteca — eu preparo, " +
                 "você confirma no botão e só então eu " +

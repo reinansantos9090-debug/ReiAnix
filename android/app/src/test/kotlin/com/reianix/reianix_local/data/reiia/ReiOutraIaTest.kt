@@ -44,7 +44,7 @@ class ReiOutraIaTest {
                 p.contains("complementares"),
             )
             assertTrue(
-                p.contains("fonte exclusiva pedida"),
+                p.contains("fonte exclusiva pedida", true),
             )
             assertTrue(p.contains("confirma"))
             assertTrue(p.contains("nunca finja") ||

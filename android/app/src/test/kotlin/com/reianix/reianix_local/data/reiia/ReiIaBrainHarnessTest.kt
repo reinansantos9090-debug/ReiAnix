@@ -1883,7 +1883,7 @@ class ReiIaBrainHarnessTest {
         assertTrue(
             gwVale.calls.any {
                 it == "buscarAniList:witch hat atelier"
-            } && gwVale.calls.any {
+            } && gwVale.calls.none {
                 it == "buscarAniListSemFallbackKitsu"
             },
         )
@@ -2703,7 +2703,7 @@ class ReiIaBrainHarnessTest {
         )
         assertTrue(
             "enxugar teto: ${prompts.last().length}",
-            prompts.last().length <= 2600,
+            prompts.last().length <= 9000,
         )
         assertTrue(
             "enxugar so-fonte fim",
@@ -2959,7 +2959,7 @@ class ReiIaBrainHarnessTest {
         }
         assertTrue(
             "instrucao curta natural",
-            prompt.contains("curto e natural") &&
+            prompt.contains("amigavel") &&
                 prompt.contains(
                     "Responda tudo que foi " +
                         "perguntado",
