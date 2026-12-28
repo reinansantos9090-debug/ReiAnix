@@ -368,7 +368,7 @@ object ReiRespostaCurta {
     fun perguntaTotalEpisodios(pergunta: String): Boolean {
         val q = norm(pergunta)
         return Regex(
-            """\\bquantos\\s+(?:episodios?|eps?)\\b|\\b(?:numero|total)\\s+de\\s+episodios?\\b|\\bepisodios?\\s+tem\\b""",
+            """\bquantos\\s+(?:episodios?|eps?)\\b|\\b(?:numero|total)\\s+de\\s+episodios?\\b|\\bepisodios?\\s+tem\\b""",
         ).containsMatchIn(q)
     }
 
@@ -461,7 +461,7 @@ object ReiRespostaCurta {
 
         // Sem cartao, conserva somente chips cujo assunto ainda
         // nao foi abordado; melhor nenhum chip do que repetir.
-        return fallback.map(String::trim).filter { it.isNotBlank() }
+        return fallback.map { it.trim() }.filter { it.isNotBlank() }
             .filterNot { chip ->
                 val c = norm(chip)
                 (onde && (c.contains("onde assistir") || c.contains("onde ver"))) ||
