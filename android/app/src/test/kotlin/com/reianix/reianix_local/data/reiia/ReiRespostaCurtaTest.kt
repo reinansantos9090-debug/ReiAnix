@@ -165,14 +165,14 @@ class ReiRespostaCurtaTest {
             episodes = 24,
         )
         assertEquals(
-            "DARLING in the FRANXX tem 24 episodios.",
+            "DARLING in the FRANXX tem 24 episódios.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 "Quantos episodios tem DARLING in the FRANXX?",
                 listOf(card),
             ),
         )
         assertEquals(
-            "Ainda nao tenho o total de episodios confirmado para esse anime.",
+            "Ainda não tenho o total de episódios confirmado para esse anime.",
             ReiRespostaCurta.respostaEpisodiosConfirmados(
                 "Quantos episodios tem DARLING in the FRANXX?",
                 listOf(card.copy(episodes = null, detail = "70 episodios")),
@@ -229,7 +229,7 @@ class ReiRespostaCurtaTest {
             listOf(
                 "Onde assistir DARLING in the FRANXX?",
                 "Animes parecidos com DARLING in the FRANXX",
-                "Quem sao os personagens principais de DARLING in the FRANXX?",
+                "Quem são os personagens principais de DARLING in the FRANXX?",
             ),
             sugestoes,
         )
