@@ -341,6 +341,22 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     pergunta, parcial,
                 )
             },
+            // O Brain compartilha o mesmo deadline
+            // com o cliente para evitar cancelar uma
+            // corrida de 12s por fora aos 7s.
+            kiloAskComOrcamento = { pergunta, orcamentoMs ->
+                ReiKiloClient.ask(
+                    pergunta,
+                    orcamentoMs = orcamentoMs,
+                )
+            },
+            kiloStreamAskComOrcamento = {
+                pergunta, parcial, orcamentoMs ->
+                ReiKiloClient.askStreaming(
+                    pergunta, parcial,
+                    orcamentoMs = orcamentoMs,
+                )
+            },
             // Multi-numerada: teto total 16s e
             // sistema curto (print 10840 >1min;
             // Nyx responde em segundos).
