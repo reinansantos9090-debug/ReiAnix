@@ -3177,15 +3177,14 @@ class ReiIaBrain(
             containsAny(
                 q, "anipub", "shikimori",
             ) ->
-                "No ReiAnix que eu vejo daqui, " +
-                    "AniPub e Shikimori não estão " +
-                    "ligados: as fontes externas são " +
-                    "o AniList, principal, e o " +
-                    "Kitsu quando você mandar " +
-                    "pesquisar lá. Ligar outra fonte " +
-                    "exige estudar a documentação e " +
-                    "os limites dela antes — não é " +
-                    "só plugar."
+                "O Shikimori entrou na corrida " +
+                    "de capas junto do AniList e " +
+                    "do Kitsu: busco a capa nos " +
+                    "três e a primeira certa " +
+                    "aparece, sem capa errada. " +
+                    "Pesquisa e recomendação " +
+                    "continuam AniList principal " +
+                    "com Kitsu complementar."
             containsAny(
                 q, "cerebro local", "seu cerebro",
                 "modelo de linguagem",
