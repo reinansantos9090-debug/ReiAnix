@@ -28,10 +28,15 @@ class ReiKiloClientTest {
             ),
         )
         assertEquals("kilo-auto/free", json.getString("model"))
-        // Teto folgado: raciocinio conta nos tokens e
-        // teto pequeno devolve content vazio ao vivo.
-        assertTrue(json.getInt("max_tokens") in 1200..2000)
-        assertTrue(json.getDouble("temperature") in 0.7..0.9)
+        // Default e o teto padrao curto (450);
+        // explicacao nao esfria a temperatura.
+        assertEquals(450, json.getInt("max_tokens"))
+        assertEquals(
+            0.8, json.getDouble("temperature"), 0.001,
+        )
+        assertEquals(
+            0.9, json.getDouble("top_p"), 0.001,
+        )
         val messages = json.getJSONArray("messages")
         assertEquals(2, messages.length())
         assertEquals(
@@ -117,7 +122,7 @@ class ReiKiloClientTest {
         )
         // QA B1-B5: primeiro token 4,5s, trava
         // 3,5s, sistema curto sempre e teto de
-        // geracao do vencedor 700 no padrao.
+        // geracao do vencedor 450 no padrao.
         assertEquals(
             4_500L,
             ReiKiloClient.primeiroTokenMs(12_000L),
@@ -126,20 +131,20 @@ class ReiKiloClientTest {
             3_500L, ReiKiloClient.TRAVA_STREAM_MS,
         )
         assertEquals(
-            ReiKiloClient.SYSTEM_PROMPT_CURTO,
+            ReiKiloClient.SYSTEM_PROMPT,
             ReiKiloClient.sistemaParaPergunta(
                 "Pergunta atual: Horimiya e bom?",
             ),
         )
         assertEquals(
-            ReiKiloClient.SYSTEM_PROMPT_CURTO,
+            ReiKiloClient.SYSTEM_PROMPT,
             ReiKiloClient.sistemaParaPergunta(
                 "Pergunta atual: o que voce " +
                     "consegue fazer?",
             ),
         )
         assertEquals(
-            700,
+            450,
             ReiKiloClient.tetoTokensCorrida(
                 "Pergunta atual: Horimiya e bom?",
             ),
@@ -971,12 +976,112 @@ class ReiKiloClientTest {
     fun promptPreservaContinuidadeSemCumprimentoRepetido() {
         val regra = "retome exatamente o assunto em andamento"
         assertTrue(ReiKiloClient.SYSTEM_PROMPT.contains(regra))
-        assertTrue(ReiKiloClient.SYSTEM_PROMPT_CURTO.contains(regra))
+        // Prompt unico: curto e o mesmo sistema.
+        assertEquals(
+            ReiKiloClient.SYSTEM_PROMPT,
+            ReiKiloClient.SYSTEM_PROMPT_CURTO,
+        )
         assertTrue(
-            ReiRespostaCurta.instrucaoCurta("sim").contains(
-                "retome exatamente o assunto em andamento",
+            ReiKiloClient.SYSTEM_PROMPT.length in 1600..1900,
+        )
+        // instrucaoCurta e so o delta do turno.
+        assertEquals(
+            "",
+            ReiRespostaCurta.instrucaoCurta("sim"),
+        )
+        assertTrue(
+            ReiRespostaCurta.instrucaoCurta(
+                "recomenda romance sem violencia",
+            ).contains("sem violencia"),
+        )
+    }
+
+    @Test
+    fun factualEsfriaEOpiniaoNao() {
+        val factual = JSONObject(
+            ReiKiloClient.buildRequestJson(
+                "modelo",
+                "Pergunta atual: quantos episodios " +
+                    "tem Frieren?",
+            ),
+        )
+        assertEquals(
+            0.2, factual.getDouble("temperature"), 0.001,
+        )
+        assertEquals(
+            0.8, factual.getDouble("top_p"), 0.001,
+        )
+        assertEquals(
+            300,
+            ReiKiloClient.tetoTokensCorrida(
+                "quantos episodios tem Frieren?",
+            ),
+        )
+        // Opiniao citando nota nao vira factual.
+        val opiniao = JSONObject(
+            ReiKiloClient.buildRequestJson(
+                "modelo",
+                "qual sua opiniao, Frieren e bom? " +
+                    "a nota dele e alta?",
+            ),
+        )
+        assertEquals(
+            0.8, opiniao.getDouble("temperature"), 0.001,
+        )
+        assertEquals(
+            0.9, opiniao.getDouble("top_p"), 0.001,
+        )
+        assertEquals(
+            450,
+            ReiKiloClient.tetoTokensCorrida(
+                "qual sua opiniao, Frieren e bom?",
             ),
         )
     }
 
+    @Test
+    fun promptCurtoPreservaContextoFocoRestricaoNumeradas() {
+        val longo = "Contexto da conversa:\n" +
+            "Pessoa: quero romance leve\n" +
+            "Rei: eu indico Horimiya, um anime leve\n" +
+            "Aquele/esse anime e Horimiya.\n" +
+            "Restricao: sem spoiler\n" +
+            "Pergunta atual: perguntas numeradas\n" +
+            "1. quantos episodios tem Horimiya?\n" +
+            "2. qual o estudio dele?\n" +
+            "Dados de ferramenta: " +
+            "x".repeat(9000) + "\n" +
+            "- 1. Horimiya (2021), 13 episodios"
+        val curto = ReiKiloClient.promptCurto(longo)
+        assertTrue(
+            "teto promptCurto: ${curto.length}",
+            curto.length <= 8000,
+        )
+        assertTrue(curto.contains("Contexto da conversa:"))
+        assertTrue(curto.contains("Horimiya."))
+        assertTrue(curto.contains("sem spoiler"))
+        assertTrue(curto.contains("1. quantos episodios"))
+        assertTrue(curto.contains("2. qual o estudio"))
+        assertTrue(curto.contains("trecho omitido"))
+    }
+
+    @Test
+    fun buildRequestJsonNaoCortaRestricaoNemCardDoFim() {
+        val pergunta = "Pergunta atual: indica um romance?\n" +
+            "Dados de ferramenta: " +
+            "x".repeat(15000) + "\n" +
+            "Restricao: sem violencia\n" +
+            "- 1. Card Final (2024), 12 episodios"
+        val json = JSONObject(
+            ReiKiloClient.buildRequestJson(
+                "modelo", pergunta,
+            ),
+        )
+        val conteudo = json.getJSONArray("messages")
+            .getJSONObject(1).getString("content")
+        assertTrue(conteudo.length <= 12000)
+        assertTrue(conteudo.contains("sem violencia"))
+        assertTrue(conteudo.contains("Card Final"))
+        assertTrue(conteudo.contains("trecho omitido"))
+    }
 }

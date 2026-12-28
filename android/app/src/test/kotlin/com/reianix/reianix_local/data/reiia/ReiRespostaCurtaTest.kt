@@ -98,68 +98,53 @@ class ReiRespostaCurtaTest {
 
     @Test
     fun instrucaoCurtaNaturalSemEngessar() {
+        // Delta: exatas28 pede sem violencia,
+        // entao so o filtro entra; sem pedido,
+        // instrucao vazia (a voz esta no
+        // SYSTEM_PROMPT unico).
         val instrucao = ReiRespostaCurta
             .instrucaoCurta(exatas28)
-        assertTrue(instrucao.contains("amigavel"))
-        assertTrue(
-            instrucao.contains("Responda so o que foi pedido"),
+        assertTrue(instrucao.contains("sem violencia"))
+        assertTrue(instrucao.contains("sem sermao"))
+        assertEquals(
+            "",
+            ReiRespostaCurta.instrucaoCurta("oi, tudo bem?"),
         )
-        assertTrue(
-            instrucao.contains("Explique mais apenas quando pedirem"),
-        )
-        assertTrue(
-            instrucao.contains("primeira frase"),
-        )
-        assertTrue(
-            instrucao.contains("1 a 3 frases"),
-        )
-        assertTrue(
-            instrucao.contains("Nao invente episodios"),
-        )
-        assertTrue(
-            instrucao.contains("personagens"),
-        )
-        assertTrue(
-            instrucao.contains("sem violencia"),
-        )
-        assertTrue(
-            instrucao.contains("sem sermao"),
-        )
-        assertFalse(
-            instrucao.contains("responda completo"),
-        )
-        // Prompt online na mesma linha.
         val sistema = ReiKiloClient.SYSTEM_PROMPT
         assertTrue(sistema.contains("amigável"))
+        assertTrue(sistema.contains("primeira frase"))
         assertTrue(
-            sistema.contains("primeira frase"),
-        )
-        assertTrue(
-            sistema.contains("1 a 3 frases curtas"),
+            sistema.contains("2 a 3 frases médias"),
         )
         assertTrue(
             sistema.contains("Nunca invente episódios"),
         )
-        assertTrue(
-            sistema.contains("personagens"),
-        )
-        assertFalse(
-            sistema.contains("responda completo"),
-        )
-        assertFalse(
-            sistema.contains("sem resumir"),
-        )
+        assertTrue(sistema.contains("personagens"))
+        assertFalse(sistema.contains("responda completo"))
+        assertFalse(sistema.contains("sem resumir"))
         assertFalse(
             sistema.contains(
                 "Quando a fonte importar, cite",
             ),
         )
+        // Prompt unico: curto e o mesmo texto.
         val sistemaCurto = ReiKiloClient.SYSTEM_PROMPT_CURTO
+        assertEquals(sistema, sistemaCurto)
         assertTrue(sistemaCurto.contains("primeira frase"))
-        assertTrue(sistemaCurto.contains("1 a 3 frases curtas"))
-        assertTrue(sistemaCurto.contains("Nunca invente episódios"))
-        assertTrue(sistemaCurto.contains("personagens não confirmados ao opinar"))
-        assertTrue(sistemaCurto.contains("mudanças mais recentes"))
+        assertTrue(
+            sistemaCurto.contains("2 a 3 frases médias"),
+        )
+        assertTrue(
+            sistemaCurto.contains("Nunca invente episódios"),
+        )
+        assertTrue(
+            sistemaCurto.contains(
+                "personagens não confirmados ao opinar",
+            ),
+        )
+        assertTrue(
+            sistemaCurto.contains("mudanças mais recentes"),
+        )
     }
 
     @Test
@@ -430,22 +415,30 @@ class ReiRespostaCurtaTest {
     @Test
     fun tetoGenerosoSemLimiteRigido() {
         assertEquals(
-            1400,
+            450,
             ReiRespostaCurta.tetoTokens(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
         assertEquals(
-            4000,
+            1200,
             ReiRespostaCurta.tetoCaracteres(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
-        assertTrue(
+        assertEquals(
+            800,
             ReiRespostaCurta.tetoTokens(
                 "qual a diferenca entre shounen " +
                     "e seinen?",
-            ) > 1400,
+            ),
+        )
+        assertEquals(
+            2500,
+            ReiRespostaCurta.tetoCaracteres(
+                "qual a diferenca entre shounen " +
+                    "e seinen?",
+            ),
         )
         // Multi teto menor por velocidade
         // (print 10840 >1min): 7 itens cabem
@@ -701,12 +694,12 @@ class ReiRespostaCurtaTest {
                 "oi, tudo bem?",
             )
         assertEquals(
-            1400,
+            450,
             ReiRespostaCurta
                 .tetoTokens(promptSimples),
         )
         assertEquals(
-            4000,
+            1200,
             ReiRespostaCurta
                 .tetoCaracteres(promptSimples),
         )
@@ -717,12 +710,12 @@ class ReiRespostaCurtaTest {
             "seinen?\n\nDados de ferramenta " +
             "do app: " + instrucao
         assertEquals(
-            6000,
+            800,
             ReiRespostaCurta
                 .tetoTokens(promptExplicacao),
         )
         assertEquals(
-            16000,
+            2500,
             ReiRespostaCurta
                 .tetoCaracteres(promptExplicacao),
         )
@@ -956,6 +949,85 @@ class ReiRespostaCurtaTest {
             ReiRespostaCurta.pedeLista(
                 "o que se passa em Frieren?",
             ),
+        )
+    }
+
+    @Test
+    fun factualSimplesTetoEExclusoes() {
+        assertTrue(
+            ReiRespostaCurta.ehFactualSimples(
+                "quantos episodios tem Frieren?",
+            ),
+        )
+        assertTrue(
+            ReiRespostaCurta.ehFactualSimples(
+                "qual o estudio e o ano de Frieren?",
+            ),
+        )
+        assertTrue(
+            ReiRespostaCurta.ehFactualSimples(
+                "onde assistir Horimiya?",
+            ),
+        )
+        assertEquals(
+            300,
+            ReiRespostaCurta.tetoTokens(
+                "quantos episodios tem Frieren?",
+            ),
+        )
+        assertEquals(
+            600,
+            ReiRespostaCurta.tetoCaracteres(
+                "quantos episodios tem Frieren?",
+            ),
+        )
+        // Opiniao/recomendacao/sinopse/resumo
+        // e explicacao nao esfriam nem encurtam.
+        for (pergunta in listOf(
+            "Frieren e bom? qual a nota?",
+            "vale a pena ver Frieren? quantos episodios tem?",
+            "me recomenda um anime de 2020",
+            "o que voce acha do estudio de Frieren?",
+            "me conta a sinopse e o ano de Frieren",
+            "resume Frieren, quantas temporadas tem?",
+            "por que Frieren tem essa nota?",
+        )) {
+            assertFalse(
+                pergunta,
+                ReiRespostaCurta
+                    .ehFactualSimples(pergunta),
+            )
+        }
+    }
+
+    @Test
+    fun detalheEMultiIntactos() {
+        assertEquals(
+            6000,
+            ReiRespostaCurta.tetoTokens(
+                "explica tudo detalhado: quantos " +
+                    "episodios tem Frieren?",
+            ),
+        )
+        assertEquals(
+            16000,
+            ReiRespostaCurta.tetoCaracteres(
+                "explica tudo detalhado: quantos " +
+                    "episodios tem Frieren?",
+            ),
+        )
+        val multi = "1. quantos episodios tem Frieren?\n" +
+            "2. qual o ano de Horimiya?"
+        assertFalse(
+            ReiRespostaCurta.ehFactualSimples(multi),
+        )
+        assertEquals(
+            600 + 2 * 350,
+            ReiRespostaCurta.tetoTokens(multi),
+        )
+        assertEquals(
+            3000 + 2 * 700,
+            ReiRespostaCurta.tetoCaracteres(multi),
         )
     }
 

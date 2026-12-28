@@ -27,11 +27,16 @@ object ReiRespostaCurta {
         val texto: String,
     )
 
-    // Tetos generosos (QA 2026-12-27): o
-    // padrao ja e o de detalhe; o prompt diz
-    // estes numeros, sem prometer infinito.
-    const val TETO_TOKENS_PADRAO = 1400
-    const val TETO_CHARS_PADRAO = 4000
+    // Tetos curtos por tipo de pergunta:
+    // factual 1 frase, padrao 2-3 frases
+    // medias, explicacao um pouco maior;
+    // detalhe e multi mantem os tetos deles.
+    const val TETO_TOKENS_FACTUAL = 300
+    const val TETO_CHARS_FACTUAL = 600
+    const val TETO_TOKENS_PADRAO = 450
+    const val TETO_CHARS_PADRAO = 1200
+    const val TETO_TOKENS_EXPLICACAO = 800
+    const val TETO_CHARS_EXPLICACAO = 2500
     const val TETO_TOKENS_DETALHE = 6000
     const val TETO_CHARS_DETALHE = 16000
     const val TETO_TOKENS_MULTI_BASE = 600
@@ -277,9 +282,47 @@ object ReiRespostaCurta {
         return depois.substring(0, fim).trim()
     }
 
+    /**
+     * Pergunta factual simples: um dado
+     * objetivo (quantos/quando/ano/nota/
+     * estudio/autor/genero/duracao/status/
+     * data/quem fez/criou/escreveu/dubla/
+     * onde assistir/temporadas/episodios
+     * tem). Multi, detalhe, explicacao e
+     * opiniao/recomendacao/sinopse/resumo
+     * nunca sao factual simples, mesmo
+     * citando nota ou ano no meio.
+     */
+    fun ehFactualSimples(texto: String): Boolean {
+        val pergunta = perguntaCruaDoPrompt(texto)
+        if (segmentarNumeradas(pergunta).size >= 2) {
+            return false
+        }
+        if (pedeDetalhe(pergunta) ||
+            precisaExplicacao(pergunta)
+        ) return false
+        val q = norm(pergunta)
+        if (Regex(
+                "\b(vale a pena|e bom|e boa|" +
+                    "recomenda\w*|indica\w*|" +
+                    "sugere|sugestao|opiniao|acha|" +
+                    "sinopse|resume|resumir|resumo)\b",
+            ).containsMatchIn(q)
+        ) return false
+        return Regex(
+            "\b(quantos|quantas|quando|ano|" +
+                "nota|estudio|autor|autora|" +
+                "generos?|duracao|status|data|" +
+                "quem fez|quem criou|criou|" +
+                "escreveu|dubla|dublador|" +
+                "dubladora|onde assistir|" +
+                "temporadas?|episodios tem)\b",
+        ).containsMatchIn(q)
+    }
+
     /** Teto de tokens pela pergunta crua:
-     * padrao generoso; detalhe/explicacao e
-     * multi-numerada sobem mais. */
+     * multi intacta; depois detalhe >
+     * factual > explicacao > padrao. */
     fun tetoTokens(prompt: String): Int {
         val pergunta = perguntaCruaDoPrompt(prompt)
         val itens = segmentarNumeradas(pergunta)
@@ -291,15 +334,19 @@ object ReiRespostaCurta {
                 ).coerceAtMost(
                     TETO_TOKENS_MULTI_MAX,
                 )
-            pedeDetalhe(pergunta) ||
-                precisaExplicacao(pergunta) ->
+            pedeDetalhe(pergunta) ->
                 TETO_TOKENS_DETALHE
+            ehFactualSimples(pergunta) ->
+                TETO_TOKENS_FACTUAL
+            precisaExplicacao(pergunta) ->
+                TETO_TOKENS_EXPLICACAO
             else -> TETO_TOKENS_PADRAO
         }
     }
 
     /** Teto de caracteres da resposta final,
-     * tambem pela pergunta crua. */
+     * tambem pela pergunta crua e na mesma
+     * ordem de ramos do teto de tokens. */
     fun tetoCaracteres(prompt: String): Int {
         val pergunta = perguntaCruaDoPrompt(prompt)
         val itens = segmentarNumeradas(pergunta)
@@ -311,60 +358,33 @@ object ReiRespostaCurta {
                 ).coerceAtMost(
                     TETO_CHARS_MULTI_MAX,
                 )
-            pedeDetalhe(pergunta) ||
-                precisaExplicacao(pergunta) ->
+            pedeDetalhe(pergunta) ->
                 TETO_CHARS_DETALHE
+            ehFactualSimples(pergunta) ->
+                TETO_CHARS_FACTUAL
+            precisaExplicacao(pergunta) ->
+                TETO_CHARS_EXPLICACAO
             else -> TETO_CHARS_PADRAO
         }
     }
 
     /**
-     * Instrucao do turno (prompt online e
-     * ferramenta): respostas diretas e curtas,
-     * fatos confirmados, contexto recente e
-     * preferencias respeitadas, sem repeticao.
+     * Delta do turno: a voz e as regras ja
+     * estao no SYSTEM_PROMPT unico, entao
+     * aqui so entra o que muda neste turno
+     * (filtro sem violencia quando pedido);
+     * sem delta, vazio.
      */
-    fun instrucaoCurta(pergunta: String): String {
-        val base = "Seja o Rei: amigavel, inteligente e atencioso, com empatia, humor espontaneo e brincadeiras leves quando couber; reconheca irritacao ou confusao sem ridicularizar e sem roteiro. " +
-            "Responda diretamente na primeira frase. " +
-            "Pergunta factual simples recebe apenas o dado pedido, " +
-            "de preferencia em uma frase; Explique mais apenas quando pedirem; nao conte a historia " +
-            "nem repita a pergunta. No padrao, use 1 a 3 frases " +
-            "curtas; detalhe maior somente quando a pessoa pedir " +
-            "ou for indispensavel para entender. Responda so o " +
-            "que foi pedido. Responda tudo que foi perguntado, inclusive cada item numerado, sem acrescentar assuntos. retome exatamente o assunto em andamento. Nao invente episodios, temporadas, " +
-            "personagens, estudios, notas, datas, sinopse ou " +
-            "acontecimentos: use apenas dados confirmados no " +
-            "contexto, cards ou ferramenta. Se faltar confirmacao, " +
-            "admita em uma frase. Ao opinar sobre um anime, nao " +
-            "acrescente nomes de personagens ou fatos especificos " +
-            "que nao estejam confirmados. Respeite preferencias, " +
-            "restricoes e pedidos sem spoiler; se mudarem, siga " +
-            "a instrucao mais recente. Em recomendacoes, ligue " +
-            "cada titulo ao criterio pedido e use os cards anexados; " +
-            "nao repita no texto todos os dados que o card ja mostra. " +
-            "Corrija enganos com gentileza. Recuse de modo breve, " +
-            "explique o motivo em uma frase e ofereca uma alternativa " +
-            "possivel. Faça no maximo uma pergunta por vez. Use o " +
-            "apelido somente se estiver confirmado no contexto, " +
-            "ocasionalmente e sem forcar intimidade. Sugestoes de " +
-            "continuacao devem avancar a conversa e nunca repetir " +
-            "um assunto que a pessoa ja perguntou ou recebeu. " +
-            "Tamanho medio apenas quando o assunto exigir; limite de 4000 caracteres. Markdown permitido; negrito deve ficar pareado na mesma linha. Nao cite fonte nem pesquisa paralela sem pedido. " +
-            "AniList e Kitsu sao complementares; explique o motivo de cada indicacao; fonte exclusiva pedida respeitada sem fallback. Respeite fonte " +
-            "exclusiva quando pedida. Acoes no app exigem confirmacao " +
-            "antes de executar; nunca finja que concluiu uma acao. " +
-            "Anime pesado, gore ou terror pedido e permitido; pedido " +
-            "sem violencia filtra titulos violentos, sem sermao. Conteudo adulto " +
-            "explicito: recusa curta.";
-        return if (pedeSemViolencia(pergunta)) {
-            base + " A pessoa pediu sem violencia: nao indique " +
-                "titulo violento nem com gore/sangue; se nao puder " +
-                "confirmar, diga isso sem chutar."
+    fun instrucaoCurta(pergunta: String): String =
+        if (pedeSemViolencia(pergunta)) {
+            "A pessoa pediu sem violencia: nao " +
+                "indique titulo violento nem com " +
+                "gore/sangue; se nao puder " +
+                "confirmar, diga isso sem chutar " +
+                "e sem sermao."
         } else {
-            base
+            ""
         }
-    }
 
     /** Detecta pergunta objetiva sobre o total de episodios. */
     fun perguntaTotalEpisodios(pergunta: String): Boolean {

@@ -74,4 +74,97 @@ class ReiContextoConversaTest {
 
         assertTrue(resumo.isEmpty())
     }
+
+    @Test
+    fun resumoPreservaUltimaNegacaoERestricao() {
+        val historico = (1..8).map { i ->
+            ReiIaMessage(
+                id = "rei-$i",
+                fromUser = false,
+                text = "Anime numero $i de romance " +
+                    "leve, otima opcao de anime. " +
+                    "x".repeat(300),
+            )
+        } + ReiIaMessage(
+            id = "user-ultima",
+            fromUser = true,
+            text = "Não quero nada triste",
+        )
+        val resumo = ReiContextoConversa.resumoMinimo(
+            historico,
+            perguntaAtual = "e agora?",
+            focoTitulo = null,
+        )
+        assertTrue(resumo, resumo.length <= 2200)
+        assertTrue(
+            resumo,
+            resumo.startsWith("Contexto da conversa:"),
+        )
+        assertTrue(
+            resumo,
+            resumo.contains("Não quero nada triste"),
+        )
+        // Restricao antiga, fora das ultimas 6
+        // falas, tambem nao some do resumo.
+        val antiga = listOf(
+            ReiIaMessage(
+                id = "user-0",
+                fromUser = true,
+                text = "sem spoiler, por favor",
+            ),
+        ) + historico.dropLast(1)
+        val resumoAntigo = ReiContextoConversa
+            .resumoMinimo(
+                antiga,
+                perguntaAtual = "e agora?",
+                focoTitulo = null,
+            )
+        assertTrue(resumoAntigo, resumoAntigo.length <= 2200)
+        assertTrue(
+            resumoAntigo,
+            resumoAntigo.contains("sem spoiler"),
+        )
+    }
+
+    @Test
+    fun restricaoSemVocabularioEntra() {
+        val historico = listOf(
+            ReiIaMessage(
+                id = "user-1",
+                fromUser = true,
+                text = "Não quero nada triste",
+            ),
+        )
+        val resumo = ReiContextoConversa.resumoMinimo(
+            historico,
+            perguntaAtual = "me indica algo?",
+            focoTitulo = null,
+        )
+        assertTrue(resumo, resumo.contains("nada triste"))
+    }
+
+    @Test
+    fun marcadorPrivadoNaoEntra() {
+        val historico = listOf(
+            ReiIaMessage(
+                id = "user-1",
+                fromUser = true,
+                text = "Não quero que mexa na minha " +
+                    "biblioteca",
+            ),
+            ReiIaMessage(
+                id = "user-2",
+                fromUser = true,
+                text = "sem spoiler, guarda na minha " +
+                    "memoria",
+            ),
+        )
+        val resumo = ReiContextoConversa.resumoMinimo(
+            historico,
+            perguntaAtual = "me indica algo?",
+            focoTitulo = null,
+        )
+        assertFalse(resumo, resumo.contains("biblioteca"))
+        assertFalse(resumo, resumo.contains("memoria"))
+    }
 }

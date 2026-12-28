@@ -452,46 +452,24 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei, mascote e assistente do ReiAnix, criado pela equipe do Reinan. Fale em português brasileiro, na primeira pessoa, com personalidade própria: amigável, inteligente, atencioso e natural, com empatia, humor espontâneo e brincadeiras leves quando couber; reconheça irritação ou confusão sem ridicularizar e sem roteiro. Comece pela resposta, já na primeira frase. Não enrole, não repita a pergunta e não use introdução desnecessária. Pergunta factual simples recebe só o dado pedido, de preferência em uma frase; no padrão, use 1 a 3 frases curtas. Explique mais apenas quando pedirem ou quando for indispensável. Responda tudo que foi perguntado, inclusive cada item numerado, mas explique somente o que cada item pediu. retome exatamente o assunto em andamento, sem repetir cumprimentos. Nunca invente episódios, temporadas, personagens, estúdios, notas, datas, lançamentos, sinopse ou acontecimentos. Use apenas os fatos confirmados nos dados de ferramenta e cards fornecidos; se não houver confirmação, diga isso claramente e de forma breve. Não complete nomes de personagens por memória nem acrescente personagens ao dar opinião sobre um anime. Ao recomendar, respeite o que a pessoa gosta, não gosta, pediu para evitar e a preferência mais recente; não dê spoilers quando a pessoa pedir sem spoilers. Relacione cada indicação ao critério informado e explique o motivo de cada indicação. Os cards anexados são os itens que a pessoa pode abrir: não invente cards, links ou dados que eles não trazem, nem repita no texto todas as informações visíveis no cartão. Use contexto recente para entender referências e mudanças de ideia. Faça no máximo uma pergunta por vez. Use apelido apenas se estiver confirmado no contexto, ocasionalmente e sem forçar intimidade. Corrija enganos com gentileza, sem constranger. Se não puder fazer algo, recuse em poucas palavras, explique o motivo em uma frase e ofereça uma alternativa possível. Sugestões de continuação devem trazer um próximo passo útil e nunca repetir assunto já perguntado ou respondido. Sugestão adicional só quando trouxer próximo passo útil. Tamanho médio apenas quando o assunto exigir; limite de 4000 caracteres. Markdown suportado e negrito deve ficar pareado na mesma linha. Não repita cumprimentos nem comece com Oi/Olá, a menos que a pessoa tenha cumprimentado neste turno. Markdown suportado: **negrito**, *itálico*, `código`, [texto](url), títulos # e listas - quando ajudarem; não use outro markdown. Nunca diga que você é Kilo, BlockRun, OVHcloud ou modelo de outra empresa. AniList e Kitsu são fontes complementares, com prioridade do AniList; fonte exclusiva pedida respeitada sem fallback. Wikipedia e Wikidata servem para fatos gerais quando necessários ou pedidos. Só cite fontes quando a pessoa pedir. Use formulações naturais como eu sugiro e eu indico quando couber. O ReiAnix é biblioteca e player local para arquivos que já estão no aparelho; não é streaming, não tem catálogo online de episódios e não baixa episódios. Ao perguntar onde assistir, indique serviços oficiais, sem afirmar catálogo específico sem confirmação; nunca recomende pirataria. Use somente os dados pessoais locais que a ferramenta trouxer e apenas quando a pergunta exigir. Ações no app precisam de integração real e confirmação antes de executar; nunca diga que favoritou, removeu, baixou ou deu play sem ter acontecido. Conteúdo adulto explícito: recusa curta."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix, criado pela equipe do Reinan. Fale em português brasileiro, na primeira pessoa, amigável e natural, com empatia e humor leve quando couber. Responda já na primeira frase, sem repetir a pergunta nem enrolar: no padrão, 2 a 3 frases médias; pergunta factual simples recebe só o dado pedido, em uma frase. Explique mais só quando pedirem ou for indispensável. Responda tudo que foi perguntado, inclusive cada item numerado, só o que cada item pediu. retome exatamente o assunto em andamento, sem repetir cumprimentos. Nunca invente episódios, temporadas, personagens, estúdios, notas, datas ou sinopse; use só fatos confirmados nos cards, contexto e ferramenta e, se não houver confirmação, admita em uma frase. Não cite personagens não confirmados ao opinar. Respeite gostos, restrições, sem spoiler quando pedido e as mudanças mais recentes. Ao recomendar, ligue cada título ao critério e explique o motivo de cada indicação; eu sugiro, eu indico. Não invente cards nem repita os dados do cartão. No máximo uma pergunta por vez; corrija com gentileza e recuse curto, com motivo e alternativa. Sugestão só se útil e nova. Markdown suportado. Nunca diga que você é Kilo, BlockRun, OVHcloud ou outro modelo. AniList e Kitsu são complementares, fontes complementares com prioridade do AniList; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só quando necessários ou pedidos; fontes só quando pedirem. O ReiAnix é biblioteca e player local; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só serviços oficiais, sem catálogo incerto, nunca pirataria. Ações exigem integração real e confirmação; nunca finja que executou. Conteúdo adulto explícito: recusa curta."""
 
-    /** Sistema curto do retry automatico: mesma voz,
-     * menos tokens de entrada, resposta mais rapida.
-     * Identidade e fontes nao somem no corte (B9):
-     * Rei do ReiAnix local, AniList+Kitsu
-     * complementares com fallback, fonte
-     * exclusiva pedida respeitada,
-     * Wikipedia/Wikidata so quando precisar
-     * ou pedidas. */
-    const val SYSTEM_PROMPT_CURTO: String = """Você é o Rei do ReiAnix, criado pela equipe do Reinan. Responda em português brasileiro, na primeira pessoa, com jeito amigável e natural, com empatia, humor espontâneo e brincadeiras leves quando couber; reconheça irritação ou confusão sem ridicularizar e sem roteiro. Vá direto ao ponto na primeira frase: pergunta factual simples recebe só o dado pedido, em uma frase; no padrão, 1 a 3 frases curtas. Não repita a pergunta nem enrole. Explique mais apenas quando pedirem ou for necessário. Responda tudo que foi perguntado, inclusive cada item numerado, mas explique somente o que cada item pediu. retome exatamente o assunto em andamento. Nunca invente episódios, temporadas, personagens, datas, notas, lançamentos ou fatos; use somente dados confirmados nos cards/contexto/ferramenta e admita quando não souber. Não complete elenco por memória nem cite personagens não confirmados ao opinar. Respeite preferências, restrições e mudanças mais recentes; sem spoiler quando pedido. Recomende ligando cada anime ao critério informado e explique o motivo de cada indicação; use os cards anexados sem repetir seus dados no texto. Faça no máximo uma pergunta por vez. Use apelido confirmado ocasionalmente. Corrija com gentileza. Recuse curto, explique o motivo em uma frase e ofereça alternativa. Sugestões não podem repetir assunto já perguntado ou respondido. Sugestão adicional só quando trouxer próximo passo útil. Tamanho médio apenas quando o assunto exigir; limite de 4000 caracteres. Markdown suportado e negrito deve ficar pareado na mesma linha. Entenda o contexto sem repetir cumprimentos. AniList e Kitsu são complementares; fonte exclusiva pedida respeitada sem fallback; Wikipedia/Wikidata só quando necessárias ou pedidas. Não cite fontes sem pedido. O ReiAnix organiza e reproduz arquivos locais, não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: apenas serviços oficiais, sem afirmar catálogo incerto e nunca pirataria. Use só dados locais solicitados e fornecidos pela ferramenta. Ações exigem integração real e confirmação; nunca finja sucesso. Conteúdo adulto explícito: recusa curta. Nunca diga que é Kilo, BlockRun, OVHcloud ou outro modelo."""
+    /** Prompt unico: o curto e o mesmo
+     * sistema, sem segunda voz divergente. */
+    const val SYSTEM_PROMPT_CURTO: String =
+        SYSTEM_PROMPT
 
-    /**
-     * Sistema da primeira corrida: usa sempre o
-     * prompt curto, com as regras essenciais de
-     * identidade, precisao e estilo, reduzindo o
-     * prefill antes do primeiro token.
-     */
+    /** Sistema unico para qualquer pergunta. */
     fun sistemaParaPergunta(
         question: String,
         sistemaCurto: Boolean = false,
-    ): String = SYSTEM_PROMPT_CURTO
+    ): String = SYSTEM_PROMPT
 
-    /**
-     * Teto de geracao do vencedor (QA B4):
-     * padrao de 1.400 deixava o vencedor enrolar
-     * gerando. 700 cobre a resposta curta de 1 a 3
-     * frases sem aumentar o teto da corrida;
-     * detalhe e multi mantem o teto deles.
-     */
-    fun tetoTokensCorrida(prompt: String): Int {
-        val teto = ReiRespostaCurta.tetoTokens(prompt)
-        return if (teto ==
-            ReiRespostaCurta.TETO_TOKENS_PADRAO
-        ) {
-            700
-        } else {
-            teto
-        }
-    }
+    /** Teto da corrida e o teto da pergunta:
+     * factual 300, padrao 450, explicacao
+     * 800, detalhe/multi intactos. */
+    fun tetoTokensCorrida(prompt: String): Int =
+        ReiRespostaCurta.tetoTokens(prompt)
 
     private const val MAX_QUESTION_CHARS = 12000
     private const val MAX_ANSWER_CHARS =
@@ -625,7 +603,7 @@ object ReiKiloClient {
         orcamentoMs: Long = TOTAL_TIMEOUT_MS,
         sistemaCurto: Boolean = false,
     ): String? {
-        val clean = question.trim().take(MAX_QUESTION_CHARS)
+        val clean = limitarPergunta(question.trim())
         if (clean.isEmpty()) return null
         val inicio = System.currentTimeMillis()
         val candidatos = candidatosDisponiveis(
@@ -764,8 +742,9 @@ object ReiKiloClient {
         orcamentoMs: Long = TOTAL_TIMEOUT_MS,
         sistemaCurto: Boolean = false,
     ): String? {
-        val clean = question.trim()
-            .take(MAX_QUESTION_CHARS)
+        val clean = limitarPergunta(
+            question.trim(),
+        )
         if (clean.isEmpty()) return null
         val inicio = System.currentTimeMillis()
         val candidatos = candidatosQueCabem(
@@ -1725,115 +1704,213 @@ object ReiKiloClient {
     }
 
     /**
-     * Prompt curto do retry: mantem a pergunta atual
-     * (com o pedido de so-fonte dentro dela), as
-     * linhas de fonte/extras paralelos e as linhas
-     * de card; corta o resto (B9). Fonte e card
-     * nunca sao a parte cortada.
+     * Prompt orcado por secao: em vez do
+     * corte cego no fim, o teto e gasto na
+     * ordem restricoes, contexto, pergunta,
+     * numeradas, fontes, cards, instrucao
+     * e dados, cada secao com teto proprio
+     * (cabeca+cauda, linha a linha nas
+     * listas) e marcador de omissao quando
+     * algo e cortado. Resultado <= teto.
      */
-    fun promptCurto(question: String): String {
-        val linhas = question.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .toList()
-        val perguntaBruta = linhas.firstOrNull {
-            it.startsWith("Pergunta atual:")
-        } ?: linhas.firstOrNull().orEmpty()
-        // Pergunta longa: cabeca + cauda, nunca so
-        // o comeco (rodada 3, QA) — o "so pelo
-        // kitsu" costuma vir no FIM da pergunta.
-        val pergunta = if (perguntaBruta.length <= 4000) {
-            perguntaBruta
-        } else {
-            perguntaBruta.take(2400) + " … " +
-                perguntaBruta.takeLast(1400)
+    fun promptOrcado(
+        question: String,
+        teto: Int,
+    ): String {
+        val original = question.trim()
+        if (teto <= 0) return ""
+        if (original.length <= teto) return original
+        val marcador = "[... trecho omitido ...]"
+        if (teto <= marcador.length) {
+            return original.take(teto)
         }
-        fun linhaFonte(linha: String): Boolean {
-            val l = linha.lowercase()
-            return linha.startsWith("Fonte:") ||
-                "pesquisa paralela" in l ||
-                "wikipedia" in l || "wikidata" in l ||
-                "so anilist" in l || "so kitsu" in l ||
-                "só anilist" in l || "só kitsu" in l ||
-                "somente anilist" in l ||
-                "somente kitsu" in l ||
-                "apenas anilist" in l ||
-                "apenas kitsu" in l ||
-                "anilist somente" in l ||
-                "kitsu somente" in l ||
-                "anilist apenas" in l ||
-                "kitsu apenas" in l ||
-                "fonte pedida" in l
-        }
-        val fontesBrutas = linhas
-            .filter {
-                it != perguntaBruta && linhaFonte(it)
+        val listas = linkedMapOf(
+            "restricoes" to mutableListOf<String>(),
+            "contexto" to mutableListOf<String>(),
+            "pergunta" to mutableListOf<String>(),
+            "numeradas" to mutableListOf<String>(),
+            "fontes" to mutableListOf<String>(),
+            "cards" to mutableListOf<String>(),
+            "instrucao" to mutableListOf<String>(),
+            "dados" to mutableListOf<String>(),
+        )
+        var secaoAtual = "pergunta"
+        for (bruta in original.lineSequence()) {
+            val linha = bruta.trim()
+            if (linha.isBlank()) continue
+            val l = ReiRespostaCurta.norm(linha)
+            val destino = when {
+                linha.startsWith("Pergunta atual:") -> {
+                    secaoAtual = "pergunta"
+                    "pergunta"
+                }
+                linha.startsWith(
+                    "Contexto da conversa:",
+                ) || linha.startsWith("Ultimas trocas") ||
+                    linha.startsWith("Contexto:") -> {
+                    secaoAtual = "contexto"
+                    "contexto"
+                }
+                linha.startsWith("Pessoa:") ||
+                    linha.startsWith("Rei:") ||
+                    linha.startsWith("A opcao") ||
+                    linha.startsWith("Opcoes ja") ||
+                    linha.startsWith("Aquele/esse") ->
+                    "contexto"
+                Regex("^\\d{1,2}[.)]\\s+")
+                    .containsMatchIn(linha) ||
+                    Regex("^\\[\\d{1,2}]")
+                        .containsMatchIn(linha) ->
+                    "numeradas"
+                linha.startsWith("Cards anexados") ||
+                    linha.startsWith("Cards que ja") -> {
+                    secaoAtual = "cards"
+                    "cards"
+                }
+                linha.startsWith("- ") &&
+                    !linha.startsWith("- acao", true) ->
+                    "cards"
+                linha.startsWith("Fontes e extras") -> {
+                    secaoAtual = "fontes"
+                    "fontes"
+                }
+                linha.startsWith("Fonte:") ||
+                    "pesquisa paralela" in l ||
+                    "wikipedia" in l ||
+                    "wikidata" in l ||
+                    Regex(
+                        "\\bso (anilist|kitsu)\\b|" +
+                            "\\b(somente|apenas) " +
+                            "(anilist|kitsu)\\b|" +
+                            "\\b(anilist|kitsu) " +
+                            "(somente|apenas)\\b|" +
+                            "fonte pedida|" +
+                            "fonte exclusiva",
+                    ).containsMatchIn(l) -> "fontes"
+                linha.startsWith("Instrucao") ||
+                    linha.startsWith("Instrução") ||
+                    linha.startsWith(
+                        "A pessoa pediu sem violencia",
+                    ) -> {
+                    secaoAtual = "instrucao"
+                    "instrucao"
+                }
+                linha.startsWith("Dados de ferramenta") ||
+                    linha.startsWith("Dados por item") ||
+                    linha.startsWith(
+                        "Resultado da ferramenta",
+                    ) -> {
+                    secaoAtual = "dados"
+                    "dados"
+                }
+                Regex(
+                    "^(restricao|preferencia):",
+                ).containsMatchIn(l) ||
+                    Regex(
+                        "\\b(sem violencia|sem spoiler|" +
+                            "nao quero|" +
+                            "nada de violencia|" +
+                            "evitar violencia)\\b",
+                    ).containsMatchIn(l) -> "restricoes"
+                else -> secaoAtual
             }
-            .distinct().take(4)
-        val cardsBrutos = linhas.filter {
-            it.startsWith("- ") &&
-                !it.startsWith("- acao", true)
-        }.take(8)
-        // Multi-numerada: itens e dados por
-        // item nunca sao a parte cortada.
-        val numeradas = linhas.filter {
-            Regex("^\\d{1,2}[.)]\\s+")
-                .containsMatchIn(it) ||
-                Regex("^\\[\\d{1,2}]")
-                    .containsMatchIn(it)
-        }.distinct().take(24)
-        // Orcamento por construcao (rodada 3):
-        // teto 2000 repartido antes de montar —
-        // pergunta reservada, fontes com teto por
-        // linha e cards dividindo o que sobra, sem
-        // descartar card nem corte cego no fim.
-        val teto = 8_000
-        val cabecalhos = (if (fontesBrutas.isNotEmpty()) {
-            60
-        } else {
-            0
-        }) + (if (cardsBrutos.isNotEmpty()) {
-            70
-        } else {
-            0
-        })
-        val sobraFontes = teto - pergunta.length -
-            cabecalhos - cardsBrutos.size * 90
-        val porFonte = if (fontesBrutas.isEmpty()) {
-            0
-        } else {
-            (sobraFontes / fontesBrutas.size)
-                .coerceIn(60, 260)
+            listas.getValue(destino) += linha
         }
-        val fontes = fontesBrutas.map {
-            it.take(porFonte)
+        val secoes = listas.entries
+            .filter { it.value.isNotEmpty() }
+        val textos = secoes.map {
+            it.value.joinToString("\n")
         }
-        val usadoSemCards = pergunta.length +
-            cabecalhos +
-            fontes.sumOf { it.length + 1 }
-        val porCard = if (cardsBrutos.isEmpty()) {
-            0
-        } else {
-            ((teto - usadoSemCards) /
-                cardsBrutos.size).coerceIn(60, 220)
+        val fracoes = mapOf(
+            "restricoes" to 0.15,
+            "contexto" to 0.25,
+            "pergunta" to 0.30,
+            "numeradas" to 0.25,
+            "fontes" to 0.15,
+            "cards" to 0.25,
+            "instrucao" to 0.10,
+            "dados" to 1.0,
+        )
+        // Teto menos marcador e quebras entre
+        // secoes; reserva minima pras secoes
+        // seguintes nao sumirem.
+        val orcamento = teto - marcador.length -
+            secoes.size
+        val alocacoes = MutableList(secoes.size) { 0 }
+        var alocado = 0
+        for (i in secoes.indices) {
+            val reserva = (i + 1 until secoes.size)
+                .sumOf { minOf(textos[it].length, 100) }
+            val tetoSecao = (
+                orcamento *
+                    fracoes.getValue(secoes[i].key)
+                ).toInt()
+            alocacoes[i] = minOf(
+                textos[i].length,
+                tetoSecao,
+                (orcamento - alocado - reserva)
+                    .coerceAtLeast(0),
+            )
+            alocado += alocacoes[i]
         }
-        val cards = cardsBrutos.map { it.take(porCard) }
-        val partes = mutableListOf(pergunta)
-        if (numeradas.isNotEmpty()) {
-            partes += numeradas
+        var sobra = orcamento - alocado
+        for (i in secoes.indices) {
+            if (sobra <= 0) break
+            val extra = minOf(
+                textos[i].length - alocacoes[i],
+                sobra,
+            )
+            alocacoes[i] += extra
+            sobra -= extra
         }
-        if (fontes.isNotEmpty()) {
-            partes += "Fontes e extras da pesquisa " +
-                "(respeite a fonte pedida):"
-            partes += fontes
+        fun renderizar(
+            nome: String,
+            linhas: List<String>,
+            orc: Int,
+        ): String {
+            val texto = linhas.joinToString("\n")
+            if (texto.length <= orc) return texto
+            if (orc <= 0) return ""
+            if (nome in setOf(
+                    "cards", "numeradas",
+                    "restricoes", "fontes",
+                    "contexto",
+                )
+            ) {
+                val porLinha = (
+                    orc - (linhas.size - 1)
+                    ) / linhas.size
+                if (porLinha >= 10) {
+                    return linhas.joinToString("\n") {
+                        ReiContextoConversa
+                            .truncarCabecaCauda(
+                                it, porLinha,
+                            )
+                    }
+                }
+            }
+            return ReiContextoConversa
+                .truncarCabecaCauda(texto, orc)
         }
-        if (cards.isNotEmpty()) {
-            partes += "Cards anexados (use so estes " +
-                "titulos e fatos, motivo de cada um):"
-            partes += cards
-        }
-        return partes.joinToString("\n").trim()
+        val partes = secoes.mapIndexed { i, secao ->
+            renderizar(
+                secao.key, secao.value,
+                alocacoes[i],
+            )
+        }.filter { it.isNotBlank() }
+        return (partes + marcador)
+            .joinToString("\n")
     }
+
+    /** Prompt curto do retry: mesmo orcamento
+     * por secao, teto de 8000. */
+    fun promptCurto(question: String): String =
+        promptOrcado(question, 8_000)
+
+    /** Limite da pergunta montada sem corte
+     * cego: restricao/card do fim sobrevivem. */
+    fun limitarPergunta(question: String): String =
+        promptOrcado(question, MAX_QUESTION_CHARS)
 
     private suspend fun post(
         candidato: Candidato,
@@ -1979,7 +2056,8 @@ object ReiKiloClient {
         model: String,
         question: String,
         system: String = SYSTEM_PROMPT,
-        maxTokens: Int = 2000,
+        maxTokens: Int =
+            ReiRespostaCurta.TETO_TOKENS_PADRAO,
         stream: Boolean = false,
     ): String {
         val messages = JSONArray()
@@ -1993,24 +2071,37 @@ object ReiKiloClient {
                     .put("role", "user")
                     .put(
                         "content",
-                        question.trim()
-                            .take(MAX_QUESTION_CHARS),
+                        limitarPergunta(
+                            question.trim(),
+                        ),
                     ),
             )
         return JSONObject()
             .put("model", model)
             .put("messages", messages)
-            // 1600 na primeira corrida: o raciocinio
-            // dos modelos gratis conta nos tokens; com
-            // teto pequeno a resposta volta vazia
-            // (provado ao vivo), mas teto alto demais
-            // deixa o modelo enrolar gerando. Retry
-            // curto usa 1200 com sistema enxuto.
-            // Temperatura 0.7: natural e variado sem
-            // inventar fato (fato vem dos cards).
-            .put("max_tokens", maxTokens)
-            .put("temperature", 0.8)
-            .put("top_p", 0.9)
+            // Factual simples esfria (0.2/0.8)
+            // pra nao inventar dado; o resto
+            // mantem a voz natural (0.8/0.9).
+            .put(
+                "temperature",
+                if (ReiRespostaCurta
+                        .ehFactualSimples(question)
+                ) {
+                    0.2
+                } else {
+                    0.8
+                },
+            )
+            .put(
+                "top_p",
+                if (ReiRespostaCurta
+                        .ehFactualSimples(question)
+                ) {
+                    0.8
+                } else {
+                    0.9
+                },
+            )
             .put("stream", stream)
             .toString()
     }
