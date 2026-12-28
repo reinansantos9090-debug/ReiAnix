@@ -368,7 +368,7 @@ object ReiRespostaCurta {
     fun perguntaTotalEpisodios(pergunta: String): Boolean {
         val q = norm(pergunta)
         return Regex(
-            """\bquantos\\s+(?:episodios?|eps?)\\b|\\b(?:numero|total)\\s+de\\s+episodios?\\b|\\bepisodios?\\s+tem\\b""",
+            """\bquantos\s+(?:episodios?|eps?)\b|\b(?:numero|total)\s+de\s+episodios?\b|\bepisodios?\s+tem\b""",
         ).containsMatchIn(q)
     }
 
@@ -417,8 +417,6 @@ object ReiRespostaCurta {
         val parecido = jaPerguntou(
             "parecido", "parecida", "parecidos", "parecidas",
             "semelhante", "semelhantes", "similar",
-            "recomenda", "recomende", "indica", "indique",
-            "sugere", "sugira",
         )
         val personagens = jaPerguntou(
             "personagem", "personagens", "elenco",
