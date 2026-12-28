@@ -2,7 +2,9 @@ package com.reianix.reianix_local.data.reiia
 
 import android.app.Application
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -159,6 +161,124 @@ class ReiVelocidadeMultiTest {
         assertEquals(
             3000,
             ReiRespostaCurta.tetoTokens(prompt),
+        )
+    }
+
+    @Test
+    fun prefetchSoPrimeiraCapaDoCard() {
+        // Build 10852: prefetch baixa so o 1o
+        // modelo (large, menor adequada), nao
+        // todas as variantes competindo.
+        val card = AiAnimeCard(
+            animeId = 0,
+            title = "Horimiya",
+            aniListId = 124080,
+            coverUrl = "https://cdn.example/large.jpg",
+            coverUrls = listOf(
+                "https://cdn.example/large.jpg",
+                "https://cdn.example/xl.jpg",
+                "https://cdn.example/banner.jpg",
+            ),
+        )
+        assertEquals(
+            "https://cdn.example/large.jpg",
+            reiModeloPrefetchCapa(card),
+        )
+        assertEquals(
+            3, reiModelosCapa(card).size,
+        )
+        // Local manda no prefetch; gone nao
+        // baixa nada; http antigo nao entra.
+        val local = card.copy(
+            animeId = 7,
+            coverPath = "/tmp/capa.jpg",
+        )
+        assertEquals(
+            File("/tmp/capa.jpg"),
+            reiModeloPrefetchCapa(local),
+        )
+        assertEquals(
+            null,
+            reiModeloPrefetchCapa(
+                card.copy(gone = true),
+            ),
+        )
+        assertEquals(
+            null,
+            reiModeloPrefetchCapa(
+                card.copy(
+                    coverUrl =
+                        "http://cdn.example/l.jpg",
+                    coverUrls = listOf(
+                        "http://cdn.example/l.jpg",
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun shikimoriSoExternoSemFonteExclusiva() {
+        // Pergunta sem ordem: corrida liberada.
+        assertTrue(
+            ReiFontes.shikimoriPermitido(
+                "recomenda um romance",
+            ),
+        )
+        // Fonte exclusiva e ordem: sem
+        // Shikimori por tras, em qualquer forma.
+        assertFalse(
+            ReiFontes.shikimoriPermitido(
+                "recomenda romance so do anilist",
+            ),
+        )
+        assertFalse(
+            ReiFontes.shikimoriPermitido(
+                "so pelo kitsu, um romance",
+            ),
+        )
+        assertFalse(
+            ReiFontes.shikimoriPermitido(
+                "romance sem shikimori",
+            ),
+        )
+        // Card externo AniList/Kitsu entra;
+        // local, gone e sem fonte nao.
+        val ani = AiAnimeCard(
+            animeId = 0, title = "Horimiya",
+            aniListId = 124080,
+        )
+        assertTrue(
+            ReiFontes.cardExternoParaShikimori(
+                ani,
+            ),
+        )
+        assertTrue(
+            ReiFontes.cardExternoParaShikimori(
+                AiAnimeCard(
+                    animeId = 0,
+                    title = "Horimiya",
+                    detail = "Fonte: Kitsu",
+                ),
+            ),
+        )
+        assertFalse(
+            ReiFontes.cardExternoParaShikimori(
+                ani.copy(animeId = 7),
+            ),
+        )
+        assertFalse(
+            ReiFontes.cardExternoParaShikimori(
+                ani.copy(gone = true),
+            ),
+        )
+        assertFalse(
+            ReiFontes.cardExternoParaShikimori(
+                AiAnimeCard(
+                    animeId = 0,
+                    title = "Topico do forum",
+                ),
+            ),
         )
     }
 }

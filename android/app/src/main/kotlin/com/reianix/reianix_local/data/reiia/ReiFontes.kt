@@ -164,6 +164,50 @@ object ReiFontes {
         cardEhAniList(card) || cardEhKitsu(card)
 
     /**
+     * Shikimori so entra na corrida de capas
+     * (build 10852): fonte exclusiva pedida
+     * ("so AniList/Kitsu/Wikipedia/Wikidata")
+     * ou "sem shikimori" dito pelo nome barra;
+     * sem ordem, a capa dele e so mais um
+     * degrau da cadeia, nunca fonte de busca.
+     * Recebe a pergunta ja normalizada, igual
+     * as outras regras deste arquivo.
+     */
+    fun shikimoriPermitido(qBruta: String): Boolean {
+        val q = norm(qBruta)
+        if (fonteUnica(q) != null) return false
+        return !contem(
+            q,
+            "sem shikimori", "sem o shikimori",
+            "nada de shikimori",
+            "nao quero shikimori",
+            "nao usa shikimori",
+            "nao usar shikimori",
+            "sem usar shikimori",
+        )
+    }
+
+    /**
+     * Card que pode ganhar capa do Shikimori
+     * no enrich: externo de verdade (AniList
+     * pelo id ou Kitsu pelo detail), nunca
+     * card local da biblioteca/favoritos
+     * (animeId > 0 nao dispara busca externa
+     * nova), nunca gone e nunca card sem
+     * fonte identificavel (ex.: forum). A
+     * fonte exclusiva nao fica gravada no
+     * card: quem chama combina isto com
+     * [shikimoriPermitido] da pergunta do
+     * turno; historico sem pergunta nao
+     * chama (padrao desligado no enrich).
+     */
+    fun cardExternoParaShikimori(
+        card: AiAnimeCard,
+    ): Boolean =
+        !card.gone && card.animeId == 0L &&
+            cardPublico(card)
+
+    /**
      * Wikipedia/Wikidata por item da multi
      * (QA 10829): "so Wikipedia"/"sem
      * Wikipedia" ditos em qualquer item valem

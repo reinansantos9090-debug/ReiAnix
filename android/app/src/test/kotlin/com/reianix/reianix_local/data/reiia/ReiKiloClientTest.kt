@@ -105,20 +105,50 @@ class ReiKiloClientTest {
 
     @Test
     fun tetoTotalCurtoSemMinutoPensando() {
-        // Print 10795: mais de 1 minuto pensando
-        // nao pode voltar. Print 10800: teto de 15s
-        // com lotes de 2 matava resposta valida e
-        // as reservas nunca entravam. Orcamento
-        // novo: Kilo ate 28s (pesquisa ~9s antes,
-        // turno abaixo de 45s), primeira corrida
-        // 16s e retry curto no resto, largada
-        // escalonada de 2s entre os 4 modelos.
-        assertTrue(
-            ReiKiloClient.TOTAL_TIMEOUT_MS <= 28_000L,
+        // Build 10852 (Reinan: resposta logo,
+        // card preto, capa depois): turno
+        // simples igual ao multi, provedor
+        // 16s no total com retry curto dentro,
+        // primeira corrida proporcional de
+        // 55% (8,8s) e largada escalonada.
+        assertEquals(
+            16_000L,
+            ReiKiloClient.TOTAL_TIMEOUT_MS,
+        )
+        assertEquals(
+            8_800L,
+            ReiKiloClient.FIRST_RACE_MS,
+        )
+        assertEquals(
+            8_800L,
+            ReiKiloClient.primeiraCorridaMs(
+                16_000L,
+            ),
+        )
+        assertEquals(
+            5_500L,
+            ReiKiloClient.primeiraCorridaMs(
+                10_000L,
+            ),
         )
         assertTrue(
             ReiKiloClient.FIRST_RACE_MS <
                 ReiKiloClient.TOTAL_TIMEOUT_MS,
+        )
+        // Ferramenta do turno simples tambem
+        // caiu (7s + extras curtos); multi
+        // mantem o deadline proprio de 9s.
+        assertEquals(
+            7_000L,
+            ReiIaBrain.FERRAMENTA_SIMPLES_MS,
+        )
+        assertTrue(
+            ReiIaBrain.REPESQUISA_EXTRA_MS <
+                6_000L,
+        )
+        assertTrue(
+            ReiIaBrain.ROTACAO_EXTRA_MS <
+                ReiIaBrain.REPESQUISA_EXTRA_MS,
         )
         assertEquals(2_000L, ReiKiloClient.HEDGE_MS)
         // Ultimo modelo entra em 6s, bem dentro da
@@ -242,11 +272,29 @@ class ReiKiloClientTest {
         assertEquals(
             ReiKiloClient.OVH_MODELS[0], c[2].model,
         )
-        // Reservas escalonadas dentro da 1a corrida.
+        // Frente da corrida (Kilo + BlockRun
+        // juntos, OVH em 2,5s) cabe na 1a
+        // corrida de 8,8s com folga de 3s;
+        // reserva tardia fica pro retry.
+        val cabem = ReiKiloClient
+            .candidatosQueCabem(
+                c,
+                ReiKiloClient.FIRST_RACE_MS,
+            )
         assertTrue(
-            c.all {
-                it.delayMs <
-                    ReiKiloClient.FIRST_RACE_MS
+            cabem.map { it.provedor }
+                .containsAll(
+                    listOf(
+                        "Kilo", "BlockRun",
+                        "OVHcloud",
+                    ),
+                ),
+        )
+        assertTrue(
+            cabem.all {
+                it.delayMs <=
+                    ReiKiloClient.FIRST_RACE_MS -
+                    3_000L
             },
         )
         assertTrue(

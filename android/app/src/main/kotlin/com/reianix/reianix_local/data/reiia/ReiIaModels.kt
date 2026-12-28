@@ -1,5 +1,8 @@
 package com.reianix.reianix_local.data.reiia
 
+import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
+import java.io.File
+
 /*
  * Rei IA no ReiAnix — fase 1 (conversa + explicação + consulta somente leitura).
  * Proveniência: identidade, 4 personalidades e cérebro local seletivo portados
@@ -180,6 +183,39 @@ data class ReiLinkBox(
     val coverUrl: String? = null,
     val scoreLabel: String? = null,
 )
+
+/**
+ * Cadeia de modelos de capa do card, na ordem
+ * exibida: arquivo local, depois as URLs
+ * remotas validas (a cadeia ja vem large >
+ * extraLarge > banner, com Kitsu/Shikimori
+ * mesclados apos a primeira). Gone = vazia.
+ * Fonte unica da tela (exibicao) e do
+ * prefetch, pra cache do Coil casar.
+ */
+fun reiModelosCapa(card: AiAnimeCard): List<Any> {
+    if (card.gone) return emptyList()
+    return buildList {
+        card.coverPath?.takeIf { it.isNotBlank() }
+            ?.let { add(File(it)) }
+        (card.coverUrls + listOfNotNull(card.coverUrl))
+            .mapNotNull(::validReiAnixArtworkHttpUrl)
+            .distinct()
+            .forEach(::add)
+    }
+}
+
+/**
+ * Prefetch baixa SO o primeiro modelo de cada
+ * card (build 10852): a menor capa adequada
+ * (large local/remota) em vez de todas as
+ * variantes competindo pela rede do A15 e
+ * atrasando a primeira capa. Variante
+ * seguinte so baixa se a exibicao cair nela
+ * (onError da cadeia), como antes.
+ */
+fun reiModeloPrefetchCapa(card: AiAnimeCard): Any? =
+    reiModelosCapa(card).firstOrNull()
 
 data class ReiIaMessage(
     val id: String,

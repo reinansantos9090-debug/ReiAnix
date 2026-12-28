@@ -131,6 +131,8 @@ import com.reianix.reianix_local.data.reiia.ReiLinkBox
 import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
+import com.reianix.reianix_local.data.reiia.ReiFontes
+import com.reianix.reianix_local.data.reiia.reiModeloPrefetchCapa
 import com.reianix.reianix_local.data.reiia.ReiIaThinking
 import com.reianix.reianix_local.data.reiia.ReiReplyKind
 // pAE: import teto tela — REI_MAX_CARDS na tela.
@@ -160,8 +162,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
-import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -257,39 +257,24 @@ private fun reiEstaOnline(context: Context): Boolean {
 }
 
 
-/** Pre-carrega a primeira capa valida/local de
- * cada card no mesmo loader da capa exibida,
- * enquanto o provedor ainda responde: a
- * mensagem final e o card aparecem juntos,
- * sem capa chegando depois do texto. */
+/** Pre-carrega a primeira capa de cada card
+ * no mesmo loader da capa exibida, enquanto o
+ * provedor ainda responde: a mensagem final
+ * e o card preto aparecem juntos e a capa
+ * entra por cima assim que baixar. */
 private suspend fun prefetchReiCapas(
     context: Context,
     cards: List<AiAnimeCard>,
 ) {
-    // Corrida de capas (Reinan 2026-12-28):
-    // AniList e Kitsu juntos, todas as URLs
-    // da cadeia de cada card em paralelo no
-    // tamanho exibido; a primeira certa que
-    // baixar fica no cache e o card abre ja
-    // com capa, sem esperar a maior/lenta.
-    val models = cards.flatMap { card ->
-        if (card.gone) {
-            emptyList()
-        } else {
-            buildList<Any> {
-                card.coverPath?.takeIf {
-                    it.isNotBlank()
-                }?.let { add(File(it)) }
-                (card.coverUrls +
-                    listOfNotNull(card.coverUrl))
-                    .mapNotNull(
-                        ::validReiAnixArtworkHttpUrl,
-                    )
-                    .distinct()
-                    .forEach(::add)
-            }
-        }
-    }.distinct()
+    // So o 1o modelo de cada card (build
+    // 10852): a menor capa adequada (large)
+    // baixa sem competir com extraLarge/
+    // banner/Kitsu/Shikimori pela rede; a
+    // variante seguinte so baixa se a
+    // exibicao cair nela (onError).
+    val models = cards
+        .mapNotNull(::reiModeloPrefetchCapa)
+        .distinct()
     if (models.isEmpty()) return
     val loader = SingletonImageLoader.get(context)
     coroutineScope {
@@ -968,86 +953,122 @@ draft = ""
                 // (erro/cancelamento não comemora).
                 celebrating = true
                 // Enrich/prefetch depois da
-                // mensagem na tela: capa fresca
-                // entra por patch guardado pelo id
-                // da mensagem, sem segurar o texto.
+                // mensagem na tela (10852):
+                // final + cards pretos ja
+                // publicados; a capa de cada
+                // card entra por patch
+                // incremental assim que o
+                // enrich dele termina, sem
+                // esperar os outros nem
+                // segurar o texto. Shikimori
+                // so se a pergunta do turno
+                // nao pediu fonte exclusiva.
                 if (cardsMensagem.isNotEmpty()) {
-                    scope.launch {
-                        val enrichedCards =
-                            withTimeoutOrNull(4_000L) {
-                                gatewayForCardsDeferred
-                                    .await()
-                                    .enrichCards(
-                                        cardsMensagem,
-                                        session.context
-                                            .language
-                                            ?: "pt",
-                                    )
-                            } ?: cardsMensagem
-                        prefetchJobs.forEach {
-                            it.cancel()
-                        }
-                        scope.launch {
-                            prefetchReiCapas(
-                                context
-                                    .applicationContext,
-                                enrichedCards,
-                            )
-                        }
-                        if (enrichedCards ==
-                            cardsMensagem
-                        ) {
-                            return@launch
-                        }
-                        val current = state
-                            ?: return@launch
-                        if (current.messages.none {
-                                it.id ==
-                                    assistantMessage.id
-                            }
-                        ) {
-                            return@launch
-                        }
-                        fun patchCards(
-                            list: List<ReiIaMessage>,
-                        ) = list.map { message ->
-                            if (message.id ==
-                                assistantMessage.id
-                            ) {
-                                message.copy(
-                                    cards =
-                                        enrichedCards,
-                                )
-                            } else {
-                                message
-                            }
-                        }
-                        persist(
-                            current.copy(
-                                messages = patchCards(
-                                    current.messages,
-                                ),
-                                conversations =
-                                    current
-                                        .conversations
-                                        .map { conv ->
-                                            if (conv.id ==
-                                                current
-                                                    .activeConversationId &&
-                                                !conv.truncated
-                                            ) {
-                                                conv.copy(
-                                                    messages =
-                                                        patchCards(
-                                                            conv.messages,
-                                                        ),
-                                                )
-                                            } else {
-                                                conv
-                                            }
-                                        },
+                    prefetchJobs.forEach {
+                        it.cancel()
+                    }
+                    val permitirShikimori =
+                        ReiFontes.shikimoriPermitido(
+                            AiLibraryGateway.normalize(
+                                question,
                             ),
                         )
+                    val idiomaEnrich =
+                        session.context.language
+                            ?: "pt"
+                    cardsMensagem.forEachIndexed {
+                        indice, cardOriginal ->
+                        scope.launch {
+                            val enriched =
+                                withTimeoutOrNull(4_000L) {
+                                    gatewayForCardsDeferred
+                                        .await()
+                                        .enrichCards(
+                                            listOf(
+                                                cardOriginal,
+                                            ),
+                                            idiomaEnrich,
+                                            permitirShikimori,
+                                        )
+                                }?.firstOrNull()
+                                    ?: return@launch
+                            if (enriched ==
+                                cardOriginal
+                            ) {
+                                return@launch
+                            }
+                            scope.launch {
+                                prefetchReiCapas(
+                                    context
+                                        .applicationContext,
+                                    listOf(enriched),
+                                )
+                            }
+                            val current = state
+                                ?: return@launch
+                            if (current.messages.none {
+                                    it.id ==
+                                        assistantMessage.id
+                                }
+                            ) {
+                                return@launch
+                            }
+                            fun patchCard(
+                                list: List<ReiIaMessage>,
+                            ) = list.map { message ->
+                                if (message.id !=
+                                    assistantMessage.id ||
+                                    message.cards
+                                        .getOrNull(
+                                            indice,
+                                        )?.title !=
+                                    cardOriginal.title
+                                ) {
+                                    message
+                                } else {
+                                    message.copy(
+                                        cards =
+                                            message.cards
+                                                .mapIndexed {
+                                                    i, card ->
+                                                    if (i ==
+                                                        indice
+                                                    ) {
+                                                        enriched
+                                                    } else {
+                                                        card
+                                                    }
+                                                },
+                                    )
+                                }
+                            }
+                            persist(
+                                current.copy(
+                                    messages = patchCard(
+                                        current.messages,
+                                    ),
+                                    conversations =
+                                        current
+                                            .conversations
+                                            .map { conv ->
+                                                if (conv.id ==
+                                                    current
+                                                        .activeConversationId &&
+                                                    !conv.truncated
+                                                ) {
+                                                    conv.copy(
+                                                        messages =
+                                                            patchCard(
+                                                                conv.messages,
+                                                            ),
+                                                    )
+                                                } else {
+                                                    conv
+                                                }
+                                            },
+                                ),
+                            )
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -1501,9 +1522,9 @@ private fun PosterCard(card: AiAnimeCard, onClick: () -> Unit = {}) {
                 // Card preto enquanto a capa nao
                 // chega (Reinan 2026-12-28): a
                 // resposta aparece sem esperar a
-                // capa; achou no AniList ou no
-                // Kitsu, a capa entra sozinha
-                // por cima do preto.
+                // capa; achou no AniList, Kitsu
+                // ou Shikimori, a capa entra
+                // sozinha por cima do preto.
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {

@@ -45,9 +45,10 @@ import org.json.JSONObject
  * Os provedores gratis podem registrar o prompt;
  * isso fica na politica do app.
  *
- * Orcamento do turno: 28s no maximo incluindo o
+ * Orcamento do turno: 16s no maximo incluindo o
  * retry automatico de prompt curto girando os
- * provedores (pesquisa tem teto proprio antes).
+ * provedores (pesquisa tem teto proprio antes;
+ * turno simples igual ao multi, build 10852).
  * Vazio/429/402/400/404 = falha daquele candidato,
  * com cooldown em memoria por provedor+modelo.
  * Se tudo falhar, devolve null com o motivo curto
@@ -458,16 +459,25 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
     private const val MAX_ANSWER_CHARS =
         ReiRespostaCurta.TETO_CHARS_PADRAO
 
-    // Orcamento do turno (juiz 2026-12-27): p95 ate
-    // 30s, teto abaixo de 45s, nunca o minuto do
-    // print 10795. Pesquisa tem teto proprio (~9s)
-    // e o Kilo fica com 28s incluindo o retry curto.
-    const val TOTAL_TIMEOUT_MS = 28_000L
+    // Orcamento do turno (build 10852, Reinan:
+    // resposta logo, card preto com capa depois):
+    // turno simples igual ao multi, 16s no total
+    // incluindo o retry curto; pesquisa tem teto
+    // proprio menor no cerebro. Falha continua
+    // honesta (reserva parcial + motivo exato),
+    // so nao espera mais 28s calado.
+    const val TOTAL_TIMEOUT_MS = 16_000L
 
-    // Primeira corrida: se nenhum modelo responder
-    // em 16s, sobra orcamento pro retry de prompt
-    // curto em vez de esperar o teto inteiro calado.
-    const val FIRST_RACE_MS = 16_000L
+    // Primeira corrida proporcional: 55% do
+    // orcamento (8,8s no teto de 16s); sem token
+    // ate ai, sobra o resto pro retry de prompt
+    // curto em vez de esperar o teto inteiro.
+    const val FIRST_RACE_MS = 8_800L
+
+    /** Teto da primeira corrida p/ um orcamento:
+     * proporcional (55%), nunca acima do padrao. */
+    fun primeiraCorridaMs(orcamentoMs: Long): Long =
+        minOf(FIRST_RACE_MS, orcamentoMs * 55 / 100)
 
     // Largada escalonada: modelo seguinte entra 2s
     // depois se o anterior ainda nao respondeu.
@@ -586,9 +596,8 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
             },
             maxTokens = ReiRespostaCurta
                 .tetoTokens(clean),
-            budgetMs = minOf(
-                FIRST_RACE_MS,
-                orcamentoMs * 55 / 100,
+            budgetMs = primeiraCorridaMs(
+                orcamentoMs,
             ),
         )
         if (!primeira.texto.isNullOrBlank() &&
@@ -696,7 +705,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
      * finally, inclusive cancelado no delay.
      * Deadline sem progresso libera o retry curto;
      * vencedor que morre curto (<40) ou trava sem
-     * progresso nao espera o teto de 28s. Parcial
+     * progresso nao espera o teto de 16s. Parcial
      * truncado >= 40 so sai depois do retry falhar,
      * cortado na ultima frase completa (B9).
      */
@@ -714,10 +723,7 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
             candidatosDisponiveis(
                 candidatosParaCorrida(retry = false),
             ),
-            minOf(
-                FIRST_RACE_MS,
-                orcamentoMs * 55 / 100,
-            ),
+            primeiraCorridaMs(orcamentoMs),
         )
         if (candidatos.isEmpty()) {
             registrarFalha(
@@ -1020,9 +1026,8 @@ Verdade do ReiAnix: ele é biblioteca e player local, organiza e reproduz os arq
                     },
                     proximoDelayMs = proximoDelay,
                     primeiroTokenDeadlineMs =
-                        minOf(
-                            FIRST_RACE_MS,
-                            orcamentoMs * 55 / 100,
+                        primeiraCorridaMs(
+                            orcamentoMs,
                         ),
                 )
                 if (decisao != null) {

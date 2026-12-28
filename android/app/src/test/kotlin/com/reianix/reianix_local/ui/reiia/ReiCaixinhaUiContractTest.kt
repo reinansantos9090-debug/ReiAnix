@@ -309,4 +309,53 @@ class ReiCaixinhaUiContractTest {
         println("QA-UI mensagem-sem-esperar-capa PASS")
     }
 
+    @Test
+    fun `card preto explicito e patch incremental de capa`() {
+        // Build 10852: final + cards pretos
+        // publicados logo, sem streaming
+        // visivel; capa entra depois, card a
+        // card, por cima do preto.
+        val fontes = fonteReiIa()
+        val capa = fontes["ReiCoverImage.kt"]
+            ?: ""
+        assertTrue(
+            "placeholder preto explicito",
+            capa.contains("background(Color.Black)"),
+        )
+        // Icone so no ramo sem modelo (cadeia
+        // esgotada/gone), nunca placeholder
+        // enquanto carrega.
+        val semModelo = capa.indexOf(
+            "if (model == null)",
+        )
+        val icone = capa.indexOf("AutoAwesome")
+        val imagem = capa.indexOf("AsyncImage(")
+        assertTrue(
+            "icone so sem modelo, imagem no else",
+            semModelo >= 0 && icone > semModelo &&
+                imagem > icone,
+        )
+        val fonte = tela()
+        // Prefetch so da 1a capa de cada card.
+        assertTrue(
+            fonte.contains("reiModeloPrefetchCapa"),
+        )
+        // Enrich por card com patch guardado
+        // pelo id da mensagem, sem o
+        // tudo-ou-nada de antes.
+        assertTrue(
+            fonte.contains("forEachIndexed"),
+        )
+        assertTrue(
+            fonte.contains("patchCard"),
+        )
+        assertTrue(
+            fonte.contains("permitirShikimori"),
+        )
+        assertTrue(
+            fonte.contains("shikimoriPermitido"),
+        )
+        println("QA-UI card-preto-incremental PASS")
+    }
+
 }

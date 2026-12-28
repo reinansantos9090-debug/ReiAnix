@@ -16,6 +16,7 @@ import com.reianix.reianix_local.data.sqlite.ReiAnixLibraryQueryResult
 import com.reianix.reianix_local.ui.model.ReiAnixContinueWatchingUiModel
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -749,9 +750,12 @@ class AiLibraryGateway(
      * em paralelo por card com teto curto
      * (900ms); achou titulo exato, a URL
      * entra na cadeia logo apos a primeira
-     * (AniList large) e o prefetch corre
-     * todas. Nao achou/demorou, card segue
-     * como estava, sem travar a resposta. */
+     * (AniList large); o prefetch baixa so a
+     * primeira e o Shikimori e o degrau
+     * seguinte se ela falhar. Nao achou/
+     * demorou, card segue como estava, sem
+     * travar a resposta. So card externo:
+     * local nunca dispara busca nova. */
     private suspend fun mesclarShikimori(
         cards: List<AiAnimeCard>,
     ): List<AiAnimeCard> {
@@ -760,6 +764,13 @@ class AiLibraryGateway(
             coroutineScope {
                 cards.map { card ->
                     async {
+                        if (!ReiFontes
+                                .cardExternoParaShikimori(
+                                    card,
+                                )
+                        ) {
+                            return@async card
+                        }
                         val url = runCatching {
                             ReiShikimoriCover.capa(
                                 card.title,
@@ -914,13 +925,21 @@ class AiLibraryGateway(
                 emptyList()
             }
             return@coroutineScope AiResult.Ok(
-                mesclarShikimori(
-                    ReiKitsuFallback
-                        .mesclarCapas(
-                            principal,
-                            kitsuPronto,
-                        ),
-                ),
+                // Fonte exclusiva respeitada
+                // (10852): fallback desligado
+                // ("so AniList") nao ganha capa
+                // do Shikimori por tras.
+                if (permitirFallbackKitsu) {
+                    mesclarShikimori(
+                        ReiKitsuFallback
+                            .mesclarCapas(
+                                principal,
+                                kitsuPronto,
+                            ),
+                    )
+                } else {
+                    principal
+                },
             )
         }
         val kitsuCards = (kitsuAsync?.await()
@@ -930,7 +949,11 @@ class AiLibraryGateway(
         when {
             completos.isNotEmpty() ->
                 AiResult.Ok(
-                    mesclarShikimori(completos),
+                    if (permitirFallbackKitsu) {
+                        mesclarShikimori(completos)
+                    } else {
+                        completos
+                    },
                 )
             lastFailure != null ->
                 AiResult.Failure(lastFailure)
@@ -1433,7 +1456,11 @@ class AiLibraryGateway(
                 "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro."
             },
         ) else AiResult.Ok(
-            mesclarShikimori(delivered),
+            if (permitirFallbackKitsu) {
+                mesclarShikimori(delivered)
+            } else {
+                delivered
+            },
         )
     }
 
@@ -3059,14 +3086,35 @@ class AiLibraryGateway(
      *  trocar titulo/id/detalhe. Card com degrau bom passa intacto;
      *  gone e card sem id de anime (ex.: forum) tambem. Adulto pelos
      *  generos guardados perde a arte. Nunca apaga arquivo nem limpa
-     *  dados: so troca os campos de capa do DTO. */
+     *  dados: so troca os campos de capa do DTO.
+     *
+     *  Paralelo por card (build 10852): um card lento nao segura a
+     *  capa dos outros; ordem preservada. [permitirShikimori] so vem
+     *  true do turno cuja pergunta nao pediu fonte exclusiva (a
+     *  exclusividade nao fica gravada no card); historico sem
+     *  pergunta usa o padrao false e nao dispara busca nova. */
     suspend fun enrichCards(
         cards: List<AiAnimeCard>,
         language: String = "pt",
-    ): List<AiAnimeCard> = cards.map { card ->
-        if (card.gone) return@map card
+        permitirShikimori: Boolean = false,
+    ): List<AiAnimeCard> = coroutineScope {
+        cards.map { card ->
+            async {
+                enrichCard(
+                    card, language, permitirShikimori,
+                )
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun enrichCard(
+        card: AiAnimeCard,
+        language: String,
+        permitirShikimori: Boolean,
+    ): AiAnimeCard {
+        if (card.gone) return card
         if (ReiAnixAdultArtworkPolicy.blocked(card.genres)) {
-            return@map if (card.coverPath == null && card.coverUrl == null &&
+            return if (card.coverPath == null && card.coverUrl == null &&
                 card.coverUrls.isEmpty()
             ) card else card.copy(coverPath = null, coverUrl = null, coverUrls = emptyList())
         }
@@ -3075,12 +3123,36 @@ class AiLibraryGateway(
         val localOk = !card.coverPath.isNullOrBlank() &&
             deps.artworkService.isDecodableCoverFile(card.coverPath)
         val localPodre = !card.coverPath.isNullOrBlank() && !localOk
-        if (!localPodre && (localOk || remoteOk)) return@map card
+        if (!localPodre && (localOk || remoteOk)) return card
         // Sem degrau bom (ou com arquivo podre na frente): busca a capa
         // fresca pela fonte do proprio card. Se a fresca tambem nao tem
         // capa, mantem a remota que havia e so tira o arquivo podre.
         val semPodre = if (localPodre) card.copy(coverPath = null) else card
-        when {
+        // Corrida de capas (10852): Shikimori parte junto com a fonte
+        // propria, so card externo nao-local e sem fonte exclusiva no
+        // turno. Escopo solto limitado pelo timeout do socket (3s) e
+        // pelo cache por titulo: estourar os 900ms de espera nao
+        // segura o patch nem cancela a busca, que ainda popula o
+        // cache pra proxima exibicao (mesmo padrao do warmUp).
+        val shikimoriAsync = if (
+            permitirShikimori &&
+            ReiFontes.cardExternoParaShikimori(card)
+        ) {
+            CoroutineScope(Dispatchers.IO).async {
+                try {
+                    ReiShikimoriCover.capa(
+                        card.title, card.year,
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } else {
+            null
+        }
+        val proprio = when {
             card.animeId > 0 -> anime(card.animeId)?.let { rec ->
                 val fresh = card(rec)
                 if (fresh.coverPath != null || fresh.coverUrls.isNotEmpty()) {
@@ -3134,6 +3206,25 @@ class AiLibraryGateway(
                 }
             }
         }
+        val shikimori = shikimoriAsync?.let { busca ->
+            withTimeoutOrNull(900L) { busca.await() }
+        } ?: return proprio
+        val atuais = (
+            proprio.coverUrls +
+                listOfNotNull(proprio.coverUrl)
+            ).mapNotNull(::validReiAnixArtworkHttpUrl)
+            .distinct()
+        if (shikimori in atuais) return proprio
+        // Shikimori logo apos a primeira (fonte
+        // propria manda); sem capa propria, ele
+        // vira a capa do card preto.
+        val urls = listOfNotNull(
+            atuais.firstOrNull(),
+        ) + shikimori + atuais.drop(1)
+        return proprio.copy(
+            coverUrl = urls.firstOrNull(),
+            coverUrls = urls,
+        )
     }
 
     /**
