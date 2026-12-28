@@ -121,6 +121,7 @@ class ReiIaEpisodeCountFastPathTest {
                         animeId = 0,
                         title = "DARLING in the FRANXX",
                         aniListId = null,
+                        detail = "Fonte: Kitsu · 1 episódio · Série",
                         episodes = 1,
                     ),
                 )
