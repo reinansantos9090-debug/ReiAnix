@@ -1,6 +1,7 @@
 package com.reianix.reianix_local.data.reiia
 
 import com.reianix.reianix_local.BuildConfig
+import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
 import com.reianix.reianix_local.data.catalog.ReiAnixCatalogAnime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,7 +51,14 @@ object ReiKitsuFallback {
         // http sobe pra https (host do Kitsu
         // serve os dois); sem capa nenhuma o
         // enrich busca pelo titulo na fonte.
-        val chain = listOfNotNull(
+        // Adulto bloqueado: cadeia vazia,
+        // igual AniList/local (QA B2).
+        val chain = if (
+            ReiAnixAdultArtworkPolicy
+                .blocked(anime.genres)
+        ) {
+            emptyList()
+        } else listOfNotNull(
             anime.coverUrl, anime.backdropUrl,
             anime.bannerUrl,
         ).map { url ->
@@ -91,7 +99,9 @@ object ReiKitsuFallback {
      * alternativas na cadeia; o prefetch
      * corre todas e a primeira que baixar
      * fica no cache. Titulo diferente nao
-     * mistura capa. */
+     * mistura capa. Adulto bloqueado de
+     * qualquer lado nao ganha capa do
+     * outro (QA B2). */
     fun mesclarCapas(
         aniCards: List<AiAnimeCard>,
         kitsuCards: List<AiAnimeCard>,
@@ -104,6 +114,11 @@ object ReiKitsuFallback {
                 .replace(Regex("[^a-z0-9]+"), " ")
                 .trim()
         return aniCards.map { ani ->
+            if (ReiAnixAdultArtworkPolicy
+                    .blocked(ani.genres)
+            ) {
+                return@map ani
+            }
             val kitsu = kitsuCards.firstOrNull {
                 chave(it.title) ==
                     chave(ani.title) &&
@@ -111,6 +126,11 @@ object ReiKitsuFallback {
                         ani.year == null ||
                         it.year == ani.year)
             } ?: return@map ani
+            if (ReiAnixAdultArtworkPolicy
+                    .blocked(kitsu.genres)
+            ) {
+                return@map ani
+            }
             val urls = (
                 ani.coverUrls +
                     listOfNotNull(ani.coverUrl) +

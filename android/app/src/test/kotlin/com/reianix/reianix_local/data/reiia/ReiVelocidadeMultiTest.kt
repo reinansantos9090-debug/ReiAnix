@@ -242,6 +242,24 @@ class ReiVelocidadeMultiTest {
                 "romance sem shikimori",
             ),
         )
+        // QA B1: "sem Kitsu" barra a fonte
+        // complementar; Shikimori nao entra
+        // por tras no enrich.
+        assertFalse(
+            ReiFontes.shikimoriPermitido(
+                "recomenda romance sem kitsu",
+            ),
+        )
+        assertFalse(
+            ReiFontes.shikimoriPermitido(
+                "romance, nao usa kitsu",
+            ),
+        )
+        assertFalse(
+            ReiFontes.shikimoriPermitido(
+                "so da wikipedia, um romance",
+            ),
+        )
         // Card externo AniList/Kitsu entra;
         // local, gone e sem fonte nao.
         val ani = AiAnimeCard(
@@ -277,6 +295,15 @@ class ReiVelocidadeMultiTest {
                 AiAnimeCard(
                     animeId = 0,
                     title = "Topico do forum",
+                ),
+            ),
+        )
+        // QA B2: adulto bloqueado nunca
+        // ganha capa do Shikimori no enrich.
+        assertFalse(
+            ReiFontes.cardExternoParaShikimori(
+                ani.copy(
+                    genres = listOf("Hentai"),
                 ),
             ),
         )

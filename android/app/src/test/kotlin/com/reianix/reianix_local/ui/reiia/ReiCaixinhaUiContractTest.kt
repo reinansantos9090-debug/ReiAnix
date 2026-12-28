@@ -355,6 +355,68 @@ class ReiCaixinhaUiContractTest {
         assertTrue(
             fonte.contains("shikimoriPermitido"),
         )
+        // QA B3: patch guardado por turno e
+        // conversa, so campos de capa, sem
+        // ressuscitar gone, com try/catch.
+        assertTrue(
+            "patch sem guarda de conversa",
+            fonte.contains("conversaDoTurno"),
+        )
+        assertTrue(
+            "patch sem guarda gone",
+            fonte.contains("atual.gone"),
+        )
+        assertTrue(
+            "patch sem guarda de id",
+            fonte.contains("atual.animeId") &&
+                fonte.contains("atual.aniListId"),
+        )
+        assertTrue(
+            "patch so campos de capa",
+            fonte.contains("enriched.coverPath") &&
+                fonte.contains("enriched.coverUrls"),
+        )
+        assertTrue(
+            "patch sem try/catch",
+            fonte.contains("patch capa falhou"),
+        )
+        // QA B1/B4: gateway busca/recomendacao
+        // sem mescla Shikimori no caminho
+        // critico; so enrich pos-publicacao.
+        var dir: File? =
+            File(System.getProperty("user.dir"))
+        var gateway = ""
+        while (dir != null && gateway.isEmpty()) {
+            for (candidate in listOf(
+                File(
+                    dir,
+                    "app/src/main/kotlin/com/" +
+                        "reianix/reianix_local/" +
+                        "data/reiia/" +
+                        "AiLibraryGateway.kt",
+                ),
+                File(
+                    dir,
+                    "android/app/src/main/kotlin/" +
+                        "com/reianix/" +
+                        "reianix_local/data/reiia/" +
+                        "AiLibraryGateway.kt",
+                ),
+            )) {
+                if (candidate.isFile) {
+                    gateway = candidate.readText()
+                }
+            }
+            dir = dir.parentFile
+        }
+        assertTrue(
+            "AiLibraryGateway.kt nao encontrado",
+            gateway.isNotEmpty(),
+        )
+        assertFalse(
+            "Shikimori no caminho critico",
+            gateway.contains("mesclarShikimori"),
+        )
         println("QA-UI card-preto-incremental PASS")
     }
 

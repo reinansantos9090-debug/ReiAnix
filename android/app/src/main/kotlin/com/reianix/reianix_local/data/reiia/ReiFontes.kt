@@ -1,5 +1,7 @@
 package com.reianix.reianix_local.data.reiia
 
+import com.reianix.reianix_local.data.artwork.ReiAnixAdultArtworkPolicy
+
 /**
  * Regras puras de fonte do Rei online (rodada 2,
  * bloqueantes B3/B4/B5/B6): fonte unica pedida,
@@ -164,10 +166,14 @@ object ReiFontes {
         cardEhAniList(card) || cardEhKitsu(card)
 
     /**
-     * Shikimori so entra na corrida de capas
-     * (build 10852): fonte exclusiva pedida
-     * ("so AniList/Kitsu/Wikipedia/Wikidata")
-     * ou "sem shikimori" dito pelo nome barra;
+     * Gate unico do Shikimori (QA B1): ele so
+     * entra no enrich pos-publicacao, nunca
+     * no caminho critico de busca/recomendacao
+     * do gateway. Fonte exclusiva pedida
+     * ("so AniList/Kitsu/Wikipedia/Wikidata"),
+     * "sem Kitsu" (fonte complementar barrada
+     * pelo nome nao ganha outra por tras) ou
+     * "sem shikimori" dito pelo nome barra;
      * sem ordem, a capa dele e so mais um
      * degrau da cadeia, nunca fonte de busca.
      * Recebe a pergunta ja normalizada, igual
@@ -176,6 +182,9 @@ object ReiFontes {
     fun shikimoriPermitido(qBruta: String): Boolean {
         val q = norm(qBruta)
         if (fonteUnica(q) != null) return false
+        if (excluida(q, FonteUnica.KITSU)) {
+            return false
+        }
         return !contem(
             q,
             "sem shikimori", "sem o shikimori",
@@ -194,7 +203,10 @@ object ReiFontes {
      * card local da biblioteca/favoritos
      * (animeId > 0 nao dispara busca externa
      * nova), nunca gone e nunca card sem
-     * fonte identificavel (ex.: forum). A
+     * fonte identificavel (ex.: forum) e
+     * nunca card adulto bloqueado (QA B2:
+     * enrich nao devolve capa a quem a
+     * politica de arte adulta barrou). A
      * fonte exclusiva nao fica gravada no
      * card: quem chama combina isto com
      * [shikimoriPermitido] da pergunta do
@@ -205,7 +217,9 @@ object ReiFontes {
         card: AiAnimeCard,
     ): Boolean =
         !card.gone && card.animeId == 0L &&
-            cardPublico(card)
+            cardPublico(card) &&
+            !ReiAnixAdultArtworkPolicy
+                .blocked(card.genres)
 
     /**
      * Wikipedia/Wikidata por item da multi

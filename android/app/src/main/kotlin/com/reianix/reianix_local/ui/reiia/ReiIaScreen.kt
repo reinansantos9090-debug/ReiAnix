@@ -961,8 +961,10 @@ draft = ""
                 // enrich dele termina, sem
                 // esperar os outros nem
                 // segurar o texto. Shikimori
-                // so se a pergunta do turno
-                // nao pediu fonte exclusiva.
+                // so pelo gate unico da
+                // pergunta do turno (QA B1:
+                // fonte exclusiva, sem Kitsu
+                // ou sem Shikimori barra).
                 if (cardsMensagem.isNotEmpty()) {
                     prefetchJobs.forEach {
                         it.cancel()
@@ -976,98 +978,169 @@ draft = ""
                     val idiomaEnrich =
                         session.context.language
                             ?: "pt"
+                    // Patch so no mesmo turno e na
+                    // mesma conversa (QA B3):
+                    // turno novo, troca/apagar de
+                    // conversa no meio descarta o
+                    // patch tardio em vez de
+                    // sobrescrever estado novo
+                    // com snapshot velho.
+                    val conversaDoTurno =
+                        withUser.activeConversationId
                     cardsMensagem.forEachIndexed {
                         indice, cardOriginal ->
                         scope.launch {
-                            val enriched =
-                                withTimeoutOrNull(4_000L) {
-                                    gatewayForCardsDeferred
-                                        .await()
-                                        .enrichCards(
-                                            listOf(
-                                                cardOriginal,
-                                            ),
-                                            idiomaEnrich,
-                                            permitirShikimori,
-                                        )
-                                }?.firstOrNull()
-                                    ?: return@launch
-                            if (enriched ==
-                                cardOriginal
-                            ) {
-                                return@launch
-                            }
-                            scope.launch {
-                                prefetchReiCapas(
-                                    context
-                                        .applicationContext,
-                                    listOf(enriched),
-                                )
-                            }
-                            val current = state
-                                ?: return@launch
-                            if (current.messages.none {
-                                    it.id ==
-                                        assistantMessage.id
-                                }
-                            ) {
-                                return@launch
-                            }
-                            fun patchCard(
-                                list: List<ReiIaMessage>,
-                            ) = list.map { message ->
-                                if (message.id !=
-                                    assistantMessage.id ||
-                                    message.cards
-                                        .getOrNull(
-                                            indice,
-                                        )?.title !=
-                                    cardOriginal.title
+                            // Falha do patch nunca
+                            // derruba a tela nem a
+                            // resposta ja publicada;
+                            // cancelamento continua
+                            // cancelamento (QA B3).
+                            try {
+                                val enriched =
+                                    withTimeoutOrNull(
+                                        4_000L,
+                                    ) {
+                                        gatewayForCardsDeferred
+                                            .await()
+                                            .enrichCards(
+                                                listOf(
+                                                    cardOriginal,
+                                                ),
+                                                idiomaEnrich,
+                                                permitirShikimori,
+                                            )
+                                    }?.firstOrNull()
+                                        ?: return@launch
+                                if (enriched ==
+                                    cardOriginal ||
+                                    enriched.gone
                                 ) {
-                                    message
-                                } else {
-                                    message.copy(
-                                        cards =
-                                            message.cards
-                                                .mapIndexed {
-                                                    i, card ->
-                                                    if (i ==
-                                                        indice
-                                                    ) {
-                                                        enriched
-                                                    } else {
-                                                        card
-                                                    }
-                                                },
+                                    return@launch
+                                }
+                                if (myTurn != turnId) {
+                                    return@launch
+                                }
+                                val current = state
+                                    ?: return@launch
+                                if (current
+                                        .activeConversationId !=
+                                    conversaDoTurno
+                                ) {
+                                    return@launch
+                                }
+                                // So campos de capa,
+                                // e so se o card atual
+                                // e o mesmo (titulo e
+                                // ids iguais) e nao
+                                // virou gone no meio:
+                                // patch nao ressuscita
+                                // card removido nem
+                                // sobrescreve o resto
+                                // do card (QA B3).
+                                fun patchCard(
+                                    list: List<ReiIaMessage>,
+                                ) = list.map { message ->
+                                    val atual =
+                                        message.cards
+                                            .getOrNull(
+                                                indice,
+                                            )
+                                    if (message.id !=
+                                        assistantMessage.id ||
+                                        atual == null ||
+                                        atual.gone ||
+                                        atual.title !=
+                                        cardOriginal.title ||
+                                        atual.animeId !=
+                                        cardOriginal.animeId ||
+                                        atual.aniListId !=
+                                        cardOriginal.aniListId
+                                    ) {
+                                        message
+                                    } else {
+                                        message.copy(
+                                            cards =
+                                                message.cards
+                                                    .mapIndexed {
+                                                        i, card ->
+                                                        if (i ==
+                                                            indice
+                                                        ) {
+                                                            card.copy(
+                                                                coverPath =
+                                                                    enriched.coverPath,
+                                                                coverUrl =
+                                                                    enriched.coverUrl,
+                                                                coverUrls =
+                                                                    enriched.coverUrls,
+                                                            )
+                                                        } else {
+                                                            card
+                                                        }
+                                                    },
+                                        )
+                                    }
+                                }
+                                val patchedMessages =
+                                    patchCard(
+                                        current.messages,
+                                    )
+                                if (patchedMessages ==
+                                    current.messages
+                                ) {
+                                    return@launch
+                                }
+                                scope.launch {
+                                    prefetchReiCapas(
+                                        context
+                                            .applicationContext,
+                                        listOf(enriched),
                                     )
                                 }
-                            }
-                            persist(
-                                current.copy(
-                                    messages = patchCard(
-                                        current.messages,
+                                persist(
+                                    current.copy(
+                                        messages =
+                                            patchedMessages,
+                                        conversations =
+                                            current
+                                                .conversations
+                                                .map { conv ->
+                                                    if (conv.id ==
+                                                        conversaDoTurno &&
+                                                        !conv.truncated
+                                                    ) {
+                                                        conv.copy(
+                                                            messages =
+                                                                patchCard(
+                                                                    conv.messages,
+                                                                ),
+                                                        )
+                                                    } else {
+                                                        conv
+                                                    }
+                                                },
                                     ),
-                                    conversations =
-                                        current
-                                            .conversations
-                                            .map { conv ->
-                                                if (conv.id ==
-                                                    current
-                                                        .activeConversationId &&
-                                                    !conv.truncated
-                                                ) {
-                                                    conv.copy(
-                                                        messages =
-                                                            patchCard(
-                                                                conv.messages,
-                                                            ),
-                                                    )
-                                                } else {
-                                                    conv
-                                                }
-                                            },
-                                ),
-                            )
+                                )
+                            } catch (
+                                cancelled:
+                                CancellationException,
+                            ) {
+                                throw cancelled
+                            } catch (e: Exception) {
+                                Log.w(
+                                    "ReiIa",
+                                    "patch capa falhou: " +
+                                        e.javaClass
+                                            .simpleName,
+                                )
+                            } catch (
+                                _: OutOfMemoryError,
+                            ) {
+                                Log.w(
+                                    "ReiIa",
+                                    "patch capa sem memoria",
+                                )
+                            }
                         }
                     }
                 }

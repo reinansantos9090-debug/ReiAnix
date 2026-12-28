@@ -746,66 +746,11 @@ class AiLibraryGateway(
     // 8) AniList: busca por nome fora da biblioteca (somente leitura).
     // Só o termo digitado sai do aparelho. Resultado já na biblioteca é
     // marcado como tal; nada é adicionado, baixado ou aberto.
-    /** Capa Shikimori na corrida: busca
-     * em paralelo por card com teto curto
-     * (900ms); achou titulo exato, a URL
-     * entra na cadeia logo apos a primeira
-     * (AniList large); o prefetch baixa so a
-     * primeira e o Shikimori e o degrau
-     * seguinte se ela falhar. Nao achou/
-     * demorou, card segue como estava, sem
-     * travar a resposta. So card externo:
-     * local nunca dispara busca nova. */
-    private suspend fun mesclarShikimori(
-        cards: List<AiAnimeCard>,
-    ): List<AiAnimeCard> {
-        if (cards.isEmpty()) return cards
-        return withTimeoutOrNull(900L) {
-            coroutineScope {
-                cards.map { card ->
-                    async {
-                        if (!ReiFontes
-                                .cardExternoParaShikimori(
-                                    card,
-                                )
-                        ) {
-                            return@async card
-                        }
-                        val url = runCatching {
-                            ReiShikimoriCover.capa(
-                                card.title,
-                                card.year,
-                            )
-                        }.getOrNull()
-                            ?: return@async card
-                        val atuais = (
-                            card.coverUrls +
-                                listOfNotNull(
-                                    card.coverUrl,
-                                )
-                            ).distinct()
-                        if (url in atuais) {
-                            card
-                        } else {
-                            val urls =
-                                listOfNotNull(
-                                    atuais
-                                        .firstOrNull(),
-                                ) + url +
-                                    atuais.drop(1)
-                            card.copy(
-                                coverUrl =
-                                    urls
-                                        .firstOrNull(),
-                                coverUrls = urls,
-                            )
-                        }
-                    }
-                }.awaitAll()
-            }
-        } ?: cards
-    }
-
+    // Shikimori fora do caminho critico (QA B1/B4):
+    // busca/recomendacao nao esperam nem ganham
+    // capa dele por tras de ordem de fonte; ele so
+    // entra no enrich pos-publicacao, gated pela
+    // pergunta do turno (ReiFontes.shikimoriPermitido).
     override suspend fun buscarAniList(
         term: String,
         limit: Int,
@@ -925,21 +870,15 @@ class AiLibraryGateway(
                 emptyList()
             }
             return@coroutineScope AiResult.Ok(
-                // Fonte exclusiva respeitada
-                // (10852): fallback desligado
-                // ("so AniList") nao ganha capa
-                // do Shikimori por tras.
-                if (permitirFallbackKitsu) {
-                    mesclarShikimori(
-                        ReiKitsuFallback
-                            .mesclarCapas(
-                                principal,
-                                kitsuPronto,
-                            ),
-                    )
-                } else {
-                    principal
-                },
+                // Sem Shikimori aqui (QA B1/B4):
+                // so AniList+Kitsu ja prontos;
+                // capa do Shikimori, se a pergunta
+                // permitir, entra no enrich
+                // pos-publicacao.
+                ReiKitsuFallback.mesclarCapas(
+                    principal,
+                    kitsuPronto,
+                ),
             )
         }
         val kitsuCards = (kitsuAsync?.await()
@@ -948,13 +887,7 @@ class AiLibraryGateway(
             .completarVagas(principal, kitsuCards, cap)
         when {
             completos.isNotEmpty() ->
-                AiResult.Ok(
-                    if (permitirFallbackKitsu) {
-                        mesclarShikimori(completos)
-                    } else {
-                        completos
-                    },
-                )
+                AiResult.Ok(completos)
             lastFailure != null ->
                 AiResult.Failure(lastFailure)
             else -> AiResult.Empty(
@@ -1455,13 +1388,7 @@ class AiLibraryGateway(
             } else {
                 "O AniList respondeu, mas tudo que veio já está na sua biblioteca ou fora do filtro."
             },
-        ) else AiResult.Ok(
-            if (permitirFallbackKitsu) {
-                mesclarShikimori(delivered)
-            } else {
-                delivered
-            },
-        )
+        ) else AiResult.Ok(delivered)
     }
 
     /** Kitsu discover com os mesmos criterios da
@@ -3090,9 +3017,12 @@ class AiLibraryGateway(
      *
      *  Paralelo por card (build 10852): um card lento nao segura a
      *  capa dos outros; ordem preservada. [permitirShikimori] so vem
-     *  true do turno cuja pergunta nao pediu fonte exclusiva (a
-     *  exclusividade nao fica gravada no card); historico sem
-     *  pergunta usa o padrao false e nao dispara busca nova. */
+     *  true do turno cuja pergunta passou no gate unico
+     *  (ReiFontes.shikimoriPermitido: sem fonte exclusiva, sem
+     *  Kitsu e sem Shikimori pelo nome; a ordem nao fica gravada
+     *  no card); historico sem pergunta usa o padrao false e nao
+     *  dispara busca nova. Card adulto bloqueado nunca ganha
+     *  capa aqui, nem da fonte propria nem do Shikimori (QA B2). */
     suspend fun enrichCards(
         cards: List<AiAnimeCard>,
         language: String = "pt",
@@ -3113,10 +3043,15 @@ class AiLibraryGateway(
         permitirShikimori: Boolean,
     ): AiAnimeCard {
         if (card.gone) return card
+        fun semCapa(c: AiAnimeCard): AiAnimeCard =
+            if (c.coverPath == null && c.coverUrl == null &&
+                c.coverUrls.isEmpty()
+            ) c else c.copy(
+                coverPath = null, coverUrl = null,
+                coverUrls = emptyList(),
+            )
         if (ReiAnixAdultArtworkPolicy.blocked(card.genres)) {
-            return if (card.coverPath == null && card.coverUrl == null &&
-                card.coverUrls.isEmpty()
-            ) card else card.copy(coverPath = null, coverUrl = null, coverUrls = emptyList())
+            return semCapa(card)
         }
         val remoteOk = (card.coverUrls + listOfNotNull(card.coverUrl))
             .any { validReiAnixArtworkHttpUrl(it) != null }
@@ -3155,7 +3090,17 @@ class AiLibraryGateway(
         val proprio = when {
             card.animeId > 0 -> anime(card.animeId)?.let { rec ->
                 val fresh = card(rec)
-                if (fresh.coverPath != null || fresh.coverUrls.isNotEmpty()) {
+                // Fresh revela adulto que o card
+                // guardado nao mostrava (genero
+                // cortado): perde a capa que tinha,
+                // nao ganha a fresca (QA B2).
+                if (ReiAnixAdultArtworkPolicy
+                        .blocked(fresh.genres)
+                ) {
+                    semCapa(card)
+                } else if (fresh.coverPath != null ||
+                    fresh.coverUrls.isNotEmpty()
+                ) {
                     card.copy(
                         coverPath = fresh.coverPath,
                         coverUrl = fresh.coverUrl,
@@ -3165,7 +3110,11 @@ class AiLibraryGateway(
             } ?: semPodre
             (card.aniListId ?: 0) > 0 -> {
                 val fresh = knownAniListCard(card.title, card.aniListId!!, language)
-                if (fresh.coverUrls.isNotEmpty()) {
+                if (ReiAnixAdultArtworkPolicy
+                        .blocked(fresh.genres)
+                ) {
+                    semCapa(card)
+                } else if (fresh.coverUrls.isNotEmpty()) {
                     card.copy(
                         coverPath = if (localPodre) null else card.coverPath,
                         coverUrl = fresh.coverUrl,
@@ -3191,10 +3140,17 @@ class AiLibraryGateway(
                     }?.firstOrNull { cand ->
                         cand.title.equals(
                             card.title, true,
-                        ) && cand.coverUrls
-                            .isNotEmpty()
+                        ) && (cand.coverUrls
+                            .isNotEmpty() ||
+                            ReiAnixAdultArtworkPolicy
+                                .blocked(cand.genres))
                     }
-                    if (fresh != null) {
+                    if (fresh != null &&
+                        ReiAnixAdultArtworkPolicy
+                            .blocked(fresh.genres)
+                    ) {
+                        semCapa(card)
+                    } else if (fresh != null) {
                         card.copy(
                             coverPath = null,
                             coverUrl = fresh.coverUrl,
@@ -3205,6 +3161,14 @@ class AiLibraryGateway(
                     }
                 }
             }
+        }
+        // Guarda no ponto da mescla (QA B2):
+        // adulto bloqueado nao ganha capa do
+        // Shikimori nem mantem a que tinha.
+        if (ReiAnixAdultArtworkPolicy
+                .blocked(proprio.genres)
+        ) {
+            return semCapa(proprio)
         }
         val shikimori = shikimoriAsync?.let { busca ->
             withTimeoutOrNull(900L) { busca.await() }

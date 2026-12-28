@@ -42,4 +42,56 @@ class ReiKitsuFallbackTest {
         assertTrue(card.coverUrl!!.startsWith("https://"))
         assertEquals(null, card.aniListId)
     }
+
+    @Test fun adultoNaoGanhaCapaKitsuNemMescla() {
+        // QA B2: card Kitsu adulto nasce sem
+        // capa e a mescla AniList+Kitsu nao
+        // devolve capa a adulto de nenhum lado.
+        val adulto = ReiKitsuFallback.card(
+            ReiAnixCatalogAnime(
+                source = ReiAnixCatalogSource.KITSU,
+                ids = ReiAnixExternalCatalogIds(kitsuId = "2"),
+                title = "Adulto",
+                coverUrl = "https://media.kitsu.app/anime/2/poster.jpg",
+                genres = listOf("Hentai"),
+            ),
+        )
+        assertEquals(null, adulto.coverUrl)
+        assertTrue(adulto.coverUrls.isEmpty())
+
+        val aniAdulto = AiAnimeCard(
+            animeId = 0, title = "Adulto",
+            aniListId = 9,
+            genres = listOf("Hentai"),
+        )
+        val kitsuComCapa = AiAnimeCard(
+            animeId = 0, title = "Adulto",
+            detail = "Fonte: Kitsu",
+            coverUrl = "https://media.kitsu.app/a.jpg",
+            coverUrls = listOf(
+                "https://media.kitsu.app/a.jpg",
+            ),
+        )
+        val mesclado = ReiKitsuFallback
+            .mesclarCapas(
+                listOf(aniAdulto),
+                listOf(kitsuComCapa),
+            ).single()
+        assertEquals(null, mesclado.coverUrl)
+        assertTrue(mesclado.coverUrls.isEmpty())
+
+        val aniLimpo = aniAdulto.copy(
+            genres = listOf("Romance"),
+        )
+        val kitsuAdulto = kitsuComCapa.copy(
+            genres = listOf("Adult"),
+        )
+        val semMescla = ReiKitsuFallback
+            .mesclarCapas(
+                listOf(aniLimpo),
+                listOf(kitsuAdulto),
+            ).single()
+        assertEquals(null, semMescla.coverUrl)
+        assertTrue(semMescla.coverUrls.isEmpty())
+    }
 }
