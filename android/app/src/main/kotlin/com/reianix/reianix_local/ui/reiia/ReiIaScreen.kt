@@ -872,6 +872,55 @@ draft = ""
                 val cleanText = reply.text
                     .replace(Regex("""\[\[retenir:[^\]]*]]"""), "")
                     .trim()
+                // Enrich com teto curto; resultado
+                // enriquecido nunca e descartado
+                // pelo join/prefetch das capas.
+                val inicioEnrichMs =
+                    System.currentTimeMillis()
+                val enrichedCards =
+                    withTimeoutOrNull(2_000L) {
+                        gatewayForCardsDeferred
+                            .await()
+                            .enrichCards(
+                                reply.cards.take(
+                                    REI_MAX_CARDS,
+                                ),
+                                session.context
+                                    .language ?: "pt",
+                            )
+                    } ?: reply.cards.take(
+                        REI_MAX_CARDS,
+                    )
+                val restantePrefetchMs = 2_000L -
+                    (System.currentTimeMillis() -
+                        inicioEnrichMs)
+                if (restantePrefetchMs > 0) {
+                    withTimeoutOrNull(
+                        restantePrefetchMs,
+                    ) {
+                        coroutineScope {
+                            val antigos = async {
+                                synchronized(
+                                    prefetchJobs,
+                                ) {
+                                    prefetchJobs
+                                        .toList()
+                                }.forEach {
+                                    it.join()
+                                }
+                            }
+                            val novos = async {
+                                prefetchReiCapas(
+                                    context
+                                        .applicationContext,
+                                    enrichedCards,
+                                )
+                            }
+                            antigos.await()
+                            novos.await()
+                        }
+                    }
+                }
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
@@ -884,34 +933,7 @@ draft = ""
                     // verdade do Brain e do Store (8).
                     // Card pelado de ordinal/pilha ganha capa aqui, num
                     // ponto so; card com capa nao paga consulta.
-                    // Enrich + prefetch das capas
-                    // com teto total curto (~2s)
-                    // antes de persistir: mensagem
-                    // e card publicados juntos.
-                    cards = withTimeoutOrNull(2_000L) {
-                        val enriched =
-                            gatewayForCardsDeferred
-                                .await()
-                                .enrichCards(
-                                    reply.cards.take(
-                                        REI_MAX_CARDS,
-                                    ),
-                                    session.context
-                                        .language
-                                        ?: "pt",
-                                )
-                        synchronized(prefetchJobs) {
-                            prefetchJobs.toList()
-                        }.forEach { it.join() }
-                        // Capa nova vinda do enrich
-                        // tambem entra no cache antes
-                        // de publicar a mensagem.
-                        prefetchReiCapas(
-                            context.applicationContext,
-                            enriched,
-                        )
-                        enriched
-                    } ?: reply.cards.take(REI_MAX_CARDS),
+                    cards = enrichedCards,
                     chips = reply.chips
                         .take(ReiIaHistoryWindow.MAX_CHIPS)
                         .map {

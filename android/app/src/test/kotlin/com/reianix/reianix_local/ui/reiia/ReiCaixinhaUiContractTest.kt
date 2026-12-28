@@ -289,6 +289,10 @@ class ReiCaixinhaUiContractTest {
         assertTrue(
             fonte.split("prefetchReiCapas(").size >= 4,
         )
+        assertTrue(
+            fonte.contains("enrichedCards") &&
+                fonte.contains("cards = enrichedCards"),
+        )
         // Busy limpa no finally, depois do
         // persist: publicacao atomica.
         val finallyIdx = fonte.indexOf("} finally {")
