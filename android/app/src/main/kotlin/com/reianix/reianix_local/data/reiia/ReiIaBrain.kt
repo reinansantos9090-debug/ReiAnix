@@ -8485,6 +8485,7 @@ class ReiIaBrain(
         }
         val candidatos = tool?.cards.orEmpty().filter {
             !it.gone && it.animeId == 0L &&
+                ReiFontes.cardPublico(it) &&
                 (it.episodesOrDetail ?: 0) > 0
         }
         if (candidatos.isEmpty()) return null
