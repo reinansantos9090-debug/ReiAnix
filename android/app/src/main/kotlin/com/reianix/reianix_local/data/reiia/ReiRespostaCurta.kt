@@ -373,9 +373,10 @@ object ReiRespostaCurta {
     }
 
     /**
-     * Resposta factual fechada a partir do card AniList ja
-     * anexado/enriquecido. Nao consulta rede nem espera: se
-     * identidade/total nao estiverem confirmados, admite a lacuna.
+     * Resposta factual fechada a partir do card publico ja
+     * anexado/enriquecido. AniList e Kitsu sao fontes validas:
+     * Kitsu nao possui aniListId, por isso a origem e identificada
+     * pelo marcador de fonte no detail. Nao consulta rede nem espera.
      */
     fun respostaEpisodiosConfirmados(
         pergunta: String,
@@ -383,10 +384,16 @@ object ReiRespostaCurta {
     ): String? {
         if (!perguntaTotalEpisodios(pergunta)) return null
         val card = cards.filterNot { it.gone }.singleOrNull()
-            ?.takeIf { (it.aniListId ?: 0) > 0 }
-        val total = card?.episodes?.takeIf { it > 0 }
-        return if (card != null && total != null && total > 0) {
-            "São $total episódios."
+            ?.takeIf {
+                it.animeId == 0L && ReiFontes.cardPublico(it)
+            }
+        val total = card?.episodesOrDetail?.takeIf { it > 0 }
+        return if (card != null && total != null) {
+            if (total == 1) {
+                "Tem 1 episódio no total!"
+            } else {
+                "Tem $total episódios no total!"
+            }
         } else {
             "Ainda não tenho esse total confirmado."
         }
