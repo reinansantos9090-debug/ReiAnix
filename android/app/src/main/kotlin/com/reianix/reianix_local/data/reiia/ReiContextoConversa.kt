@@ -159,7 +159,25 @@ object ReiContextoConversa {
             "\\bsua nota (foi|e)\\b|" +
             "\\b(anime|obra|titulo) que voce\\b|" +
             "\\bo que voce (mais )?(ama|adora|" +
-            "odeia|gosta|prefere|curte)\\b",
+            "odeia|gosta|prefere|curte)\\b|" +
+            // Progresso pessoal (QA 10839 B1):
+            // "continua parado no episodio 5
+            // desde ontem, quer retomar",
+            // "parei no episodio 5 de X" nunca
+            // saem (fala/foco/resumo).
+            "\\b(parei|parou|parando|retomar|" +
+            "retomando|retoma)\\b|" +
+            "\\b(continua|segue|ficou|esta|ta|" +
+            "tava|estava) (parad[oa]|no " +
+            "episodio \\d+|na temporada " +
+            "\\d+)\\b|" +
+            "\\bparad[oa] (no|na|em|desde|nesse|" +
+            "neste)\\b|" +
+            "\\bepisodio \\d+ desde (ontem|" +
+            "anteontem|semana)\\b|" +
+            "\\b(assisti|vi|cheguei) ate (o )?" +
+            "episodio \\d+\\b|" +
+            "\\bcontinuar (de onde|assistindo)\\b",
     )
 
     /** Capacidade/ajuda generica segura
@@ -440,7 +458,9 @@ object ReiContextoConversa {
             "memoria|guardad[oa]s?|guardei|" +
             "minha lista|minha colecao|" +
             "meus animes|meu progresso|" +
-            "onde parei|onde eu parei|" +
+            "onde parei|onde eu parei|parei|" +
+            "retomar|parad[oa] no|parad[oa] na|" +
+            "continua parado|continua parada|" +
             "estava assistindo|tava assistindo|" +
             "na sua lista|ja esta na)\\b",
     )
@@ -452,7 +472,9 @@ object ReiContextoConversa {
             "aqui na conversa|salv[oa]s?|" +
             "minha lista|minha colecao|" +
             "meus animes|meu progresso|" +
-            "onde parei|onde eu parei|" +
+            "onde parei|onde eu parei|parei|" +
+            "retomar|parad[oa] no|parad[oa] na|" +
+            "continua parado|continua parada|" +
             "estava assistindo|tava assistindo|" +
             "voce lembra|o que voce lembra|" +
             "fato salvo|fatos salvos|" +

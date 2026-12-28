@@ -53,12 +53,15 @@ object ReiFontes {
         val q = norm(qBruta)
         val padroes = listOf(
             Regex(
-                """\b(so|somente|apenas)\s+""" +
-                    """(?:quero\s+|usa\s+|usar\s+|""" +
+                """\b(so|somente|apenas|""" +
+                    """exclusivamente|unicamente)""" +
+                    """\s+(?:quero\s+|usa\s+|""" +
+                    """usar\s+|usando\s+|""" +
                     """pesquisa\s+|pesquisar\s+|""" +
                     """busca\s+|buscar\s+|""" +
                     """recomenda\s+|recomendar\s+)?""" +
-                    """(?:pelo|pela|no|na|do|da|o|a|em)?""" +
+                    """(?:pelo|pela|no|na|do|da|o|a|""" +
+                    """em|com|via)?""" +
                     """\s*(anilist|kitsu|wikipedia|wikidata)\b""",
             ),
             Regex(
@@ -71,7 +74,8 @@ object ReiFontes {
             ),
             Regex(
                 """\b(anilist|kitsu|wikipedia|wikidata)""" +
-                    """\s+(somente|apenas)\b""",
+                    """\s+(somente|apenas|""" +
+                    """exclusivamente|unicamente)\b""",
             ),
         )
         for (padrao in padroes) {
@@ -419,9 +423,13 @@ object ReiFontes {
         // Wikipedia") nao exclui.
         val posposta = Regex(
             "\\b" + listaFontes +
-                "\\s+nao(?: (?:quero|usa|" +
+                "\\s+(?:nao(?: (?:quero|usa|" +
                 "usar|pesquisa|busca|" +
-                "precisa|obrigado|valeu))?" +
+                "precisa|obrigado|valeu))?|" +
+                // QA 10839 B4: "Wikipedia e
+                // Wikidata nem pensar".
+                "nem pensar(?: nisso)?|" +
+                "de jeito nenhum|nem a pau)" +
                 "\\s*(?:$|[,.!?])",
         )
         return posposta.findAll(q).any { m ->

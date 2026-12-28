@@ -230,7 +230,20 @@ object ReiAcao {
                         "isso)\\b|" +
                         "\\b" + verboAcao +
                         "\\b.*\\b(esquece|cancela|" +
-                        "desconsidera)$",
+                        "desconsidera)$|" +
+                        // Rabo amplo (QA 10839 B2):
+                        // "cancela ai", "esquece ai",
+                        // "mudei de ideia", "deixa
+                        // isso pra la", "nao quero
+                        // mais" depois do verbo.
+                        "\\b" + verboAcao +
+                        "\\b.*\\b((cancela|esquece|" +
+                        "desconsidera|ignora|anula) " +
+                        "ai|mudei de ideia|deixa " +
+                        "isso (pra|para) la|deixa " +
+                        "isso quieto|deixa ai|" +
+                        "desisti|nao quero mais" +
+                        "( isso| esse| essa)?$)",
                 ).containsMatchIn(clausula)
             ) return true
             // Rabo negado logo apos a clausula
@@ -252,10 +265,14 @@ object ReiAcao {
                             " deve| precisa|" +
                             " obrigado| valeu)?$|" +
                             "^(esquece|cancela|" +
-                            "desconsidera|ignora)" +
-                            "( isso| esse pedido)?$|" +
-                            "^deixa( pra la| para la|" +
-                            " quieto)?$|" +
+                            "desconsidera|ignora|anula)" +
+                            "( ai| isso| esse pedido)?$|" +
+                            "^deixa( isso)?( pra la|" +
+                            " para la| quieto| ai)?$|" +
+                            "^mudei de ideia$|" +
+                            "^nao quero mais" +
+                            "( isso| esse| essa)?$|" +
+                            "^desisti$|" +
                             "^para com isso$",
                     ).containsMatchIn(trecho)
                 ) return true
@@ -457,7 +474,23 @@ object ReiAcao {
                     "clicar|apertar) (no|o) " +
                     "botao|confirmar no botao|" +
                     "nao (ta|esta) mais nos " +
-                    "favoritos)\\b",
+                    "favoritos|" +
+                    // QA 10839 B3: "agora e um
+                    // dos seus favoritos", "ficou
+                    // como favorito", "Pronto, X
+                    // nos favoritos", "ja entrou
+                    // na sua lista".
+                    "um dos seus favoritos|" +
+                    "(ficou|esta|ta|virou) como " +
+                    "favorito|" +
+                    "pronto[^.?!]{0,60}(nos " +
+                    "favoritos|na sua lista)|" +
+                    "nos (seus )?favoritos|" +
+                    "(ja )?entrou [^.?!]{0,30}" +
+                    "(na sua lista|nos seus " +
+                    "favoritos)|" +
+                    "(ja )?(esta|ta|ficou) na " +
+                    "sua lista)\\b",
             ).containsMatchIn(f) && !(
                 publico && !Regex(
                     "\\b(preparei|favoritei|" +
