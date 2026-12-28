@@ -5976,6 +5976,38 @@ class ReiIaBrain(
             (deadlineFerramentasMs -
                 System.currentTimeMillis())
                 .coerceAtLeast(1L)
+        // Reserva (QA): item cedo nao come o
+        // deadline inteiro e mata os cards
+        // do item de recomendacao tardio.
+        fun restanteComReservaMs(
+            itemAtual: ReiRespostaCurta
+                .ItemNumerado,
+        ): Long {
+            val recDepois = itens.any {
+                it.numero > itemAtual.numero &&
+                    containsAny(
+                        normalizeInformal(
+                            it.texto,
+                        ),
+                        "recomenda", "indica",
+                        "sugere",
+                    )
+            }
+            val ehRec = containsAny(
+                normalizeInformal(
+                    itemAtual.texto,
+                ),
+                "recomenda", "indica", "sugere",
+            )
+            val teto = if (recDepois && !ehRec) {
+                deadlineFerramentasMs - 3_500L
+            } else {
+                deadlineFerramentasMs
+            }
+            return (teto -
+                System.currentTimeMillis())
+                .coerceAtLeast(1L)
+        }
         for (item in itens) {
             val q = normalizeInformal(item.texto)
             val fatoApagarBiblioteca =
@@ -6146,7 +6178,9 @@ class ReiIaBrain(
                     val titulo = tituloCitadoOpiniao(q)!!
                     val tool = runCatching {
                         withTimeoutOrNull(
-                            restanteFerramentasMs(),
+                            restanteComReservaMs(
+                                item,
+                            ),
                         ) {
                             tituloCitadoToolReply(
                                 titulo,
@@ -6247,7 +6281,7 @@ class ReiIaBrain(
                         q, qTodaNorm,
                     ) == null &&
                     !containsAny(
-                        q, "wikipedia",
+                        qTodaNorm, "wikipedia",
                         "wikidata", "wikimedia",
                         "anilist", "kitsu",
                     ) -> {
@@ -6261,7 +6295,9 @@ class ReiIaBrain(
                         kiloToolMode = true
                         try {
                             withTimeoutOrNull(
-                                restanteFerramentasMs(),
+                                restanteComReservaMs(
+                                    item,
+                                ),
                             ) {
                                 reply(
                                     textoFerramentaItem(
@@ -6405,6 +6441,30 @@ class ReiIaBrain(
                                         ""
                                     })
                             }.joinToString("\n")
+                    } else if (containsAny(
+                            q, "recomenda",
+                            "indica", "sugere",
+                        )
+                    ) {
+                        // Sem cards nao inventa
+                        // titulo (QA): aviso
+                        // honesto no item.
+                        dadosPorItem +=
+                            "[${item.numero}] A " +
+                            "busca de cards desse " +
+                            "item nao voltou a " +
+                            "tempo: nao invente " +
+                            "titulos, diga curto " +
+                            "que nao conseguiu " +
+                            "buscar esse item " +
+                            "agora e ofereca " +
+                            "tentar de novo."
+                        falhas[item.numero] =
+                            "Não consegui buscar " +
+                            "os animes desse item " +
+                            "a tempo agora. Me " +
+                            "pede de novo que eu " +
+                            "busco com os cards."
                     } else if (tool != null &&
                         tool.text.isNotBlank() &&
                         !tool.text.startsWith(
