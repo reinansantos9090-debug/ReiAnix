@@ -316,11 +316,9 @@ object ReiRespostaCurta {
 
     /**
      * Instrucao do turno (prompt online e
-     * ferramenta): curto natural sem engessar,
-     * responde tudo, explica sem pedirem,
-     * tamanho conforme a explicacao, sem
-     * alternativa nao pedida e sem citar
-     * fonte/pesquisa paralela sem pedido.
+     * ferramenta): respostas diretas e curtas,
+     * fatos confirmados, contexto recente e
+     * preferencias respeitadas, sem repeticao.
      */
     fun instrucaoCurta(pergunta: String): String {
         val base = "Seja o Rei: amigavel, inteligente e atencioso. " +
@@ -353,7 +351,7 @@ object ReiRespostaCurta {
             "exclusiva quando pedida. Acoes no app exigem confirmacao " +
             "antes de executar; nunca finja que concluiu uma acao. " +
             "Anime pesado, gore ou terror pedido e permitido; pedido " +
-            "sem violencia filtra titulos violentos. Conteudo adulto " +
+            "sem violencia filtra titulos violentos, sem sermao. Conteudo adulto " +
             "explicito: recusa curta.";
         return if (pedeSemViolencia(pergunta)) {
             base + " A pessoa pediu sem violencia: nao indique " +
