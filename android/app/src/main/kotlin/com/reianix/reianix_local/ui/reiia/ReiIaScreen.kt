@@ -1230,32 +1230,41 @@ draft = ""
                                     ) {
                                         message
                                     } else {
+                                        val cardsAtualizados =
+                                            message.cards.mapIndexed {
+                                                i, card ->
+                                                if (i == indice) {
+                                                    if (originalEtapa
+                                                            .ehPlaceholderReiResolvivel()
+                                                    ) {
+                                                        enriched
+                                                    } else {
+                                                        card.copy(
+                                                            coverPath =
+                                                                enriched.coverPath,
+                                                            coverUrl =
+                                                                enriched.coverUrl,
+                                                            coverUrls =
+                                                                enriched.coverUrls,
+                                                        )
+                                                    }
+                                                } else {
+                                                    card
+                                                }
+                                            }
+                                        // O enrich tardio também corrige o texto
+                                        // factual: o cartão Kitsu pode chegar depois
+                                        // da resposta inicial já publicada.
+                                        val textoEpisodios =
+                                            ReiRespostaCurta
+                                                .respostaEpisodiosConfirmados(
+                                                    question,
+                                                    cardsAtualizados,
+                                                )
                                         message.copy(
-                                            cards =
-                                                message.cards
-                                                    .mapIndexed {
-                                                        i, card ->
-                                                        if (i ==
-                                                            indice
-                                                        ) {
-                                                            if (originalEtapa
-                                                                    .ehPlaceholderReiResolvivel()
-                                                            ) {
-                                                                enriched
-                                                            } else {
-                                                                card.copy(
-                                                                    coverPath =
-                                                                        enriched.coverPath,
-                                                                    coverUrl =
-                                                                        enriched.coverUrl,
-                                                                    coverUrls =
-                                                                        enriched.coverUrls,
-                                                                )
-                                                            }
-                                                        } else {
-                                                            card
-                                                        }
-                                                    },
+                                            cards = cardsAtualizados,
+                                            text = textoEpisodios
+                                                ?: message.text,
                                         )
                                     }
                                 }
