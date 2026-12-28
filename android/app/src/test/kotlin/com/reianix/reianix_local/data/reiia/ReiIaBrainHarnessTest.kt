@@ -1578,6 +1578,43 @@ class ReiIaBrainHarnessTest {
         println("HARNESS wikipedia-fonte PASS")
     }
 
+    @Test
+    fun `wikidata sem resultado informa que nao encontrou`() {
+        var chamadasKilo = 0
+        val brain = ReiIaBrain(
+            FakeGateway(),
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = {
+                chamadasKilo++
+                "Resposta do provedor que não deveria substituir " +
+                    "a mensagem de fonte exclusiva."
+            },
+            kiloOnline = { true },
+            wikiAsk = { _, fonte ->
+                assertEquals("wikidata", fonte)
+                null
+            },
+        )
+        val r = runBlocking {
+            brain.reply(
+                "o que é isekai, somente pelo wikidata",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "a resposta precisa explicar que a busca ficou sem resultado: ${r.text}",
+            r.text.contains("não achei nada confirmado lá", true),
+        )
+        assertEquals(
+            "fonte exclusiva sem resultado não deve chamar o Kilo",
+            0, chamadasKilo,
+        )
+        println("HARNESS wikidata-sem-resultado PASS")
+    }
+
     // Print build 10765 + modelo inteligencia:
     // online o Kilo livre responde como Rei com
     // verdade do app no prompt; offline o Rei
