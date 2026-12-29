@@ -64,6 +64,11 @@ class ReiIaBrain(
      * injeta a leitura real do Android; null aqui =
      * kiloAsk presente conta como online (teste). */
     private val kiloOnline: (() -> Boolean)? = null,
+    /** Rei online desligado/sem consentimento
+     * (opcao 3 Ram): mensagem honesta de
+     * desligado, nunca fingir sem internet. */
+    private val reiOnlineDesligado:
+        (() -> Boolean)? = null,
     /** Wikipedia/Wikidata (desenho Kai, Reinan
      * 2026-12-27): fonte pronta de fato
      * enciclopedico direto do celular, sem chave.
@@ -844,13 +849,32 @@ class ReiIaBrain(
         ) {
             return bordaFinal(
                 ReiIaReply(
-                    text = "Não consigo acessar a " +
-                        "internet para responder isso " +
-                        "agora. Quando você estiver " +
-                        "online eu respondo; offline " +
-                        "eu só consigo ajudar com " +
-                        "coisas simples daqui, tipo " +
-                        "tua biblioteca.",
+                    text = if (
+                        reiOnlineDesligado
+                            ?.invoke() == true
+                    ) {
+                        "O Rei online está " +
+                            "desligado, então não " +
+                            "mandei sua pergunta " +
+                            "para nenhum provedor. " +
+                            "Posso ajudar com " +
+                            "coisas simples daqui, " +
+                            "tipo tua biblioteca. " +
+                            "Para religar, vá em " +
+                            "Configurações > " +
+                            "Metadados e Capas > " +
+                            "Rei online."
+                    } else {
+                        "Não consigo acessar a " +
+                            "internet para " +
+                            "responder isso agora. " +
+                            "Quando você estiver " +
+                            "online eu respondo; " +
+                            "offline eu só consigo " +
+                            "ajudar com coisas " +
+                            "simples daqui, tipo " +
+                            "tua biblioteca."
+                    },
                     chips = listOf(
                         "Quantos animes eu tenho?",
                         "O que eu estava assistindo?",

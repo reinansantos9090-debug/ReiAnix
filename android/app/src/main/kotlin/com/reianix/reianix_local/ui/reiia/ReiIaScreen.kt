@@ -121,6 +121,8 @@ import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiKiloClient
+import com.reianix.reianix_local.data.reiia.ReiOnlineConsent
+import com.reianix.reianix_local.ui.privacy.ReiOnlineConsentDialog
 import com.reianix.reianix_local.data.reiia.ReiWikipediaClient
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
@@ -340,51 +342,81 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             // de dado/card. Offline o Rei local so faz
             // o simples/biblioteca ou pede internet.
             kiloAsk = { pergunta ->
-                ReiKiloClient.ask(pergunta)
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.ask(pergunta)
+                else null
             },
             kiloStreamAsk = { pergunta, parcial ->
-                ReiKiloClient.askStreaming(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.askStreaming(
                     pergunta, parcial,
-                )
+                ) else null
             },
             // O Brain compartilha o mesmo deadline
             // com o cliente para evitar cancelar uma
             // corrida de 12s por fora aos 7s.
             kiloAskComOrcamento = { pergunta, orcamentoMs ->
-                ReiKiloClient.ask(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.ask(
                     pergunta,
                     orcamentoMs = orcamentoMs,
-                )
+                ) else null
             },
             kiloStreamAskComOrcamento = {
                 pergunta, parcial, orcamentoMs ->
-                ReiKiloClient.askStreaming(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.askStreaming(
                     pergunta, parcial,
                     orcamentoMs = orcamentoMs,
-                )
+                ) else null
             },
             // Multi-numerada: teto total 16s e
             // sistema curto (print 10840 >1min;
             // Nyx responde em segundos).
             kiloAskRapido = { pergunta ->
-                ReiKiloClient.ask(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.ask(
                     pergunta,
                     orcamentoMs = 16_000L,
                     sistemaCurto = true,
-                )
+                ) else null
             },
             kiloStreamAskRapido = { pergunta, parcial ->
-                ReiKiloClient.askStreaming(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.askStreaming(
                     pergunta, parcial,
                     orcamentoMs = 16_000L,
                     sistemaCurto = true,
-                )
+                ) else null
             },
             kiloOnline = {
-                reiEstaOnline(context.applicationContext)
+                reiEstaOnline(
+                    context.applicationContext,
+                ) && ReiOnlineConsent.podeEnviar(
+                    context.applicationContext,
+                )
+            },
+            reiOnlineDesligado = {
+                !ReiOnlineConsent.podeEnviar(
+                    context.applicationContext,
+                )
             },
             wikiAsk = { termo, fonte ->
                 if (reiEstaOnline(
+                        context.applicationContext,
+                    ) && ReiOnlineConsent.podeEnviar(
                         context.applicationContext,
                     )
                 ) {
@@ -446,6 +478,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var job by remember { mutableStateOf<Job?>(null) }
     var turnId by remember { mutableStateOf(0) }
     var showMenu by remember { mutableStateOf(false) }
+    var consentPendente by remember {
+        mutableStateOf<String?>(null)
+    }
     var showHistory by remember { mutableStateOf(false) }
     var confirmClearMemories by remember { mutableStateOf(false) }
     var confirmDeleteConversation by remember { mutableStateOf(false) }
@@ -820,6 +855,16 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         val current = state ?: return
         val question = text.trim()
         if (question.isBlank() || busy) return
+        // Consentimento primeiro uso (opcao 3
+        // Ram): sem decidir, nada sai; a pergunta
+        // fica guardada e segue apos a escolha.
+        if (!ReiOnlineConsent.decidido(
+                context.applicationContext,
+            )
+        ) {
+            consentPendente = question
+            return
+        }
 draft = ""
         val sensitive = ReiIaStore.looksSensitive(question)
         val userMessage = ReiIaMessage(
@@ -1582,6 +1627,25 @@ draft = ""
                 }
             },
             onSend = { send(draft) },
+        )
+    }
+
+    consentPendente?.let { pendente ->
+        ReiOnlineConsentDialog(
+            onAuthorized = {
+                ReiOnlineConsent.aceitar(
+                    context.applicationContext,
+                )
+                consentPendente = null
+                send(pendente)
+            },
+            onDismiss = {
+                ReiOnlineConsent.recusar(
+                    context.applicationContext,
+                )
+                consentPendente = null
+                send(pendente)
+            },
         )
     }
 

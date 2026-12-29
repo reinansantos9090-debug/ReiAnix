@@ -1307,6 +1307,11 @@
     <string name="library_filter_pinned">Fixados</string>
     <string name="collector_legacy_achievement_title">Conquista preservada: %1$s</string>
     <string name="collector_legacy_achievement_desc">Desbloqueada antes da reformulação. O XP histórico foi mantido.</string>
+    <string name="rei_online_consent_title">Autorizar o Rei online?</string>
+    <string name="rei_online_consent_body">Para responder rápido, o Rei manda a mesma pergunta ao mesmo tempo para vários provedores e modelos gratuitos (Kilo, BlockRun e OVHcloud) e usa a primeira resposta válida. Sai do aparelho a pergunta atual, um contexto mínimo da conversa e, quando precisa de pesquisa, um resumo curto dos dados e cards encontrados. Não saem sua biblioteca, histórico inteiro, memórias salvas, caminhos de arquivos nem perfil. Esses provedores podem registrar o texto enviado (prompt) conforme as próprias políticas; não escreva senhas nem dados sensíveis. Você pode recusar e continuar usando o Rei só no aparelho, ou desligar depois em Configurações &gt; Metadados e Capas &gt; Rei online. Envios já feitos não podem ser desfeitos.</string>
+    <string name="pref_rei_online">Rei online</string>
+    <string name="pref_rei_online_desc">Autoriza mandar a mesma pergunta para vários provedores e modelos gratuitos (Kilo, BlockRun e OVHcloud). Desligado, nada sai para provedor e o Rei responde só no aparelho.</string>
+    <string name="rei_online_off_body">O Rei online está desligado, então não mandei sua pergunta para nenhum provedor. Posso ajudar com coisas simples daqui, tipo tua biblioteca. Para religar, vá em Configurações &gt; Metadados e Capas &gt; Rei online.</string>
     <string name="reiia_title">Rei</string>
     <string name="reiia_floating_open">Abrir o Rei, assistente do ReiAnix</string>
     <string name="reiia_subtitle">Assistente do ReiAnix</string>
@@ -1320,7 +1325,7 @@
     <string name="reiia_empty_body">Olá! Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Como posso ajudar hoje?</string>
     <string name="reiia_empty_transparency">Eu só consulto: sua biblioteca e, quando você pede, o catálogo do AniList. Eu não altero sua biblioteca nem seus arquivos. Não escreva dados pessoais aqui.</string>
     <string name="reiia_transparency_title">O que eu posso fazer</string>
-    <string name="reiia_transparency_body">Eu converso com você, explico o ReiAnix e consulto sua biblioteca, progresso, favoritos, coleções e conquistas. Só altero sua biblioteca com sua confirmação, para favoritar ou desfavoritar; não altero seus arquivos nem abro telas ou episódios por você. Nossa conversa e minha memória ficam neste aparelho. Busca e recomendação consultam AniList e Kitsu com o termo do pedido, e perguntas gerais podem ir a modelos gratuitos com a pergunta e contexto mínimo da conversa; sua biblioteca, histórico e dados pessoais não saem do aparelho. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
+    <string name="reiia_transparency_body">Eu converso com você, explico o ReiAnix e consulto sua biblioteca, progresso, favoritos, coleções e conquistas. Só altero sua biblioteca com sua confirmação, para favoritar ou desfavoritar; não altero seus arquivos nem abro telas ou episódios por você. Nossa conversa e minha memória ficam neste aparelho. Busca e recomendação consultam AniList e Kitsu com o termo do pedido, e perguntas gerais vão ao mesmo tempo para vários provedores e modelos gratuitos (Kilo, BlockRun e OVHcloud), que podem registrar o prompt, com a pergunta e contexto mínimo da conversa; sua biblioteca, histórico e dados pessoais não saem do aparelho. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
     <string name="reiia_understood">Entendi</string>
     <string name="reiia_what_can_do">O que eu posso fazer</string>
     <string name="reiia_personality">Personalidade</string>
