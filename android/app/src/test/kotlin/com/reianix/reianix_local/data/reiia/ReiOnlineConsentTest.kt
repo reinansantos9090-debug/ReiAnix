@@ -30,26 +30,99 @@ class ReiOnlineConsentTest {
         assertTrue(ReiOnlineConsent.podeEnviar(context))
     }
 
+    // Print build 11023 (Rei 2026-12-29): online
+    // desligado, quem responde e o Rei local,
+    // nunca o aviso repetido de desligado, sem
+    // provedor e sem gateway externo.
     @Test
-    fun desligadoMensagemHonestaSemChamarProvedor() = runBlocking {
-        var chamadas = 0
-        val brain = ReiIaBrain(
-            ReiIaBrainHarnessTest.FakeGateway(),
-            ReiIaKnowledge(RuntimeEnvironment.getApplication()),
-            kiloAsk = { chamadas++; "não deveria chamar" },
-            kiloOnline = { false },
-            reiOnlineDesligado = { true },
-        )
-        val reply = brain.reply(
-            "me recomenda 4 animes de comédia romântica",
-            ReiIaPersonality.AMIGAVEL,
-            ReiIaSession(),
-            emptyList(),
-            true,
-        )
-        assertEquals(0, chamadas)
-        assertTrue(reply.text, reply.text.contains("Rei online está desligado"))
-        assertTrue(reply.text, reply.text.contains("não mandei sua pergunta"))
-        assertFalse(reply.text, reply.text.contains("Não consigo acessar a internet"))
-    }
+    fun desligadoReiLocalRespondeSemAvisoRepetido() =
+        runBlocking {
+            var chamadas = 0
+            val fake = ReiIaBrainHarnessTest.FakeGateway()
+            val brain = ReiIaBrain(
+                ReiIaGatewaySomenteLocal(fake) { false },
+                ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication(),
+                ),
+                kiloAsk = {
+                    chamadas++; "não deveria chamar"
+                },
+                kiloOnline = { false },
+                reiOnlineDesligado = { true },
+            )
+            suspend fun pergunta(q: String): ReiIaReply =
+                brain.reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(), true,
+                )
+            val identidade = pergunta(
+                "quem é você quem criou voce?",
+            )
+            assertEquals(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do ReiAnix, " +
+                    "fui criado pela equipe do " +
+                    "ReiAnix para ajudar você com " +
+                    "tudo o que precisar por aqui.",
+                identidade.text,
+            )
+            val opiniao = pergunta(
+                "Witch Hat Atelier é ruim?",
+            )
+            val ligacao = pergunta(
+                "você consegue ligar pra mim?",
+            )
+            assertTrue(
+                ligacao.text,
+                ligacao.text.contains(
+                    "Não consigo fazer ligação",
+                ),
+            )
+            val biblioteca = pergunta(
+                "Recomenda um anime da minha biblioteca",
+            )
+            assertTrue(
+                biblioteca.text,
+                biblioteca.cards.isNotEmpty() ||
+                    biblioteca.text.isNotBlank(),
+            )
+            val recomendacao = pergunta(
+                "me recomenda 4 animes de comédia romântica",
+            )
+            for (reply in listOf(
+                identidade, opiniao, ligacao,
+                biblioteca, recomendacao,
+            )) {
+                assertTrue(reply.text, reply.text.isNotBlank())
+                assertFalse(
+                    reply.text,
+                    reply.text.contains(
+                        "Rei online está desligado",
+                    ),
+                )
+                assertFalse(
+                    reply.text,
+                    reply.text.contains(
+                        "não mandei sua pergunta",
+                    ),
+                )
+                assertFalse(
+                    reply.text,
+                    reply.text.contains(
+                        "Não consigo acessar a internet",
+                    ),
+                )
+            }
+            assertEquals(0, chamadas)
+            assertTrue(
+                fake.calls.toString(),
+                fake.calls.none {
+                    it.startsWith("ani") ||
+                        it.startsWith("kitsu") ||
+                        it.startsWith("comunidade") ||
+                        it.startsWith("personagens") ||
+                        it.startsWith("sinopsePtBr")
+                },
+            )
+        }
 }
