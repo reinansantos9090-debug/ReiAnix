@@ -3511,7 +3511,47 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (respostaLongaDemais(
+                pergunta, limpo,
+            )
+        ) return false
         return !inglesObvio(limpo)
+    }
+
+    /** Resposta longa so quando pedirem
+     * explicar/detalhar (Rei, print 10971):
+     * padrao 2 frases medias, 2 a 3 no
+     * maximo. Textao sem pedido descarta
+     * e o proximo modelo responde. Multi
+     * e explicacao pedida nao sao punidas. */
+    fun respostaLongaDemais(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        if (ReiRespostaCurta.pedeDetalhe(q) ||
+            listOf(
+                "explica", "explicar",
+                "explicacao", "detalha",
+                "detalhar", "detalhes",
+                "aprofunda", "aprofundar",
+            ).any { it in q }
+        ) return false
+        val t = texto.orEmpty().trim()
+        val frases = t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).count { it.isNotBlank() }
+        return (frases > 3 && t.length > 650) ||
+            t.length > 1100
     }
 
     /** Identidade aprovada pelo Rei
@@ -3550,17 +3590,20 @@ object ReiKiloClient {
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
         )
-        // Conteudo, nao contagem: identidade
-        // completa nomeia Rei, mascote,
-        // assistente virtual do ReiAnix e
-        // equipe do ReiAnix. Sem isso, curta
-        // demais em qualquer numero de frases.
-        val completa = "rei" in t &&
-            "mascote" in t &&
-            "assistente virtual" in t &&
-            "reianix" in t &&
-            "equipe do reianix" in t
-        return !completa
+        // Somente a frase exata aprovada,
+        // sem continuacao nenhuma (print
+        // 10971: continuou inventando papel
+        // e sentimento). Qualquer texto
+        // depois dela descarta o candidato
+        // e o proximo modelo responde.
+        val exata = ReiRespostaCurta.norm(
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui.",
+        )
+        return t != exata
     }
 
     /** Abertura fora do sentido da
