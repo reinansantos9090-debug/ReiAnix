@@ -218,13 +218,17 @@ class ReiIaBrain(
                 ultimoParcialTurno = ""
             }
             onKiloPartialAtual = { parcial ->
-                // So snapshot limpo validado
-                // vira parcial guardado do
-                // turno (video 10971:
-                // planejamento exibido nao
-                // pode ser o parcial que
-                // ressuscita nem sobrescrever
-                // o limpo anterior).
+                // Portao unico do parcial:
+                // so snapshot limpo validado
+                // e guardado E repassado pra
+                // tela (video 10971:
+                // planejamento nao aparece
+                // nem sobrescreve o limpo
+                // anterior; parcial vazio ou
+                // invalido nao apaga o que a
+                // tela ja viu). Melhor
+                // parcial do turno fica: o
+                // mais longo valido.
                 if (parcial.isNotBlank() &&
                     ReiKiloClient.textoFinalValido(
                         parcial, rawQuestion,
@@ -234,9 +238,14 @@ class ReiIaBrain(
                             rawQuestion, parcial,
                         )
                 ) {
-                    ultimoParcialTurno = parcial
+                    if (parcial.length >=
+                        ultimoParcialTurno.length
+                    ) {
+                        ultimoParcialTurno =
+                            parcial
+                    }
+                    onKiloPartial(parcial)
                 }
-                onKiloPartial(parcial)
             }
         }
         if (onCardsReady != null) {
@@ -9030,8 +9039,13 @@ class ReiIaBrain(
         // desistia tendo modelo livre).
         // Sucesso rapido nao paga nada:
         // so entra com resposta nula.
+        // Recuperacao simetrica: ramo
+        // direto que ja falhou tambem
+        // ganha esta tentativa extra
+        // havendo modelo livre; so no
+        // caminho de falha, sucesso
+        // rapido intacto.
         if (resposta == null &&
-            diretoFalhouEmMs == null &&
             ReiKiloClient.temCandidatoLivre()
         ) {
             val restanteRecuperacaoMs = maxOf(
