@@ -1971,7 +1971,7 @@ class AiLibraryGateway(
                 }
             }
         val continuar = continueWatching()
-            .take(10).map { it.title }
+            .take(10).map { it.animeTitle }
         val p = presentation()
         val biblioteca = runCatching {
             when (
