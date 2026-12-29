@@ -7830,10 +7830,11 @@ class ReiIaBrain(
                         "qual assistir primeiro " +
                         "ou criterio objetivo " +
                         "com dado, com resultado " +
-                        "pelo criterio. Nunca " +
-                        "abra com " +
-                        "vale a pena nem e bom, " +
-                        "ninguem perguntou isso. " +
+                        "pelo criterio. Nao " +
+                        "responda como se " +
+                        "tivessem perguntado " +
+                        "qualidade ou " +
+                        "custo-beneficio. " +
                         "Nunca invente nota, " +
                         "episodios, data ou " +
                         "status e nao afirme que " +
@@ -7846,9 +7847,13 @@ class ReiIaBrain(
                         "médias so dificil, " +
                         "sinopse ou final), um " +
                         "paragrafo sem lista ou " +
-                        "emoji. Opiniao: veredito " +
-                        "na primeira frase e " +
+                        "emoji. Opiniao: abertura " +
+                        "natural e variada pela " +
+                        "qualidade, sem repetir " +
+                        "molde nem exagerar, e " +
                         "justificativa na segunda; " +
+                        "vale a pena so se " +
+                        "perguntarem isso; " +
                         "factual: dado primeiro, " +
                         "sem veredito. Titulo " +
                         "citado, no sentido da " +
@@ -14755,12 +14760,15 @@ class ReiIaBrain(
                 // nunca "nao consigo confirmar" seco.
                 val veredito = when {
                     notaReal == null -> nota.text
+                    notaReal >= 8.5 ->
+                        "Presta demais — " +
+                            "$nomeOpiniao é excelente."
                     notaReal >= 7.5 ->
-                        "Vale a pena sim — " +
-                            "$nomeOpiniao é bom."
+                        "Presta sim — " +
+                            "$nomeOpiniao é muito bom."
                     notaReal >= 6.0 ->
-                        "Vale a pena dar uma olhada, " +
-                            "mas sem esperar muito — " +
+                        "Dá pra ver, mas sem " +
+                            "esperar muito — " +
                             "$nomeOpiniao é mediano."
                     else ->
                         "Eu passaria esse — " +
@@ -52183,11 +52191,13 @@ class ReiIaBrain(
         if (card == null || score == null) return reply
         val nome = card.title
         val veredito = when {
-            score >= 7.5 -> "É bom, sim. $nome é bem avaliado."
+            score >= 8.5 ->
+                "É excelente. $nome é muito bem avaliado."
+            score >= 7.5 ->
+                "Ele é muito bom. $nome é bem avaliado."
             score >= 6.0 ->
-                "Vale a pena dar uma olhada sim, mas sem " +
-                    "esperar muito. $nome é mediano, " +
-                    "depende do seu gosto."
+                "Dá pra curtir, mas sem esperar muito. " +
+                    "$nome é mediano, depende do seu gosto."
             else ->
                 "Sendo sincero, eu passaria esse. " +
                     "$nome não empolga tanto."
@@ -52862,7 +52872,8 @@ class ReiIaBrain(
                     }) +
                     ". Deixo o card aqui pra você acompanhar."
             familiaValePena && score != null && score >= 7.5 ->
-                "Vale a pena sim" +
+                (if (score >= 8.5) "Vale muito a pena"
+                else "Vale a pena sim") +
                     (if (opiniaoTemporal) {
                         ", mesmo hoje em dia"
                     } else "") + "." +
@@ -52890,8 +52901,8 @@ class ReiIaBrain(
                     "$nomeOpiniao é bom."
             containsAny(q, "superestimado", "superestimada") && score >= 6.0 ->
                 "Um pouquinho superestimado eu " +
-                    "acho que é, sim. Vale a pena dar " +
-                    "uma olhada, mas $nomeOpiniao é mediano."
+                    "acho que é, sim. Dá pra ver, " +
+                    "mas $nomeOpiniao é mediano."
             containsAny(q, "superestimado", "superestimada") ->
                 "Sendo sincero, acho superestimado " +
                     "sim. Eu passaria — $nomeOpiniao " +
@@ -52909,18 +52920,19 @@ class ReiIaBrain(
                 "É pika sim, sem caô. " +
                     "$nomeOpiniao é bom."
             containsAny(q, "pika", "bucha", "pedrada") && score >= 6.0 ->
-                "Nem pika nem bucha. Vale a pena dar " +
-                    "uma olhada, mas " +
-                    "$nomeOpiniao fica no meio " +
+                "Nem pika nem bucha. Dá pra ver, " +
+                    "mas $nomeOpiniao fica no meio " +
                     "do caminho."
             containsAny(q, "pika", "bucha", "pedrada") ->
                 "Sendo sincero, tá mais pra bucha. Eu passaria."
+            score >= 8.5 ->
+                "É excelente. " +
+                    "$nomeOpiniao é muito bem avaliado."
             score >= 7.5 ->
-                "É bom, sim. " +
+                "Ele é ótimo. " +
                     "$nomeOpiniao é bem avaliado."
             score >= 6.0 ->
-                "Vale a pena dar uma olhada sim, " +
-                    "mas sem esperar muito. " +
+                "É bom, mas sem esperar muito. " +
                     "$nomeOpiniao é mediano, depende " +
                     "do seu gosto."
             else ->
