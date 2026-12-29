@@ -487,105 +487,150 @@ object ReiRespostaCurta {
         return REGEX_TOTAL_EPISODIOS.containsMatchIn(q)
     }
 
+    /** Marcador de opiniao ("e bom?", "vale a pena?"). */
+    fun perguntaDeOpiniao(pergunta: String): Boolean {
+        val q = norm(pergunta)
+        return listOf(
+            "vale a pena", "vale assistir", "vale ver",
+            "e bom", "eh bom", "e boa", "eh boa",
+            "compensa assistir", "compensa ver",
+            "presta", "o que acha", "o que voce acha",
+            "o que vc acha",
+        ).any { it in q }
+    }
+
+    // Outro pedido junto (alem do fato/opiniao em
+    // questao): atalho de um fato so nao pode
+    // apagar o resto da pergunta (build 10930:
+    // opiniao + episodios virou so episodios).
+    private fun temOutroPedido(q: String): Boolean =
+        listOf(
+            "onde assistir", "onde ver",
+            "onde posso assistir", "personagem",
+            "sinopse", "temporada", "qual a nota",
+            "nota de", "nota do", "nota da",
+            "nota dele", "nota dela", "parecido",
+            "parecida", "semelhante", "quem e",
+            "quem sao", "quem fez", "quem criou",
+            "quando", "estudio", "autor", "criador",
+            "dublad", "de que ano", "qual o ano",
+            "ano de lancamento", "genero de",
+            "quais os generos", "recomenda um",
+            "recomenda uma", "sugere um",
+            "sugere uma", "me recomenda",
+            "me indica", "me sugere",
+        ).any { it in q }
+
+    // Cards de UM titulo so: titulo explicito na
+    // pergunta manda (o mais especifico, quando um
+    // titulo contem o outro); dois titulos
+    // explicitos diferentes = vazio, nunca escolhe
+    // o mais longo. Sem explicito, so vale se
+    // todos os candidatos sao a mesma obra
+    // (pronome com card unico); combinado exige
+    // explicito, pra card velho de outro titulo
+    // nao responder pela obra nova.
+    private fun cardsDoTituloUnico(
+        candidatos: List<AiAnimeCard>,
+        q: String,
+        exigirExplicito: Boolean,
+    ): List<AiAnimeCard> {
+        val explicitos = candidatos.filter {
+            val titulo = norm(it.title)
+            titulo.length >= 4 && titulo in q
+        }
+        if (explicitos.isNotEmpty()) {
+            val titulos = explicitos
+                .map { norm(it.title) }.distinct()
+            val maximos = titulos.filter { titulo ->
+                titulos.none { outro ->
+                    outro != titulo && titulo in outro
+                }
+            }
+            if (maximos.size != 1) return emptyList()
+            return explicitos.filter {
+                norm(it.title) == maximos.single()
+            }
+        }
+        if (exigirExplicito) return emptyList()
+        val titulos = candidatos
+            .map { norm(it.title) }.distinct()
+        return if (titulos.size == 1) {
+            candidatos
+        } else {
+            emptyList()
+        }
+    }
+
+    // AniList e Kitsu podem aparecer juntos para a
+    // mesma obra. So responde quando todos os
+    // cards do titulo concordam no total; nunca
+    // escolhe um valor conflitante.
+    private fun totalEpisodiosConfirmado(
+        correspondentes: List<AiAnimeCard>,
+    ): Int? = correspondentes.mapNotNull {
+        it.episodesOrDetail
+    }.distinct().singleOrNull()
+
+    private fun textoTotalEpisodios(total: Int): String =
+        if (total == 1) {
+            "Tem 1 episódio no total!"
+        } else {
+            "Tem $total episódios no total!"
+        }
+
+    private fun cardsPublicosComTotal(
+        cards: List<AiAnimeCard>,
+    ): List<AiAnimeCard> = cards.filter {
+        !it.gone && it.animeId == 0L &&
+            ReiFontes.cardPublico(it) &&
+            (it.episodesOrDetail ?: 0) > 0
+    }
+
     /**
      * Resposta factual fechada a partir do card publico ja
      * anexado/enriquecido. AniList e Kitsu sao fontes validas:
      * Kitsu nao possui aniListId, por isso a origem e identificada
      * pelo marcador de fonte no detail. Nao consulta rede nem espera.
+     * Fato UNICO: multi, opiniao ou outro pedido junto
+     * retorna null e a resposta completa fica de pe
+     * (nunca troca o texto inteiro so pelo total).
      */
     fun respostaEpisodiosConfirmados(
         pergunta: String,
         cards: List<AiAnimeCard>,
     ): String? {
         if (!perguntaTotalEpisodios(pergunta)) return null
-        val candidatos = cards.filter {
-            !it.gone && it.animeId == 0L &&
-                ReiFontes.cardPublico(it) &&
-                (it.episodesOrDetail ?: 0) > 0
-        }
+        if (segmentarTodas(pergunta).size >= 2) return null
+        if (perguntaDeOpiniao(pergunta)) return null
+        // Formas de opiniao fora do atalho tambem
+        // barram o fato unico.
         val q = norm(pergunta)
-        val explicitos = candidatos.filter {
-            val titulo = norm(it.title)
-            titulo.length >= 4 && titulo in q
-        }
-        val correspondentes = when {
-            explicitos.isNotEmpty() -> {
-                val tituloMaisEspecifico =
-                    explicitos.maxOf { norm(it.title).length }
-                explicitos.filter {
-                    norm(it.title).length == tituloMaisEspecifico
-                }
-            }
-            candidatos.size == 1 -> candidatos
-            else -> emptyList()
-        }
-        // AniList e Kitsu podem aparecer juntos para a mesma obra.
-        // Só responde quando todos os cards que casam com o título
-        // concordam no total; nunca escolhe um valor conflitante.
-        if (correspondentes.isEmpty()) return null
-        val totais = correspondentes.mapNotNull {
-            it.episodesOrDetail
-        }.distinct()
-        val total = totais.singleOrNull() ?: return null
-        return if (total == 1) {
-            "Tem 1 episódio no total!"
-        } else {
-            "Tem $total episódios no total!"
-        }
-    }
-
-    /**
-     * Resposta curta para uma opiniao simples quando o card ja traz
-     * metadados publicos. Evita o modelo acrescentar personagens,
-     * sinopse ou outros detalhes que nao foram pedidos. Nao faz rede.
-     * Pedidos com preferencias/restricoes ou varias perguntas ficam
-     * no fluxo normal para preservar contexto e raciocinio.
-     */
-    fun respostaOpiniaoConfirmada(
-        pergunta: String,
-        cards: List<AiAnimeCard>,
-    ): String? {
-        val q = norm(pergunta)
-        val perguntaDeOpiniao = listOf(
-            "vale a pena", "vale assistir", "vale ver",
-            "e bom", "eh bom", "e boa", "eh boa",
-            "compensa assistir", "compensa ver", "presta",
-            "o que acha", "o que voce acha", "o que vc acha",
-        ).any { it in q }
-        if (!perguntaDeOpiniao) return null
         if (listOf(
-                "nao gosto", "nao quero", "nao curto",
-                "sem romance", "sem violencia", "sem violência",
-                "sem gore", "sem ecchi", "sem harem", "sem terror",
-                "evita", "prefiro", "gosto de",
-                "personagem", "episodio", "sinopse",
-                "temporada", "onde assistir", "qual a nota",
-                "por que", "porque", "mas ",
+                "vale indicar", "compensa comecar",
+                "devo assistir", "devo ver",
             ).any { it in q }
         ) return null
+        if (temOutroPedido(q)) return null
+        val correspondentes = cardsDoTituloUnico(
+            cardsPublicosComTotal(cards),
+            norm(pergunta),
+            exigirExplicito = false,
+        )
+        if (correspondentes.isEmpty()) return null
+        val total = totalEpisodiosConfirmado(
+            correspondentes,
+        ) ?: return null
+        return textoTotalEpisodios(total)
+    }
 
-        val candidatos = cards.filter {
-            !it.gone && it.animeId == 0L &&
-                ReiFontes.cardPublico(it)
-        }
-        val explicitos = candidatos.filter {
-            val titulo = norm(it.title)
-            titulo.length >= 4 && titulo in q
-        }
-        val correspondentes = when {
-            explicitos.isNotEmpty() -> {
-                val tituloMaisEspecifico =
-                    explicitos.maxOf { norm(it.title).length }
-                explicitos.filter {
-                    norm(it.title).length == tituloMaisEspecifico
-                }
-            }
-            candidatos.size == 1 -> candidatos
-            else -> emptyList()
-        }
-        val card = correspondentes.distinctBy {
-            norm(it.title)
-        }.singleOrNull() ?: return null
+    // Nucleo da opiniao pelo card: genero/nota
+    // confirmados, sem inventar personagem/sinopse.
+    // Sem genero e sem nota = null (quem chama
+    // mantem a resposta completa, nunca so fato).
+    private fun opiniaoDoCard(
+        card: AiAnimeCard,
+    ): String? {
         val generos = card.genres.take(2)
             .map { ReiExportFixB.generosPt(listOf(it)) }
             .filter { it.isNotBlank() }
@@ -614,6 +659,106 @@ object ReiRespostaCurta {
         return nota?.let {
             "A nota no catálogo é $it; pode valer a pena se o tema te interessa."
         }
+    }
+
+    // Exclusoes da opiniao simples: preferencia/
+    // restricao e outro pedido ficam no fluxo
+    // normal. No combinado, "episodio" nao barra
+    // (e justamente o segundo pedido); o resto
+    // continua barrando igual.
+    private fun opiniaoBarrada(
+        q: String,
+        permitirEpisodio: Boolean,
+    ): Boolean {
+        val exclusoes = listOf(
+            "nao gosto", "nao quero", "nao curto",
+            "sem romance", "sem violencia",
+            "sem gore", "sem ecchi", "sem harem",
+            "sem terror", "evita", "prefiro",
+            "gosto de", "personagem", "sinopse",
+            "temporada", "onde assistir",
+            "qual a nota", "por que", "porque",
+            "mas ",
+        ) + if (permitirEpisodio) {
+            emptyList()
+        } else {
+            listOf("episodio")
+        }
+        return exclusoes.any { it in q }
+    }
+
+    /**
+     * Resposta curta para uma opiniao simples quando o card ja traz
+     * metadados publicos. Evita o modelo acrescentar personagens,
+     * sinopse ou outros detalhes que nao foram pedidos. Nao faz rede.
+     * Pedidos com preferencias/restricoes ou varias perguntas ficam
+     * no fluxo normal para preservar contexto e raciocinio.
+     */
+    fun respostaOpiniaoConfirmada(
+        pergunta: String,
+        cards: List<AiAnimeCard>,
+    ): String? {
+        if (!perguntaDeOpiniao(pergunta)) return null
+        if (segmentarTodas(pergunta).size >= 2) return null
+        val q = norm(pergunta)
+        if (opiniaoBarrada(q, permitirEpisodio = false)) {
+            return null
+        }
+        val candidatos = cards.filter {
+            !it.gone && it.animeId == 0L &&
+                ReiFontes.cardPublico(it)
+        }
+        val correspondentes = cardsDoTituloUnico(
+            candidatos, q, exigirExplicito = false,
+        )
+        return correspondentes.firstNotNullOfOrNull {
+            opiniaoDoCard(it)
+        }
+    }
+
+    /**
+     * Opiniao + total de episodios da MESMA obra
+     * (build 10930: "e o Horimiya e bom? ele tem
+     * quantos episodios?" respondia so o total,
+     * com card/sugestoes da obra anterior).
+     * Exige os dois pedidos, titulo explicito
+     * unico casando com o card e genero/nota pra
+     * opiniao; titulos diferentes, terceiro item
+     * ou outro pedido = null (multi numerada e
+     * resposta completa preservadas). Compoe
+     * curto, 2-3 frases, sem rede.
+     */
+    fun respostaOpiniaoEEpisodiosConfirmados(
+        pergunta: String,
+        cards: List<AiAnimeCard>,
+    ): String? {
+        if (!perguntaDeOpiniao(pergunta)) return null
+        if (!perguntaTotalEpisodios(pergunta)) return null
+        val itens = segmentarTodas(pergunta)
+        if (itens.size > 2) return null
+        if (itens.size == 2 &&
+            !(itens.any { perguntaDeOpiniao(it.texto) } &&
+                itens.any {
+                    perguntaTotalEpisodios(it.texto)
+                })
+        ) return null
+        val q = norm(pergunta)
+        if (opiniaoBarrada(q, permitirEpisodio = true)) {
+            return null
+        }
+        if (temOutroPedido(q)) return null
+        val correspondentes = cardsDoTituloUnico(
+            cardsPublicosComTotal(cards), q,
+            exigirExplicito = true,
+        )
+        if (correspondentes.isEmpty()) return null
+        val total = totalEpisodiosConfirmado(
+            correspondentes,
+        ) ?: return null
+        val opiniao = correspondentes
+            .firstNotNullOfOrNull { opiniaoDoCard(it) }
+            ?: return null
+        return opiniao + " " + textoTotalEpisodios(total)
     }
 
     /**

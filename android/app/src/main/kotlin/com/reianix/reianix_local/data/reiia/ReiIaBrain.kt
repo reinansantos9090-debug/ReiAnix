@@ -5128,11 +5128,16 @@ class ReiIaBrain(
                 ?: continue
             // Frase anterior nao e titulo: fica so
             // o trecho depois do ultimo ponto.
+            // "e o Horimiya e bom?" (10930): o
+            // conectivo nao e parte do titulo,
+            // senao a busca vai suja ("e o
+            // horimiya") e o card nao casa.
             val titulo = bruto
                 .substringAfterLast(". ")
                 .trim()
-                .removePrefix("o ")
-                .removePrefix("a ")
+                .replace(
+                    Regex("^(e )?(o |a )?"), "",
+                )
                 .trim()
             if (titulo.length < 3 ||
                 titulo.split(" ").size > 10 ||
@@ -6397,6 +6402,50 @@ class ReiIaBrain(
                             .falaPermitida(it)
                 }?.cards.orEmpty()
         var acaoMulti: ReiAcaoPreparada? = null
+        // Correferencia multi (10930): titulo novo
+        // de um item vira o foco dos itens
+        // seguintes ("e o Horimiya e bom? ele tem
+        // quantos episodios?": o "ele" e Horimiya,
+        // nao a obra do turno anterior). Sessao
+        // efetiva evolui item a item; foco antigo
+        // vai pra pilha previousFocusTitles.
+        var sessaoEfetiva = session
+        var tituloNovoMulti: String? = null
+        fun registrarTituloNovo(titulo: String?) {
+            val novo = titulo?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: return
+            tituloNovoMulti = novo
+            val anterior = sessaoEfetiva.focusTitle
+                ?: sessaoEfetiva.context.focusTitle
+                ?: sessaoEfetiva.context
+                    .communityTitle
+                ?: sessaoEfetiva.context.seedTitle
+            val anteriores = (
+                listOfNotNull(
+                    anterior?.takeIf {
+                        normalizeInformal(it) !=
+                            normalizeInformal(novo)
+                    },
+                ) + sessaoEfetiva.context
+                    .previousFocusTitles
+                ).filter {
+                    normalizeInformal(it) !=
+                        normalizeInformal(novo)
+                }.distinctBy {
+                    normalizeInformal(it)
+                }.take(4)
+            sessaoEfetiva = sessaoEfetiva.copy(
+                focusTitle = novo,
+                context = sessaoEfetiva.context.copy(
+                    focusTitle = novo,
+                    communityTitle = novo,
+                    communityAniListId = null,
+                    seedTitle = novo,
+                    previousFocusTitles = anteriores,
+                ),
+            )
+        }
         // Fonte exclusiva/exclusao da mensagem
         // toda propaga pro gate de cada item
         // (QA): ferramenta do item nao perde a
@@ -6549,6 +6598,7 @@ class ReiIaBrain(
                     falhas[item.numero] =
                         "O segundo é " +
                         "${segundo.title}."
+                    registrarTituloNovo(segundo.title)
                     itensParaProvedor += item
                 }
                 ReiAcao.acaoFavoritoNegada(q) &&
@@ -6569,10 +6619,13 @@ class ReiIaBrain(
                     // sem a fala sair pro provedor.
                     val local = runCatching {
                         acaoPreparadaReply(
-                            item.texto, session,
+                            item.texto, sessaoEfetiva,
                         )
                     }.getOrNull()
                     if (local != null) {
+                        registrarTituloNovo(
+                            local.focusTitle,
+                        )
                         if (acaoMulti == null) {
                             acaoMulti =
                                 local.acaoPreparada
@@ -6621,7 +6674,8 @@ class ReiIaBrain(
                         try {
                             reply(
                                 item.texto,
-                                personality, session,
+                                personality,
+                                sessaoEfetiva,
                                 memories,
                                 memoryEnabled,
                             )
@@ -6629,6 +6683,9 @@ class ReiIaBrain(
                             kiloToolMode = false
                         }
                     }.getOrNull()
+                    registrarTituloNovo(
+                        local?.focusTitle,
+                    )
                     falhas[item.numero] =
                         local?.text?.trim()
                             ?.takeIf { it.isNotBlank() }
@@ -6664,11 +6721,59 @@ class ReiIaBrain(
                             )
                         }
                     }.getOrNull()
-                    val cards = filtrarFonteItem(
-                        tool?.cards.orEmpty(),
-                        item.texto,
+                    val cardsBuscados =
+                        filtrarFonteItem(
+                            tool?.cards.orEmpty(),
+                            item.texto,
+                        )
+                    // Busca vazia/timeout nao deixa o
+                    // item sem card (10930): card
+                    // preto placeholder com o titulo
+                    // como a pessoa escreveu, igual
+                    // ao ramo direto; enrich resolve
+                    // depois e o foco ja e dele.
+                    // So busca vazia/timeout vira
+                    // placeholder; card barrado pelo
+                    // filtro de fonte nao volta como
+                    // placeholder (fonte exclusiva).
+                    val semBusca =
+                        tool?.cards.isNullOrEmpty()
+                    val cards = if (semBusca) {
+                        listOf(
+                            AiAnimeCard(
+                                animeId = 0,
+                                title =
+                                    tituloDaPerguntaOriginal(
+                                        item.texto,
+                                        titulo,
+                                    ),
+                            ),
+                        )
+                    } else {
+                        cardsBuscados
+                    }
+                    registrarTituloNovo(
+                        cards.firstOrNull()?.title
+                            ?: tituloDaPerguntaOriginal(
+                                item.texto, titulo,
+                            ),
                     )
-                    if (cards.isNotEmpty()) {
+                    if (semBusca) {
+                        listaAnterior = cards
+                        cardsTodos += cards
+                        notificarCardsProntos(cards)
+                        dadosPorItem +=
+                            "[${item.numero}] Titulo " +
+                            "citado: " +
+                            cards.first().title +
+                            ". Sem dado confirmado " +
+                            "de episodios/nota/" +
+                            "generos nesta busca: " +
+                            "responda a opiniao sem " +
+                            "inventar numero e sem " +
+                            "trocar pela obra " +
+                            "anterior."
+                    } else if (cards.isNotEmpty()) {
                         listaAnterior = cards
                         cardsTodos += cards
                         // Capa comeca a carregar ja,
@@ -6760,7 +6865,7 @@ class ReiIaBrain(
                     itensParaProvedor += item
                 }
                 kiloPrecisaFerramenta(
-                    item.texto, session,
+                    item.texto, sessaoEfetiva,
                 ) -> {
                     itensParaProvedor += item
                     val tool = runCatching {
@@ -6776,7 +6881,7 @@ class ReiIaBrain(
                                         item.texto,
                                     ),
                                     personality,
-                                    session,
+                                    sessaoEfetiva,
                                     memories,
                                     memoryEnabled,
                                 )
@@ -6793,6 +6898,37 @@ class ReiIaBrain(
                                 it, item.texto,
                             )
                         }
+                    // Pronome apos titulo novo: card
+                    // de outra obra (foco velho do
+                    // historico) nao entra no item.
+                    val focoPronome = tituloNovoMulti
+                    if (focoPronome != null &&
+                        tituloCitadoOpiniao(q) == null &&
+                        Regex(
+                            "\\b(ele|ela|dele|dela|" +
+                                "esse anime|essa anime|" +
+                                "isso)\\b",
+                        ).containsMatchIn(q)
+                    ) {
+                        cards = cards.filter {
+                            cardDoTituloCitado(
+                                it, focoPronome,
+                            )
+                        }
+                    }
+                    // Foco da ferramenta so vira
+                    // titulo novo se nao contradiz o
+                    // pronome ja resolvido no item
+                    // anterior (foco velho nao volta).
+                    val focoTool = tool?.focusTitle
+                    if (focoPronome == null ||
+                        focoTool == null ||
+                        normalizeInformal(focoTool) ==
+                        normalizeInformal(focoPronome) ||
+                        tituloCitadoOpiniao(q) != null
+                    ) {
+                        registrarTituloNovo(focoTool)
+                    }
                     // Item de recomendacao com
                     // quantidade: completa os
                     // cards pelos mesmos filtros
@@ -6950,7 +7086,19 @@ class ReiIaBrain(
                         tool.text.isNotBlank() &&
                         !tool.text.startsWith(
                             "Achei esses",
-                        )
+                        ) &&
+                        // Texto de ferramenta de
+                        // outra obra nao vira dado
+                        // do pronome (10930).
+                        (tituloNovoMulti == null ||
+                            tool.focusTitle == null ||
+                            normalizeInformal(
+                                tool.focusTitle.orEmpty(),
+                            ) == normalizeInformal(
+                                tituloNovoMulti.orEmpty(),
+                            ) ||
+                            tituloCitadoOpiniao(q) !=
+                            null)
                     ) {
                         dadosPorItem +=
                             "[${item.numero}] Dado da " +
@@ -6988,7 +7136,7 @@ class ReiIaBrain(
                         .tituloFocoPermitido(
                             session.history,
                             tituloVivoConversa(
-                                session,
+                                sessaoEfetiva,
                             ),
                             cardsTodos,
                         ),
@@ -7080,17 +7228,31 @@ class ReiIaBrain(
                     ),
             )
         }
+        val cardsFinais = reiDedupCards(cardsTodos)
+            .take(REI_MAX_CARDS)
         return ReiIaReply(
             text = ReiRespostaCurta
                 .completarNumeradas(
                     limpa, itens, falhas,
                 ),
-            chips = defaultChips(),
+            // Chips seguem o card/foco final sem
+            // repetir opiniao/episodios ja
+            // perguntados nem a obra anterior.
+            chips = ReiRespostaCurta
+                .sugestoesContextuais(
+                    mensagemToda,
+                    session.history,
+                    cardsFinais,
+                    defaultChips(),
+                ),
             originLabel =
                 "Consulta aos provedores gratuitos",
-            cards = reiDedupCards(cardsTodos)
-                .take(REI_MAX_CARDS),
-            context = session.context.copy(
+            cards = cardsFinais,
+            // Titulo novo da multi vira o foco da
+            // sessao (pronome do proximo turno
+            // continua nele, nao no anterior).
+            focusTitle = tituloNovoMulti,
+            context = sessaoEfetiva.context.copy(
                 pendingSlot = null,
                 fallbackStreak = 0,
                 pendingRequest = null,
@@ -8260,6 +8422,33 @@ class ReiIaBrain(
                     ?: session.context,
             ))
         }
+        // Opiniao+episodios da mesma obra (10930):
+        // compoe os dois do card confirmado; sem
+        // genero/nota, cai no fluxo completo e
+        // nunca responde so o fato.
+        val respostaCombinada = tool?.let {
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    rawQuestion, it.cards,
+                )
+        }
+        if (respostaCombinada != null && tool != null &&
+            diretoFalhouEmMs == null
+        ) {
+            notificarCardsProntos(tool.cards)
+            return comAcaoMulti(
+                tool.copy(
+                    text = respostaCombinada,
+                    chips = ReiRespostaCurta
+                        .sugestoesContextuais(
+                            rawQuestion,
+                            session.history,
+                            tool.cards,
+                            tool.chips,
+                        ),
+                ),
+            )
+        }
         // Pergunta factual simples: quando o próprio card
         // já traz a quantidade estruturada e confirmada,
         // o Rei responde com a própria voz sem pedir ao Kilo
@@ -8552,6 +8741,16 @@ class ReiIaBrain(
         tool: ReiIaReply?,
     ): ReiIaReply? {
         if (!perguntaPedeTotalEpisodios(rawQuestion)) {
+            return null
+        }
+        // Fato unico nao apaga opiniao/multi
+        // (10930): combinado ja tratou acima;
+        // sem combinado, fluxo completo responde.
+        if (ReiRespostaCurta
+                .perguntaDeOpiniao(rawQuestion) ||
+            ReiRespostaCurta
+                .segmentarTodas(rawQuestion).size >= 2
+        ) {
             return null
         }
         val candidatos = tool?.cards.orEmpty().filter {

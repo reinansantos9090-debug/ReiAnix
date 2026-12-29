@@ -1016,12 +1016,20 @@ draft = ""
                 // Fatos e opiniao simples: usa apenas metadados
                 // publicos ja enriquecidos (AniList/Kitsu). Nao faz
                 // pesquisa nem adiciona espera ao caminho da resposta.
+                // Opiniao+episodios da mesma obra
+                // primeiro (10930): atalho de fato
+                // unico nunca apaga a opiniao.
                 val respostaCard =
-                    ReiRespostaCurta.respostaEpisodiosConfirmados(
-                        question, cardsMensagem,
-                    ) ?: ReiRespostaCurta.respostaOpiniaoConfirmada(
-                        question, cardsMensagem,
-                    )
+                    ReiRespostaCurta
+                        .respostaOpiniaoEEpisodiosConfirmados(
+                            question, cardsMensagem,
+                        ) ?: ReiRespostaCurta
+                        .respostaEpisodiosConfirmados(
+                            question, cardsMensagem,
+                        ) ?: ReiRespostaCurta
+                        .respostaOpiniaoConfirmada(
+                            question, cardsMensagem,
+                        )
                 respostaCard?.let { cleanText = it }
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
@@ -1274,10 +1282,15 @@ draft = ""
                                         // factual/opiniao no mesmo patch do card.
                                         val textoCard =
                                             ReiRespostaCurta
-                                                .respostaEpisodiosConfirmados(
+                                                .respostaOpiniaoEEpisodiosConfirmados(
                                                     question,
                                                     cardsAtualizados,
                                                 )
+                                                ?: ReiRespostaCurta
+                                                    .respostaEpisodiosConfirmados(
+                                                        question,
+                                                        cardsAtualizados,
+                                                    )
                                                 ?: ReiRespostaCurta
                                                     .respostaOpiniaoConfirmada(
                                                         question,

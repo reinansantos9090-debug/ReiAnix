@@ -418,6 +418,168 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
+    fun opiniaoEEpisodiosHorimiyaSemApagarOpiniao() {
+        // Build 10930 exato: Witch no turno
+        // anterior, depois opiniao + episodios do
+        // Horimiya; a tela trocava tudo por
+        // "Tem 13 episódios no total!".
+        val horimiya = AiAnimeCard(
+            animeId = 0L,
+            title = "Horimiya",
+            year = 2021,
+            genres = listOf("Romance", "Drama"),
+            scoreLabel = "★ 8,2",
+            aniListId = 124080,
+            episodes = 13,
+        )
+        val witch = AiAnimeCard(
+            animeId = 0L,
+            title = "Witch Hat Atelier",
+            genres = listOf("Fantasy"),
+            scoreLabel = "★ 8,5",
+            aniListId = 999001,
+            episodes = 12,
+        )
+        val pergunta =
+            "e o Horimiya é bom? ele tem quantos episodios?"
+        val itens = ReiRespostaCurta
+            .segmentarTodas(pergunta)
+        assertEquals(2, itens.size)
+        assertTrue(itens[0].texto.contains("Horimiya"))
+        assertTrue(
+            itens[1].texto.contains("quantos episodios"),
+        )
+        val combinado = ReiRespostaCurta
+            .respostaOpiniaoEEpisodiosConfirmados(
+                pergunta, listOf(witch, horimiya),
+            )
+        assertEquals(
+            "Vale a pena, sim, se você curte " +
+                "Romance e Drama. A nota no " +
+                "catálogo é 8,2, então é bem " +
+                "avaliado pra quem gosta do tema. " +
+                "Tem 13 episódios no total!",
+            combinado,
+        )
+        // Atalhos de um fato/opiniao so nao
+        // sobrescrevem a pergunta dupla.
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    pergunta, listOf(horimiya),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoConfirmada(
+                    pergunta, listOf(horimiya),
+                ),
+        )
+        // Fato puro e opiniao pura inalterados.
+        assertEquals(
+            "Tem 13 episódios no total!",
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    "quantos episodios tem Horimiya?",
+                    listOf(horimiya),
+                ),
+        )
+        assertEquals(
+            "Tem 13 episódios no total!",
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    "ele tem quantos episodios?",
+                    listOf(horimiya),
+                ),
+        )
+        assertEquals(
+            "Vale a pena, sim, se você curte " +
+                "Romance e Drama. A nota no " +
+                "catálogo é 8,2, então é bem " +
+                "avaliado pra quem gosta do tema.",
+            ReiRespostaCurta
+                .respostaOpiniaoConfirmada(
+                    "Horimiya é bom?",
+                    listOf(horimiya),
+                ),
+        )
+        // Titulos diferentes: combinado e fato
+        // unico null, multi preservada (nunca
+        // escolhe o titulo mais longo).
+        val doisTitulos =
+            "Horimiya é bom? Witch Hat Atelier " +
+                "tem quantos episodios?"
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    doisTitulos,
+                    listOf(horimiya, witch),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    doisTitulos,
+                    listOf(horimiya, witch),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    "Horimiya e Witch Hat Atelier, " +
+                        "quantos episodios tem?",
+                    listOf(horimiya, witch),
+                ),
+        )
+        // Sem genero/nota: combinado null, tela
+        // mantem a resposta completa (nunca so
+        // o fato).
+        val semMetadado = horimiya.copy(
+            genres = emptyList(), scoreLabel = null,
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    pergunta, listOf(semMetadado),
+                ),
+        )
+        // Combinado exige titulo explicito: card
+        // velho de outra obra nao responde pelo
+        // pronome/titulo novo.
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    pergunta, listOf(witch),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    "ele é bom? ele tem quantos " +
+                        "episodios?",
+                    listOf(horimiya),
+                ),
+        )
+        // Terceiro item/outro pedido: null.
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    "$pergunta onde assistir?",
+                    listOf(horimiya),
+                ),
+        )
+    }
+
+    @Test
     fun sugestoesNaoRepetemAssuntosJaPerguntados() {
         val historico = listOf(
             ReiIaMessage("u1", true, "Quantos episodios tem DARLING in the FRANXX?"),
