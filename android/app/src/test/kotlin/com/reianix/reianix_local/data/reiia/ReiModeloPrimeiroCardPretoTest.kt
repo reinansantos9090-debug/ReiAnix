@@ -1456,13 +1456,13 @@ class ReiModeloPrimeiroCardPretoTest {
         val r = runBlocking {
             brain(gw) { pergunta ->
                 prompts += pergunta
-                "**Naruto** tem a melhor " +
-                    "reputação entre os dois, " +
-                    "com arco longo e impacto " +
-                    "cultural. **Dragon Ball Z** " +
-                    "é mais celebrado pela ação " +
-                    "intensa e pela influência " +
-                    "pioneira no shounen."
+                "Os dois são clássicos " +
+                    "enormes, cada um com sua " +
+                    "força. **Dragon Ball Z** " +
+                    "abriu caminho pro anime no " +
+                    "mundo, enquanto **Naruto** " +
+                    "marcou uma geração com " +
+                    "personagens e superação."
             }.reply(
                 "entre Naruto e dragon ball z " +
                     "qual tem a melhor reputação?",
@@ -1594,12 +1594,13 @@ class ReiModeloPrimeiroCardPretoTest {
         )
         val r = runBlocking {
             brain(gw) {
-                "**Naruto** tem a melhor " +
-                    "reputação entre os dois, " +
-                    "com arco longo e impacto " +
-                    "cultural. **Dragon Ball Z** " +
-                    "é mais celebrado pela ação " +
-                    "intensa e pioneira."
+                "Os dois são clássicos " +
+                    "enormes, cada um com sua " +
+                    "força. **Dragon Ball Z** " +
+                    "abriu caminho pro anime no " +
+                    "mundo, enquanto **Naruto** " +
+                    "marcou uma geração com " +
+                    "personagens e superação."
             }.reply(
                 "Tenta de novo",
                 ReiIaPersonality.AMIGAVEL,
