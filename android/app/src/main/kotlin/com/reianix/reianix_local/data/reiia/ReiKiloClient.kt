@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; fato da ficha direto, sem não sei nem suporte; fora dela, admita. Português, 1ª pessoa, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, abertura livre e motivo por título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome o assunto sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; se a pessoa corrigir você e a correção bater com a ficha, aceite na hora com desculpa leve e corrija curto, sem repetir recusa anterior nem teimar. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; fato da ficha direto, sem não sei nem suporte; fora dela, admita. Português, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral sem explicar título a título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; se a pessoa corrigir você e a correção bater com a ficha, aceite na hora com desculpa leve e corrija curto, sem repetir recusa anterior nem teimar. Não invente nem repita cards. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -1348,8 +1348,22 @@ object ReiKiloClient {
                                     comparacaoReputacaoEscolheuLado(
                                         clean, limpo,
                                     )
+                            // Recomendacao fora da
+                            // quantidade/curta tipo
+                            // Nyx tambem nunca vence
+                            // nem aparece (print
+                            // 10971: pediu 4, texto
+                            // explicou 3 em textao).
+                            val foraDoPedido =
+                                recomendacaoForaDoPedido(
+                                    clean, evento.texto,
+                                ) ||
+                                    recomendacaoForaDoPedido(
+                                        clean, limpo,
+                                    )
                             if (vazou || capacidadeFalsa ||
-                                escolheuLado
+                                escolheuLado ||
+                                foraDoPedido
                             ) {
                                 registrarCooldown(
                                     evento.candidato,
@@ -1493,6 +1507,10 @@ object ReiKiloClient {
                                         evento.texto,
                                     ) ||
                                     comparacaoReputacaoEscolheuLado(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    recomendacaoForaDoPedido(
                                         clean,
                                         evento.texto,
                                     )
@@ -4243,6 +4261,10 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (recomendacaoForaDoPedido(
+                pergunta, limpo,
+            )
+        ) return false
         return !inglesObvio(limpo)
     }
 
@@ -4506,6 +4528,124 @@ object ReiKiloClient {
                 ).none { it in antes }
             }
         }
+    }
+
+    /** Recomendacao na quantidade pedida
+     * e curta tipo Nyx (Rei, print 10971
+     * x Nyx): pediu 4 de comedia
+     * romantica, texto explicou 3
+     * titulos em 3 frases longas ("esses
+     * tres") e os cards viraram 4 com
+     * intruso nao citado. Padrao: 2
+     * frases medias, motivo geral, sem
+     * explicar titulo a titulo; longa so
+     * se pedirem explicar. Candidato
+     * fora descarta inteiro e o proximo
+     * modelo responde (parcial/final/
+     * reserva/streaming/ask passam por
+     * textoFinalValido, com kill no
+     * streaming igual reputacao). So
+     * violacao ja provada no prefixo:
+     * contagem explicita divergente,
+     * negrito alem da quantidade, textao
+     * de recomendacao. Completude de
+     * cards e reconciliada no Brain.
+     * Sem quantidade, 2 a 3 curto vale;
+     * multi e explicacao pedida fora. */
+    fun recomendacaoForaDoPedido(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val crua = pergunta?.let {
+            ReiRespostaCurta
+                .perguntaCruaDoPrompt(it)
+        }.orEmpty()
+        // Instrucao do turno vem depois da
+        // pergunta e injeta "exatamente N"
+        // padrao: quantidade so da fala da
+        // pessoa, nao da instrucao.
+        val fala = crua
+            .substringBefore("\nResponda direto")
+            .substringBefore("\nIndique exatamente")
+            .substringBefore("\nDados de ferramenta")
+        val q = ReiRespostaCurta.norm(fala)
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val pediu = listOf(
+            "recomenda", "recomende",
+            "indica", "indique", "sugere",
+            "sugira", "algo pra assistir",
+            "algo para assistir",
+            "quero um anime", "anime de",
+            "animes de",
+        ).any { it in q } ||
+            ReiRespostaCurta.pedeLista(q)
+        if (!pediu) return false
+        if (ReiRespostaCurta.pedeDetalhe(q) ||
+            listOf(
+                "explica", "explicar",
+                "explicacao", "detalha",
+                "detalhar", "detalhes",
+                "aprofunda", "aprofundar",
+            ).any { it in q }
+        ) return false
+        val t = texto.orEmpty().trim()
+        if (t.isBlank()) return false
+        val quantidade =
+            ReiRespostaCurta.quantidadeLista(q)
+        if (quantidade != null) {
+            val extensos = mapOf(
+                "dois" to 2, "duas" to 2,
+                "tres" to 3, "quatro" to 4,
+                "cinco" to 5, "seis" to 6,
+                "sete" to 7, "oito" to 8,
+            )
+            val norm = ReiRespostaCurta.norm(t)
+                .replace("**", "")
+            // Contagem explicita divergente:
+            // "esses tres" pra pedido de 4.
+            val contagem = Regex(
+                "\\b(esses|essas|estes|estas|" +
+                    "os|as)\\s+" +
+                    "(dois|duas|tres|quatro|" +
+                    "cinco|seis|sete|oito|" +
+                    "[2-8])\\b",
+            ).findAll(norm).any { achado ->
+                val n = achado.groupValues[2]
+                    .toIntOrNull()
+                    ?: extensos[
+                        achado.groupValues[2]
+                    ]
+                n != null && n != quantidade
+            }
+            if (contagem) return true
+            // Negrito alem da quantidade ja
+            // prova excesso no prefixo.
+            val negritos = Regex(
+                "\\*\\*([^*\\n]{2,90})\\*\\*",
+            ).findAll(t)
+                .map {
+                    ReiRespostaCurta.norm(
+                        it.groupValues[1],
+                    )
+                }
+                .filter { it.isNotBlank() }
+                .distinct().count()
+            if (negritos > quantidade) {
+                return true
+            }
+        }
+        // Curta tipo Nyx: 2 frases medias.
+        // 3 frases explicando um por um ou
+        // textao descarta; titulo longo em
+        // 2 frases continua valendo.
+        val frases = t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).count { it.isNotBlank() }
+        return (frases > 2 && t.length > 380) ||
+            t.length > 560
     }
 
     /** Parcial ainda e prefixo de
