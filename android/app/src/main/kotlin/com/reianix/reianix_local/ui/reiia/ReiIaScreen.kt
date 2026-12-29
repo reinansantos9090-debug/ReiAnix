@@ -116,6 +116,7 @@ import com.reianix.reianix_local.ReiAnixAppDependencies
 import com.reianix.reianix_local.data.reiia.AiAnimeCard
 import com.reianix.reianix_local.data.reiia.AiResult
 import com.reianix.reianix_local.data.reiia.ReiAcaoPreparada
+import com.reianix.reianix_local.data.reiia.ReiSabeTudo
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
@@ -340,6 +341,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                     deps,
                     presentation = { viewModel.libraryPresentationState.value },
                     continueWatching = { viewModel.continueWatching.value },
+                    context = context.applicationContext,
                 ),
             ) {
                 ReiOnlineConsent.podeEnviar(
@@ -1171,6 +1173,8 @@ draft = ""
                     linkBoxes = linkBoxesMensagem,
                     memoryProposal = reply.memoryProposal,
                     acaoPreparada = reply.acaoPreparada,
+                    personalizacaoCards =
+                        reply.personalizacaoCards,
                 )
                 // Confirmação/recusa por texto ("pode guardar"/"não guarda"):
                 // salva ou descarta o fato e limpa a proposta pendente.
@@ -1741,6 +1745,9 @@ private fun MessageBubble(
     onConfirmAction: (ReiAcaoPreparada) -> Unit = {},
     onDismissAction: () -> Unit = {},
     onOpenCard: (AiAnimeCard) -> Unit = {},
+    onPersonalizacaoCard:
+        (ReiSabeTudo.CardPersonalizacao) -> Unit =
+        {},
     onOpenLinkBox: (ReiLinkBox) -> Unit = {},
     // Chips so na ultima resposta do Rei e com ele livre:
     // chip antigo nao reenvia pedido fora de contexto.
@@ -1790,6 +1797,28 @@ private fun MessageBubble(
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
                         items(message.cards.take(REI_MAX_CARDS)) { card -> PosterCard(card) { onOpenCard(card) } }
+                    }
+                }
+                if (message.personalizacaoCards
+                        .isNotEmpty()
+                ) {
+                    // Cards de personalizacao: tocar
+                    // aplica de verdade (escolha abre
+                    // o tipo, item troca na hora).
+                    LazyRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(12.dp),
+                        contentPadding =
+                            PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(
+                            message.personalizacaoCards
+                                .take(6),
+                        ) { card ->
+                            PersonalizacaoCard(card) {
+                                onPersonalizacaoCard(card)
+                            }
+                        }
                     }
                 }
                 if (message.linkBoxes.isNotEmpty()) {
@@ -1846,13 +1875,7 @@ private fun MessageBubble(
                 message.acaoPreparada?.let { acao ->
                     Row(horizontalArrangement = Arrangement.spacedBy(ReiAnixTokens.Spacing.sm)) {
                         TextButton(onClick = { onConfirmAction(acao) }) {
-                            Text(
-                                if (acao.favoritar) {
-                                    "Confirmar favoritar"
-                                } else {
-                                    "Confirmar tirar dos favoritos"
-                                },
-                            )
+                            Text(acao.rotuloConfirmar)
                         }
                         TextButton(onClick = onDismissAction) {
                             Text("Cancelar")
@@ -1874,6 +1897,196 @@ private fun MessageBubble(
     }
 }
 
+
+
+/** Card de wallpaper/avatar/moldura com
+ * imagem e nome reais do preset. */
+@Composable
+private fun PersonalizacaoCard(
+    card: ReiSabeTudo.CardPersonalizacao,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(
+        Modifier.width(120.dp)
+            .clickable { onClick() }
+            .semantics {
+                contentDescription = card.nome
+            },
+        verticalArrangement =
+            Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier.size(width = 120.dp, height = 150.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    MaterialTheme.colorScheme
+                        .surfaceVariant,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            val drawable = when (card.tipo) {
+                ReiSabeTudo.TIPO_AVATAR -> when (
+                    card.id
+                ) {
+                    "moon" -> R.drawable
+                        .profile_avatar_raposa_curiosa
+                    "bolt" -> R.drawable
+                        .profile_avatar_abraco_raposa
+                    "pow" -> R.drawable
+                        .profile_avatar_pow
+                    "game" -> R.drawable
+                        .profile_avatar_festa_raposa
+                    "cinema_raposa" -> R.drawable
+                        .profile_avatar_cinema_raposa
+                    "dormindo_tablet" -> R.drawable
+                        .profile_avatar_dormindo_tablet
+                    "pipoca_gamer" -> R.drawable
+                        .profile_avatar_pipoca_gamer
+                    "filmando" -> R.drawable
+                        .profile_avatar_filmando
+                    "apaixonado" -> R.drawable
+                        .profile_avatar_apaixonado
+                    else -> R.drawable
+                        .profile_avatar_dragao_estiloso
+                }
+                ReiSabeTudo.TIPO_MOLDURA -> when (
+                    card.id
+                ) {
+                    "gold" -> R.drawable
+                        .profile_frame_gold
+                    "jardim_rosado" -> R.drawable
+                        .profile_frame_jardim_rosado
+                    "guirlanda_sakura" -> R.drawable
+                        .profile_frame_guirlanda_sakura
+                    "dragao_tinta" -> R.drawable
+                        .profile_frame_dragao_tinta
+                    else -> null
+                }
+                else -> null
+            }
+            when {
+                drawable != null -> Image(
+                    painter = painterResource(drawable),
+                    contentDescription = card.nome,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                card.tipo ==
+                    ReiSabeTudo.TIPO_WALLPAPER -> {
+                    val bitmap = remember(card.id) {
+                        runCatching {
+                            context.assets.open(
+                                "personalization/" +
+                                    "wallpapers/" +
+                                    "${card.id}.webp",
+                            ).use {
+                                android.graphics
+                                    .BitmapFactory
+                                    .decodeStream(it)
+                            }
+                        }.getOrNull()
+                    }
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.let {
+                                androidx.compose.ui
+                                    .graphics
+                                    .asImageBitmap(it)
+                            },
+                            contentDescription =
+                                card.nome,
+                            modifier =
+                                Modifier.fillMaxSize(),
+                            contentScale =
+                                ContentScale.Crop,
+                        )
+                    } else {
+                        Text(card.nome)
+                    }
+                }
+                else -> Text(
+                    card.nome,
+                    style = MaterialTheme
+                        .typography.titleMedium,
+                )
+            }
+        }
+        Text(
+            card.nome,
+            style = MaterialTheme.typography
+                .titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Aplica o card nos stores reais e confere
+ * o estado final. Devolve o texto honesto. */
+private suspend fun aplicarPersonalizacao(
+    context: Context,
+    card: ReiSabeTudo.CardPersonalizacao,
+): String = runCatching {
+    when (card.tipo) {
+        ReiSabeTudo.TIPO_WALLPAPER -> {
+            val art = com.reianix.reianix_local
+                .data.profile.ReiAnixArtPack
+                .wallpapers.firstOrNull {
+                    it.id == card.id
+                } ?: error("Wallpaper nao existe.")
+            val store = com.reianix.reianix_local
+                .data.profile.ReiAnixWallpaperStore
+                .from(context)
+            val nome = store.importPreset(art)
+            store.save(
+                com.reianix.reianix_local.data
+                    .profile.ReiAnixWallpaper(
+                        imageName = nome,
+                        presetId = card.id,
+                    ),
+            )
+            check(
+                store.state.value.presetId ==
+                    card.id,
+            )
+            "Pronto! Troquei seu wallpaper " +
+                "pra ${card.nome} e confirmei."
+        }
+        ReiSabeTudo.TIPO_AVATAR -> {
+            val store = com.reianix.reianix_local
+                .data.profile.ReiAnixProfileStore
+                .from(context)
+            store.update {
+                it.copy(
+                    avatar = card.id, photo = null,
+                )
+            }
+            check(
+                store.state.value.avatar ==
+                    card.id,
+            )
+            "Pronto! Troquei seu avatar pra " +
+                "${card.nome} e confirmei."
+        }
+        ReiSabeTudo.TIPO_MOLDURA -> {
+            val store = com.reianix.reianix_local
+                .data.profile.ReiAnixProfileStore
+                .from(context)
+            store.update { it.copy(frame = card.id) }
+            check(
+                store.state.value.frame == card.id,
+            )
+            "Pronto! Troquei sua moldura pra " +
+                "${card.nome} e confirmei."
+        }
+        else -> "Esse card nao troca nada."
+    }
+}.getOrElse {
+    "Não consegui trocar agora. Tenta de " +
+        "novo em instantes que eu aplico e " +
+        "confiro."
+}
 
 /** Capa grande da fileira: tocar abre os detalhes (leitura). */
 @Composable
