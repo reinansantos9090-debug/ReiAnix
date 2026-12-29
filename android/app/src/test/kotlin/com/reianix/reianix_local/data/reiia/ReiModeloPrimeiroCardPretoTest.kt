@@ -1194,10 +1194,10 @@ class ReiModeloPrimeiroCardPretoTest {
                 chamadas++
                 "Eu sou o Rei, o mascote e " +
                     "assistente virtual do " +
-                    "ReiAnix! Fui criado pela " +
-                    "equipe do Reinan pra te " +
-                    "ajudar a achar anime aqui " +
-                    "no app."
+                    "ReiAnix, fui criado pela " +
+                    "equipe do ReiAnix para " +
+                    "ajudar você com tudo o que " +
+                    "precisar por aqui."
             }.reply(
                 "quem é você quem criou voce?",
                 ReiIaPersonality.AMIGAVEL,
@@ -1205,7 +1205,11 @@ class ReiModeloPrimeiroCardPretoTest {
             )
         }
         assertEquals(1, chamadas)
-        assertTrue(comModelo.text.contains("app"))
+        assertTrue(
+            comModelo.text.contains(
+                "tudo o que precisar por aqui",
+            ),
+        )
         assertFalse(comModelo.text.contains("plataforma", true))
         assertTrue(
             comModelo.text.contains(
@@ -1227,23 +1231,179 @@ class ReiModeloPrimeiroCardPretoTest {
                 "Eu sou o Rei, o mascote e " +
                     "assistente virtual do ReiAnix!",
             ) && semModelo.text.contains(
-                "equipe do Reinan",
+                "equipe do ReiAnix",
             ) && semModelo.text.contains("ajudar"),
         )
         assertFalse(
             semModelo.text.contains("Não consegui"),
         )
-        assertTrue(semModelo.text.contains("app"))
+        assertTrue(
+            semModelo.text.contains(
+                "tudo o que precisar por aqui",
+            ),
+        )
         assertFalse(
             semModelo.text.contains("plataforma", true),
         )
-        // Tamanho medio: 2 frases, sem textao.
+        // Redacao exata aprovada: 1 frase.
         assertEquals(
-            2,
+            1,
             semModelo.text.count {
                 it == '.' || it == '!'
             },
         )
         assertTrue(semModelo.text.length < 400)
+    }
+
+    // Build 10964: "e Horimiya?" apos
+    // Witch respondia bem, mas sem card
+    // Horimiya e sugestao do Witch. Depois
+    // idiomas/papeis de parede, sugestao
+    // antiga continuava. Foco, card e
+    // sugestoes sao da ultima mensagem.
+    @Test
+    fun continuacaoCurtaTrocaCardESugestoes() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val prompts = mutableListOf<String>()
+        val sessaoWitch = ReiIaSession(
+            history = listOf(
+                ReiIaMessage(
+                    "u1", true,
+                    "Witch Hat Atelier é bom ou ruim?",
+                ),
+                ReiIaMessage(
+                    "r1", false,
+                    "É bom, sim. Witch Hat Atelier " +
+                        "é fantasia com magia de " +
+                        "desenho e mundo rico.",
+                    cards = listOf(
+                        AiAnimeCard(
+                            0, "Witch Hat Atelier",
+                            2026, listOf("Fantasy"),
+                            "8,5", aniListId = 170577,
+                        ),
+                    ),
+                ),
+            ),
+            focusTitle = "Witch Hat Atelier",
+            context = ReiConversationContext(
+                focusTitle = "Witch Hat Atelier",
+                seedTitle = "Witch Hat Atelier",
+            ),
+        )
+        val r = runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                "É bom, sim. Horimiya é uma " +
+                    "comédia romântica leve sobre " +
+                    "Hori e Miyamura, com " +
+                    "personagens cativantes. Se " +
+                    "você gosta de romance " +
+                    "escolar, vale muito a pena " +
+                    "dar uma chance."
+            }.reply(
+                "e Horimiya?",
+                ReiIaPersonality.AMIGAVEL,
+                sessaoWitch, emptyList(), true,
+            )
+        }
+        assertEquals(
+            listOf("Horimiya"),
+            r.cards.map { it.title },
+        )
+        assertEquals("Horimiya", r.focusTitle)
+        assertTrue(
+            "chips do Horimiya: " + r.chips,
+            r.chips.any {
+                it.contains("Horimiya")
+            },
+        )
+        assertTrue(
+            "sem sugestao Witch: " + r.chips,
+            r.chips.none {
+                it.contains("Witch")
+            },
+        )
+        assertTrue(
+            "foco do prompt e Horimiya",
+            prompts.any {
+                it.contains("em foco é Horimiya")
+            },
+        )
+
+        // Outro par: e o Frieren? apos Horimiya.
+        val sessaoHorimiya = ReiIaSession(
+            history = sessaoWitch.history +
+                ReiIaMessage("u2", true, "e Horimiya?") +
+                ReiIaMessage(
+                    "r2", false, r.text,
+                    cards = r.cards,
+                ),
+            focusTitle = "Horimiya",
+            context = ReiConversationContext(
+                focusTitle = "Horimiya",
+                seedTitle = "Horimiya",
+            ),
+        )
+        val r2 = runBlocking {
+            brain(gw) {
+                "É bom, sim. Frieren é uma " +
+                    "fantasia calma e emocionante " +
+                    "sobre tempo e memória. Se " +
+                    "você gosta de ritmo lento, " +
+                    "vale muito a pena."
+            }.reply(
+                "e o Frieren?",
+                ReiIaPersonality.AMIGAVEL,
+                sessaoHorimiya, emptyList(), true,
+            )
+        }
+        assertEquals(
+            listOf("Frieren"),
+            r2.cards.map { it.title },
+        )
+        assertTrue(
+            "sem sugestao antiga: " + r2.chips,
+            r2.chips.none {
+                it.contains("Horimiya") ||
+                    it.contains("Witch")
+            },
+        )
+
+        // Pergunta do app sem anime: nenhuma
+        // sugestao de anime antigo.
+        for ((pergunta, resposta) in listOf(
+            "o ReiAnix tem tradução pra " +
+                "quanto idioma no aplicativo?" to
+                "Tem tradução para 30 idiomas " +
+                    "no aplicativo. Você pode " +
+                    "trocar o idioma nas " +
+                    "configurações do app.",
+            "o ReiAnix tem papéis de parede?" to
+                "Não tenho essa informação " +
+                    "confirmada sobre papéis de " +
+                    "parede no ReiAnix. Prefiro " +
+                    "não inventar uma função que " +
+                    "não confirmei.",
+        )) {
+            val ra = runBlocking {
+                brain(gw) { resposta }.reply(
+                    pergunta,
+                    ReiIaPersonality.AMIGAVEL,
+                    sessaoHorimiya, emptyList(),
+                    true,
+                )
+            }
+            assertTrue(
+                "sem sugestao antiga em " +
+                    pergunta + ": " + ra.chips,
+                ra.chips.none {
+                    it.contains("Witch") ||
+                        it.contains("Horimiya") ||
+                        it.contains("Frieren") ||
+                        it.contains("Me conta mais")
+                },
+            )
+        }
     }
 }

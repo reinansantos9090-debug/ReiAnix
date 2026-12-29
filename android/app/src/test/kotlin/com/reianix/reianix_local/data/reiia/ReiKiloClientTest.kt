@@ -1209,13 +1209,15 @@ class ReiKiloClientTest {
             "criado pela equipe do Reinan " +
             "para ajudar com anime, " +
             "biblioteca e player local."
-        val completa = "Sou o Rei, mascote " +
-            "e assistente virtual do " +
-            "ReiAnix, criado pela equipe " +
-            "do Reinan. Eu te ajudo com " +
-            "anime, catálogo, " +
-            "recomendações, biblioteca e " +
-            "player local."
+        // Identidade exata aprovada pelo
+        // Rei (2026-12-29): 1 frase longa,
+        // equipe do ReiAnix.
+        val completa = "Eu sou o Rei, o " +
+            "mascote e assistente virtual " +
+            "do ReiAnix, fui criado pela " +
+            "equipe do ReiAnix para ajudar " +
+            "você com tudo o que precisar " +
+            "por aqui."
         assertTrue(
             ReiKiloClient.identidadeCurtaDemais(
                 "quem é você quem criou voce?",
@@ -1743,7 +1745,7 @@ class ReiKiloClientTest {
         assertTrue(curto.contains("Fonte: Consulta"))
         assertTrue(curto.contains("Anime do Kitsu"))
         val sistema = ReiKiloClient.SYSTEM_PROMPT_CURTO
-        assertTrue(sistema.contains("equipe do Reinan"))
+        assertTrue(sistema.contains("equipe do ReiAnix"))
         assertTrue(sistema.contains("não é streaming"))
         assertTrue(
             sistema.contains("AniList e Kitsu são complementares"),
