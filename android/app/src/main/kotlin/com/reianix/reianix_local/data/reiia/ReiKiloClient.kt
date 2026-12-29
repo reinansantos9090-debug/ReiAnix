@@ -749,6 +749,32 @@ object ReiKiloClient {
             "papel de parede", "avatares",
             "itens exclusivos", "sao gratis",
             "sao gratuitos", "e gratis",
+            // Sabe-tudo (2026-12-29): telas,
+            // ajustes e como usar recebem a
+            // ficha completa; anime geral nao.
+            "moldura", "molduras",
+            "como uso", "como usar",
+            "como funciona", "onde fica",
+            "onde acho", "configuracoes",
+            "ajustes do app", "tela inicial",
+            "tela de perfil", "meu perfil no app",
+            "colecoes do app", "conquistas do app",
+            "cenas favoritas", "continuar assistindo",
+            "minha lista", "biblioteca do app",
+            "player do app", "rei online",
+            "consentimento", "trocar idioma",
+            "mudar idioma", "idioma do aplicativo",
+            "marcar assistido", "nome do perfil",
+            "como adiciono", "como importo",
+            "adicionar pasta", "pasta de animes",
+            "transmitir pra tv", "transmitir para tv",
+            "temas do app", "tema claro",
+            "tema escuro", "legenda no app",
+            "velocidade do player",
+            "timer de sono", "autoplay",
+            "notificacao de episodio",
+            "o que tem no app", "telas do app",
+            "funcoes do reianix",
         ).any { it in q }
     }
 
@@ -4156,59 +4182,30 @@ object ReiKiloClient {
             "papel de parede", "avatar",
             "itens exclusivos", "wallpaper",
         ).any { it in t }
-        // Promessa de troca (print 11043):
-        // nao existe acao executavel de
-        // papel/avatar (ReiAcaoPreparada
-        // so favoritar/desfavoritar).
-        // "Posso sim... eu faco a troca"
-        // descarta e o proximo responde
-        // honesto; negacao verdadeira
-        // ("nao consigo trocar") passa.
+        // Troca de wallpaper/avatar/moldura
+        // (2026-12-29): agora EXISTE acao real
+        // por cards no chat, entao prometer a
+        // troca e verdade; negar que consegue
+        // ("nao consigo trocar", "troque voce
+        // no perfil") e falso e descarta, o
+        // proximo modelo responde o fato.
         if (perguntaItens || textoItens) {
-            val promessas = listOf(
-                "\\b(posso|consigo)( sim)?\\b" +
+            val negacoes = listOf(
+                "\\bnao (consigo|posso)\\b" +
+                    "[^.!?]{0,40}\\b(trocar|" +
+                    "mudar|aplicar|colocar)\\b",
+                "\\bnao (troco|mudo|aplico)\\b",
+                "\\b(troque|mude|aplique) " +
+                    "(voce|vc)\\b[^.!?]{0,40}" +
+                    "\\b(perfil|configuracoes|" +
+                    "ajustes)\\b",
+                "\\bso (voce|vc) (consegue|pode)\\b" +
                     "[^.!?]{0,30}\\b(trocar|" +
-                    "mudar|aplicar|colocar|" +
-                    "por)\\b[^.!?]{0,50}" +
-                    "\\b(papel de parede|" +
-                    "avatar|wallpaper|item)\\b",
-                "\\b(eu )?(faco|faria) a " +
-                    "troca\\b",
-                "\\b(troco|mudo|aplico|" +
-                    "coloco)\\b[^.!?]{0,40}" +
-                    "\\b(pra voce|para voce|" +
-                    "seu avatar|seu papel|" +
-                    "o avatar|o papel)\\b",
-                "\\bme (diz|diga|informa|" +
-                    "fala)\\b[^.!?]{0,90}" +
-                    "\\b(eu faco|faco a troca|" +
-                    "eu troco|troco pra voce)\\b",
+                    "mudar)\\b",
             )
-            val prometeu = promessas.any { d ->
-                Regex(d).findAll(t).any { m ->
-                    val antes = t.substring(
-                        maxOf(
-                            0,
-                            m.range.first - 16,
-                        ),
-                        m.range.first,
-                    )
-                    !Regex(
-                        "\\b(nao|nunca|nem)\\b" +
-                            "[^.!?]*$",
-                    ).containsMatchIn(antes)
+            if (negacoes.any {
+                    Regex(it).containsMatchIn(t)
                 }
-            }
-            if (prometeu) return true
-            if (perguntaItens &&
-                listOf(
-                    "troca", "trocar", "muda",
-                    "mudar", "aplica",
-                    "aplicar",
-                ).any { it in qIdiomas } &&
-                Regex(
-                    "^\\s*(posso|consigo) sim\\b",
-                ).containsMatchIn(t)
             ) return true
         }
         if ((perguntaItens || textoItens) &&
