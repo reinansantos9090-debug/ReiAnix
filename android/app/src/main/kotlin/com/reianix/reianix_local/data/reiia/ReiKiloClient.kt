@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido da pergunta: “é bom?” → “É bom, sim...”; “vale a pena?” → “Vale a pena, sim...”, sem trocar o sentido. Negativo suavizado, com lado bom. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido exato: “é bom?” → “É bom, sim...”; vale a pena só se perguntarem isso; comparação abre com o vencedor/critério (“X tem...”), nunca com vale a pena/é bom. Negativo suavizado, com lado bom. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -986,7 +986,21 @@ object ReiKiloClient {
                 .filter {
                     chaveCooldown(it) !in tentados
                 },
-        )
+        ).ifEmpty {
+            // Cinto: mensagem humana nunca
+            // sai com modelo livre sem
+            // tentativa real; so cooldown
+            // duro 402/429/403 barra.
+            if (temCandidatoLivre()) {
+                candidatosDisponiveis(
+                    candidatosParaCorrida(
+                        retry = true,
+                    ),
+                )
+            } else {
+                emptyList()
+            }
+        }
         val restante = maxOf(
             orcamentoMs -
                 (System.currentTimeMillis() - inicio),
@@ -1065,6 +1079,13 @@ object ReiKiloClient {
             val texto: String?,
             val motivo: String,
             val completo: Boolean = true,
+            // Tipo da falha viaja no evento:
+            // cancelado saudavel pelo vencedor
+            // nao e falha e volta no retry
+            // (print 10964: reserva cancelada
+            // marcada como falha deixava o
+            // retry sem candidato livre).
+            val tipo: TipoFalha = TipoFalha.VAZIO,
         ) : EventoStream
     }
 
@@ -1220,6 +1241,7 @@ object ReiKiloClient {
                             resultado.texto,
                             resultado.motivo,
                             resultado.completo,
+                            resultado.tipo,
                         ),
                     )
                 }
@@ -1329,6 +1351,12 @@ object ReiKiloClient {
                             } else if (vencedor == null &&
                                 parcialValido(
                                     limpo, clean,
+                                ) &&
+                                !aberturaForaDoSentido(
+                                    clean, limpo,
+                                ) &&
+                                !prefixoAberturaFora(
+                                    clean, limpo,
                                 )
                             ) {
                                 vencedor =
@@ -1458,6 +1486,8 @@ object ReiKiloClient {
                                 }
                             } else if (
                                 vencedor != null &&
+                                evento.tipo !=
+                                TipoFalha.CANCELADO &&
                                 (evento.texto
                                     .isNullOrBlank() ||
                                     !evento.completo ||
@@ -1478,6 +1508,9 @@ object ReiKiloClient {
                                     evento.completo &&
                                     textoFinalValido(
                                         evento.texto, clean,
+                                    ) &&
+                                    !aberturaForaDoSentido(
+                                        clean, evento.texto,
                                     )
                                 ) {
                                     // Terminou completo
@@ -1488,10 +1521,21 @@ object ReiKiloClient {
                                         evento.candidato
                                     final = evento.texto
                                 } else {
-                                    falharamStream +=
-                                        chaveCooldown(
-                                            evento.candidato,
-                                        )
+                                    // Abertura fora do
+                                    // sentido: reserva,
+                                    // nunca descarte
+                                    // seco; cancelado
+                                    // saudavel nao sai
+                                    // do retry.
+                                    if (evento.tipo !=
+                                        TipoFalha.CANCELADO
+                                    ) {
+                                        falharamStream +=
+                                            chaveCooldown(
+                                                evento
+                                                    .candidato,
+                                            )
+                                    }
                                     if (reservaParcial ==
                                         null
                                     ) {
@@ -1509,6 +1553,7 @@ object ReiKiloClient {
                                             .ifBlank {
                                                 "stream vazio"
                                             }
+                                    acelerarProximo()
                                 }
                             }
                         }
@@ -1617,7 +1662,17 @@ object ReiKiloClient {
                     chaveCooldown(it) !in
                         tentadosStream
                 },
-        )
+        ).ifEmpty {
+            if (temCandidatoLivre()) {
+                candidatosDisponiveis(
+                    candidatosParaCorrida(
+                        retry = true,
+                    ),
+                )
+            } else {
+                emptyList()
+            }
+        }
         // Havendo modelo nao falhado, o retry
         // tem janela minima garantida: a
         // mensagem humana nunca sai com
@@ -2197,6 +2252,24 @@ object ReiKiloClient {
                         )
                     }
                     when {
+                        !t.texto.isNullOrBlank() &&
+                            t.completo &&
+                            aberturaForaDoSentido(
+                                question, t.texto,
+                            ) -> {
+                            // Sentido trocado nao
+                            // vence: fica de
+                            // reserva e o proximo
+                            // modelo assume. Se
+                            // nada melhor vier, a
+                            // reserva sai no ask.
+                            if (reserva == null) {
+                                reserva = t.copy(
+                                    completo = false,
+                                )
+                            }
+                            acelerarProximo()
+                        }
                         !t.texto.isNullOrBlank() &&
                             t.completo -> return t
                         !t.texto.isNullOrBlank() &&
@@ -3434,6 +3507,89 @@ object ReiKiloClient {
             .split(Regex("(?<=[.!?])\\s+"))
             .count { it.isNotBlank() }
         return frases < 2
+    }
+
+    /** Abertura fora do sentido da
+     * pergunta (Rei, print 10964):
+     * "Vale a pena, sim" so se
+     * perguntaram vale a pena; "E bom,
+     * sim" so se perguntaram e bom;
+     * comparacao abre com o vencedor.
+     * Nao e descarte seco: vira reserva
+     * e o proximo modelo assume; sem
+     * nada melhor, a reserva sai.
+     * Multi fora (cada item tem seu
+     * sentido). */
+    fun aberturaForaDoSentido(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).removePrefix("**").trimStart()
+        val pediuVale = listOf(
+            "vale a pena", "vale apena",
+            "vale assistir", "vale ver",
+            "compensa", "vale meu tempo",
+            "vale o tempo",
+        ).any { it in q }
+        val pediuBom = listOf(
+            "e bom", "eh bom", "e boa",
+            "eh boa",
+        ).any { it in q }
+        val abreVale = t.startsWith(
+            "vale a pena",
+        ) || t.startsWith("nao vale a pena")
+        val abreBom = t.startsWith("e bom") ||
+            t.startsWith("e boa") ||
+            t.startsWith("nao e bom") ||
+            t.startsWith("nao e boa")
+        return (abreVale && !pediuVale) ||
+            (abreBom && !pediuBom)
+    }
+
+    /** Parcial ainda e prefixo de
+     * abertura fora do sentido ("vale
+     * a pe..."): nao coroa vencedor
+     * antes de saber a abertura. */
+    private fun prefixoAberturaFora(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).removePrefix("**").trimStart()
+        if (t.isBlank() || t.length >= 14) {
+            return false
+        }
+        val pediuVale = listOf(
+            "vale a pena", "vale assistir",
+            "vale ver", "compensa",
+        ).any { it in q }
+        val pediuBom = listOf(
+            "e bom", "eh bom", "e boa",
+        ).any { it in q }
+        return (!pediuVale &&
+            "vale a pena".startsWith(t)) ||
+            (!pediuBom &&
+                ("e bom".startsWith(t) ||
+                    "e boa".startsWith(t)))
     }
 
     /** Parcial que pode vencer a corrida de
