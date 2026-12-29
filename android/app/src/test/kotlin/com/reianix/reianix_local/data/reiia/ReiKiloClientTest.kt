@@ -859,6 +859,176 @@ class ReiKiloClientTest {
         )
     }
 
+    // Print 10947: pergunta de idiomas do
+    // ReiAnix e o Rei disse que nao tinha a
+    // informacao. Ficha de verdades (30
+    // idiomas conferidos nos recursos) vai
+    // so em pergunta sobre Rei/ReiAnix;
+    // anime geral segue sem ficha. Numero
+    // errado ou "nao tenho informacao"
+    // descarta e o proximo modelo responde.
+    @Test
+    fun fichaReiAnix30Idiomas() {
+        val pergunta = "o ReiAnix tem " +
+            "tradução pra quanto idioma no " +
+            "aplicativo?"
+        val sistema = ReiKiloClient
+            .sistemaParaPergunta(pergunta)
+        assertTrue(
+            sistema.contains("30 idiomas"),
+        )
+        assertTrue(
+            sistema.contains(
+                ReiKiloClient.FICHA_REI_REIANIX,
+            ),
+        )
+        // Identidade tambem recebe a ficha.
+        assertTrue(
+            ReiKiloClient.sistemaParaPergunta(
+                "quem é você quem criou voce?",
+            ).contains("30 idiomas"),
+        )
+        // Anime geral: sistema puro, sem
+        // ficha, sem peso extra.
+        val geral = ReiKiloClient
+            .sistemaParaPergunta(
+                "Horimiya é bom?",
+            )
+        assertEquals(
+            ReiKiloClient.SYSTEM_PROMPT, geral,
+        )
+        assertFalse(geral.contains("30 idiomas"))
+        // Resposta certa aceita.
+        val certa = "Tem tradução pra 30 " +
+            "idiomas no aplicativo, então dá " +
+            "pra usar o ReiAnix em bastante " +
+            "língua além do português."
+        assertFalse(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                pergunta, certa,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.parcialValido(
+                certa, pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                certa, pergunta,
+            ),
+        )
+        // Numero errado descarta em parcial,
+        // final, reserva e parse.
+        val errada = "Tem tradução pra 20 " +
+            "idiomas no aplicativo, incluindo " +
+            "português, inglês e espanhol."
+        assertTrue(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                pergunta, errada,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                errada, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                errada, pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                errada, pergunta = pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.parseContent(
+                "{\"choices\":[{\"message\":" +
+                    "{\"content\":\"" + errada +
+                    "\"}}]}",
+                pergunta,
+            ),
+        )
+        // Texto do print: nao saber fato da
+        // ficha tambem descarta.
+        val naoSei = "Não tenho essa " +
+            "informação confirmada no " +
+            "momento, então prefiro não " +
+            "inventar um número de idiomas " +
+            "para o ReiAnix."
+        assertTrue(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                pergunta, naoSei,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                naoSei, pergunta,
+            ),
+        )
+        // Identidade limpa segue valida.
+        val limpa = "Eu sou o Rei, o mascote " +
+            "e assistente virtual do " +
+            "ReiAnix! Fui criado pela equipe " +
+            "do Reinan pra te ajudar com " +
+            "anime na biblioteca e no player " +
+            "local."
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                limpa,
+                "quem é você quem criou voce?",
+            ),
+        )
+    }
+
+    @Test
+    fun idiomasErradoDescartadoProximoGanha() {
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "Tem tradução pra " +
+                        "30 idiomas no " +
+                        "aplicativo, então dá " +
+                        "pra usar em bastante " +
+                        "língua além do " +
+                        "português.",
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "Tem tradução pra " +
+                        "20 idiomas no " +
+                        "aplicativo, incluindo " +
+                        "português e inglês.",
+                )
+            }
+        }
+        val parciais = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "o ReiAnix tem tradução pra " +
+                    "quanto idioma no " +
+                    "aplicativo?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.contains("30 idiomas") ==
+                true,
+        )
+        assertFalse(
+            parciais.any { "20 idiomas" in it },
+        )
+    }
+
     // B8/QA B3: cooldown max(atual, novo), curto
     // em 400/404/vazio/erro, cancelado nao
     // registra e 402/429 nunca furados. Grupo 1:
