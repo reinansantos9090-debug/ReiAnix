@@ -7622,7 +7622,8 @@ class ReiIaBrain(
                 if (tituloDireto != null) {
                     "Responda direto como Rei, " +
                         "geralmente 2 frases " +
-                        "médias (3 so dificil, " +
+                        "médias, 2 a 3 frases " +
+                        "médias so dificil, " +
                         "sinopse ou final), um " +
                         "paragrafo sem lista ou " +
                         "emoji, veredito direto " +

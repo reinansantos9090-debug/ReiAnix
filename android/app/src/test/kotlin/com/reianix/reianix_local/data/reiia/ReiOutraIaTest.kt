@@ -59,8 +59,10 @@ class ReiOutraIaTest {
         assertTrue(
             p.contains("Sugestão só se útil e nova"),
         )
-        assertTrue(p.contains("Markdown"))
-        assertFalse(p.contains("sem markdown"))
+        // Receita Nyx: markdown so negrito
+        // no titulo (marcador do card).
+        assertTrue(p.contains("Markdown só **negrito no título**"))
+        assertFalse(p.contains("Markdown suportado"))
         assertFalse(
             p.contains("sem alternativa que não"),
         )

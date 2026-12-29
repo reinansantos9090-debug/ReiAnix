@@ -637,8 +637,20 @@ object ReiRespostaCurta {
     // Sem genero e sem nota = null (quem chama
     // mantem a resposta completa, nunca so fato).
     private fun opiniaoDoCard(
+        pergunta: String,
         card: AiAnimeCard,
     ): String? {
+        // Sentido da pergunta (receita Nyx):
+        // "e bom?" nao vira "vale a pena".
+        val q = norm(pergunta)
+        val abertura = if (
+            "vale a pena" in q || "vale assistir" in q ||
+            "vale ver" in q || "compensa" in q
+        ) {
+            "Vale a pena, sim"
+        } else {
+            "É bom, sim"
+        }
         val generos = card.genres.take(2)
             .map { ReiExportFixB.generosPt(listOf(it)) }
             .filter { it.isNotBlank() }
@@ -655,20 +667,20 @@ object ReiRespostaCurta {
             // opiniao 2 frases, sem inventar
             // personagem/sinopse.
             return if (nota != null) {
-                "Vale a pena, sim, se você " +
+                "$abertura, se você " +
                     "curte $lista. A nota no " +
                     "catálogo é $nota, então é " +
                     "bem avaliado pra quem " +
                     "gosta do tema."
             } else {
-                "Vale a pena, sim, se você " +
+                "$abertura, se você " +
                     "curte $lista. É uma boa " +
                     "pedida pra quem gosta " +
                     "desse tema."
             }
         }
         return nota?.let {
-            "Pode valer a pena, sim, se o " +
+            "$abertura, se o " +
                 "tema te interessa. A nota " +
                 "no catálogo é $it, então é " +
                 "bem avaliado por quem " +
@@ -727,7 +739,7 @@ object ReiRespostaCurta {
             candidatos, q, exigirExplicito = false,
         )
         return correspondentes.firstNotNullOfOrNull {
-            opiniaoDoCard(it)
+            opiniaoDoCard(pergunta, it)
         }
     }
 
@@ -771,7 +783,7 @@ object ReiRespostaCurta {
             correspondentes,
         ) ?: return null
         val opiniao = correspondentes
-            .firstNotNullOfOrNull { opiniaoDoCard(it) }
+            .firstNotNullOfOrNull { opiniaoDoCard(pergunta, it) }
             ?: return null
         return opiniao + " " + textoTotalEpisodios(total)
     }

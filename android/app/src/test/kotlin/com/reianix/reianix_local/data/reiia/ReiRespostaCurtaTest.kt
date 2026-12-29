@@ -380,7 +380,7 @@ class ReiRespostaCurtaTest {
             listOf(card),
         )
         assertEquals(
-            "Vale a pena, sim, se você curte " +
+            "É bom, sim, se você curte " +
                 "Drama e Mecha. É uma boa pedida " +
                 "pra quem gosta desse tema.",
             resposta,
@@ -456,7 +456,7 @@ class ReiRespostaCurtaTest {
                 pergunta, listOf(witch, horimiya),
             )
         assertEquals(
-            "Vale a pena, sim, se você curte " +
+            "É bom, sim, se você curte " +
                 "Romance e Drama. A nota no " +
                 "catálogo é 8,2, então é bem " +
                 "avaliado pra quem gosta do tema. " +
@@ -497,7 +497,7 @@ class ReiRespostaCurtaTest {
                 ),
         )
         assertEquals(
-            "Vale a pena, sim, se você curte " +
+            "É bom, sim, se você curte " +
                 "Romance e Drama. A nota no " +
                 "catálogo é 8,2, então é bem " +
                 "avaliado pra quem gosta do tema.",
