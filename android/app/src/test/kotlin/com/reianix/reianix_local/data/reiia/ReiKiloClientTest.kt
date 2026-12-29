@@ -2923,4 +2923,34 @@ class ReiKiloClientTest {
             ),
         )
     }
+
+    @Test
+    fun papeisAvataresGratisPrint10971() {
+        val pergunta = "sobre os papéis de " +
+            "parede avatares e outros itens " +
+            "exclusivos do ReiAnix são todos " +
+            "grátis?"
+        assertTrue(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains("todos gratuitos"),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não tenho confirmação sobre " +
+                    "isso e não posso afirmar " +
+                    "se são todos gratuitos.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. O ReiAnix " +
+                    "não tem compras, então " +
+                    "papéis de parede, avatares " +
+                    "e itens exclusivos são " +
+                    "todos gratuitos.",
+                pergunta,
+            ),
+        )
+    }
 }

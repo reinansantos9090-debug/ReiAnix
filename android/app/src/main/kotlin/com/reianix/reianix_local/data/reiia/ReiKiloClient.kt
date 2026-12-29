@@ -671,7 +671,11 @@ object ReiKiloClient {
             "fala em voz alta, não notifica " +
             "nem sincroniza memória entre " +
             "celulares. Não tem jogos, " +
-            "livros, pedidos nem compras."
+            "livros, pedidos nem compras: " +
+            "sem compras, os papéis de " +
+            "parede, avatares e itens " +
+            "exclusivos do ReiAnix são " +
+            "todos gratuitos."
 
     /** Pergunta sobre Rei/ReiAnix/capacidade
      * /ajuda do app: recebe a ficha. Anime
@@ -708,6 +712,10 @@ object ReiKiloClient {
             "como funciona o app",
             "o app tem", "o app faz",
             "funcoes do app",
+            "papeis de parede",
+            "papel de parede", "avatares",
+            "itens exclusivos", "sao gratis",
+            "sao gratuitos", "e gratis",
         ).any { it in q }
     }
 
@@ -3238,6 +3246,31 @@ object ReiKiloClient {
                 ).any { it in t }
             ) return true
         }
+        // Fato da ficha (print 10971):
+        // sem compras, papeis de parede,
+        // avatares e itens exclusivos sao
+        // todos gratuitos. "Nao tenho
+        // confirmacao" sobre isso descarta
+        // e o proximo modelo responde.
+        val perguntaGratis =
+            listOf(
+                "papeis de parede",
+                "papel de parede", "avatares",
+                "itens exclusivos",
+            ).any { it in qIdiomas } &&
+                listOf(
+                    "gratis", "gratuit", "pago",
+                    "paga", "compr",
+                ).any { it in qIdiomas }
+        if (perguntaGratis && listOf(
+                "nao tenho confirmacao",
+                "nao posso afirmar",
+                "nao tenho essa informacao",
+                "nao tenho informacao",
+                "nao sei se sao",
+                "nao sei dizer",
+            ).any { it in t }
+        ) return true
         val termos = listOf(
             "jogos?", "jogar", "games?",
             "livros?", "pedidos?",
