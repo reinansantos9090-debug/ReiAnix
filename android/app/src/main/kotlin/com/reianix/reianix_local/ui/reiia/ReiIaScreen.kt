@@ -3066,6 +3066,48 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                 showChips = !busy && !message.fromUser &&
                     message.id == lastMessageId,
                 onSendChip = onSendChip,
+                onPersonalizacaoCard = { card ->
+                    if (!busy) {
+                        if (card.tipo ==
+                            ReiSabeTudo.TIPO_ESCOLHA
+                        ) {
+                            onSendChip(
+                                "quero mudar meu " +
+                                    card.id,
+                            )
+                        } else {
+                            val base = state
+                            if (base != null) {
+                                actionScope.launch {
+                                    val texto =
+                                        aplicarPersonalizacao(
+                                            linkBoxContext,
+                                            card,
+                                        )
+                                    onPersist(
+                                        base.copy(
+                                            messages = (
+                                                base.messages +
+                                                    ReiIaMessage(
+                                                        id = UUID
+                                                            .randomUUID()
+                                                            .toString(),
+                                                        fromUser =
+                                                            false,
+                                                        text =
+                                                            texto,
+                                                    )
+                                                ).takeLast(
+                                                ReiIaStore
+                                                    .MAX_MESSAGES,
+                                            ),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
                 onConfirmMemory = { fact ->
                     if (busy) return@MessageBubble
                     val base = state ?: return@MessageBubble
@@ -3106,30 +3148,164 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
                             continueWatching = {
                                 emptyList()
                             },
+                            context =
+                                linkBoxContext
+                                    .applicationContext,
                         )
-                        val resultado = gateway
-                            .executarAcaoFavorito(
-                                acao.animeId,
-                                acao.favoritar,
-                            )
-                        val texto = when (resultado) {
-                            is AiResult.Ok ->
-                                if (acao.favoritar) {
-                                    "Pronto! Favoritei " +
-                                        acao.titulo +
-                                        " e confirmei na " +
-                                        "Minha Lista."
+                        // Poderes aprovados: cada tipo
+                        // executa no store/servico real
+                        // e so afirma com verificacao.
+                        val texto = when (acao.tipo) {
+                            ReiAcaoPreparada
+                                .TIPO_WALLPAPER,
+                            ReiAcaoPreparada.TIPO_AVATAR,
+                            ReiAcaoPreparada
+                                .TIPO_MOLDURA ->
+                                aplicarPersonalizacao(
+                                    linkBoxContext,
+                                    ReiSabeTudo
+                                        .CardPersonalizacao(
+                                            tipo = acao.tipo,
+                                            id = acao.valor,
+                                            nome =
+                                                acao.titulo,
+                                        ),
+                                )
+                            ReiAcaoPreparada
+                                .TIPO_IDIOMA -> {
+                                com.reianix.reianix_local
+                                    .ui.settings
+                                    .ReiAnixAppLocales
+                                    .change(
+                                        linkBoxContext,
+                                        acao.valor,
+                                    )
+                                val atual =
+                                    com.reianix
+                                        .reianix_local
+                                        .ui.settings
+                                        .ReiAnixAppLocales
+                                        .selected(
+                                            linkBoxContext,
+                                        )
+                                if (atual == acao.valor) {
+                                    "Pronto! Deixei o " +
+                                        "app em " +
+                                        "${acao.titulo} " +
+                                        "e confirmei."
                                 } else {
-                                    "Pronto! Tirei " +
-                                        acao.titulo +
-                                        " dos favoritos e " +
-                                        "confirmei na " +
-                                        "Minha Lista."
+                                    "Pedi a troca pra " +
+                                        "${acao.titulo}, " +
+                                        "mas o app ainda " +
+                                        "mostra outro " +
+                                        "idioma. Confere " +
+                                        "em Configurações."
                                 }
-                            is AiResult.Empty ->
-                                resultado.message
-                            is AiResult.Failure ->
-                                resultado.message
+                            }
+                            ReiAcaoPreparada
+                                .TIPO_NOME_PERFIL -> {
+                                val store =
+                                    com.reianix
+                                        .reianix_local
+                                        .data.profile
+                                        .ReiAnixProfileStore
+                                        .from(
+                                            linkBoxContext,
+                                        )
+                                runCatching {
+                                    store.update {
+                                        it.copy(
+                                            name =
+                                                acao.valor,
+                                        )
+                                    }
+                                }
+                                if (store.state.value
+                                        .name ==
+                                    acao.valor
+                                ) {
+                                    "Pronto! Seu nome " +
+                                        "no perfil agora " +
+                                        "é ${acao.valor}."
+                                } else {
+                                    "Não consegui " +
+                                        "trocar seu nome " +
+                                        "agora."
+                                }
+                            }
+                            ReiAcaoPreparada
+                                .TIPO_MARCAR_ASSISTIDO -> {
+                                val partes = acao.valor
+                                    .split(":")
+                                val temp = partes
+                                    .getOrNull(0)
+                                    ?.toIntOrNull()
+                                    ?.takeIf { it > 0 }
+                                val ep = partes
+                                    .getOrNull(1)
+                                    ?.toIntOrNull() ?: 0
+                                when (
+                                    val r = gateway
+                                        .marcarEpisodioAssistido(
+                                            acao.animeId,
+                                            ep, temp,
+                                        )
+                                ) {
+                                    is AiResult.Ok ->
+                                        "Pronto! " +
+                                            r.value
+                                    is AiResult.Empty ->
+                                        r.message
+                                    is AiResult.Failure ->
+                                        r.message
+                                }
+                            }
+                            ReiAcaoPreparada
+                                .TIPO_MINHA_LISTA_ADD,
+                            ReiAcaoPreparada
+                                .TIPO_MINHA_LISTA_REMOVE,
+                            ReiAcaoPreparada
+                                .TIPO_FAVORITAR,
+                            ReiAcaoPreparada
+                                .TIPO_DESFAVORITAR -> {
+                                val adicionar =
+                                    acao.tipo ==
+                                        ReiAcaoPreparada
+                                            .TIPO_MINHA_LISTA_ADD ||
+                                        acao.favoritar
+                                when (
+                                    val resultado =
+                                        gateway
+                                            .executarAcaoFavorito(
+                                                acao.animeId,
+                                                adicionar,
+                                            )
+                                ) {
+                                    is AiResult.Ok ->
+                                        if (adicionar) {
+                                            "Pronto! " +
+                                                acao.titulo +
+                                                " está na " +
+                                                "sua Minha " +
+                                                "Lista, " +
+                                                "confirmei."
+                                        } else {
+                                            "Pronto! Tirei " +
+                                                acao.titulo +
+                                                " da sua " +
+                                                "Minha Lista " +
+                                                "e confirmei."
+                                        }
+                                    is AiResult.Empty ->
+                                        resultado.message
+                                    is AiResult.Failure ->
+                                        resultado.message
+                                }
+                            }
+                            else ->
+                                "Não reconheci essa " +
+                                    "ação, não mexi " +
+                                    "em nada."
                         }
                         onPersist(
                             base.copy(
