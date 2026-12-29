@@ -5587,6 +5587,9 @@ class ReiIaBrain(
             "esporte", "musica", "mecha",
             "isekai", "shounen", "shoujo",
             "seinen", "slice of life",
+            // Identidade nunca vira card/foco.
+            "rei", "reianix", "rei anix",
+            "reinan", "nyx", "anilist", "kitsu",
         )
         val palavrasGenericas = genericos +
             setOf(
