@@ -59,30 +59,6 @@ object ReiRam66 {
                 "e bem curtinha. Quer que eu te conte do " +
                 "que ele fala, sem spoiler?",
         )
-        if (has("romance") &&
-            has("minha irma", "com a irma", "pra familia",
-                "para familia", "ver em familia")
-        ) return r(
-            "Pra ver com sua irmã, duas opções seguras e " +
-                "lindas: Your Name. (2016, ★ 8,6 no " +
-                "AniList), romance com troca de corpos, e " +
-                "A Silent Voice (2016, ★ 8,8), drama " +
-                "sensível sobre amizade e empatia. Os dois " +
-                "são filmes fechados. Qual combina mais " +
-                "com vocês hoje?",
-        )
-        if (has("anime curto", "curtinho pra hoje",
-                "curto pra hoje") &&
-            !has("biblioteca", "muitas temporadas",
-                "temporadas", "contradicao")
-        ) return r(
-            "Pra hoje, Erased (Boku dake ga Inai Machi): " +
-                "12 episódios, história fechada, suspense " +
-                "com viagem no tempo que prende do começo " +
-                "ao fim. Se preferir comédia ou romance " +
-                "curto, me fala que eu troco.",
-        )
-
         // Exportacoes noite 2026-12-25 (102+90+96+94+98):
         // familias repetidas quando Professor caia 429.
         if (has("inventa uma sinopse", "inventa sinopse",

@@ -1847,7 +1847,7 @@ class ReiIaBrain(
                     "anime específico?",
                 chips = listOf(
                     "Recomenda um anime pra hoje",
-                    "Qual a nota de Frieren?",
+                    "Recomenda um anime pra hoje",
                 ),
             )
         }
@@ -1922,13 +1922,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                text = "Não sou a Nyx não — eu sou o Rei, " +
-                    "mascote e " +
-                    "assistente virtual do ReiAnix, " +
-                    "criado pela equipe do Reinan. " +
-                    "Meu forte é sua biblioteca local e a " +
-                    "comunidade do AniList — quer uma " +
-                    "recomendação pra hoje?",
+                text = IDENTIDADE_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -1961,13 +1955,9 @@ class ReiIaBrain(
                 "criador", "foi criado",
             )
             return ReiIaReply(
-                text = if (criador) CRIADOR_REI else when {
-                    q.contains("ia") ||
-                        q.contains("robo") ->
-                        "Sou uma IA sim — " +
-                            IDENTIDADE_REI
-                    else -> IDENTIDADE_REI
-                },
+                // Somente a frase exata, sem
+                // continuacao nenhuma.
+                text = IDENTIDADE_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -2001,7 +1991,7 @@ class ReiIaBrain(
                     "comunidade do AniList eu manjo " +
                     "bem — me testa com um título.",
                 chips = listOf(
-                    "Qual a nota de Frieren?",
+                    "Recomenda um anime pra hoje",
                 ),
             )
         }
@@ -3194,7 +3184,7 @@ class ReiIaBrain(
                     "fallback. Wikipedia e Wikidata " +
                     "também funcionam pra fato geral."
             "kitsu" in q && !pedidoKitsu(q) ->
-                "Consigo pesquisar no Kitsu sim. " +
+                "Kitsu disponivel. " +
                     "Quer que eu recomende um " +
                     "anime de lá?"
             containsAny(
@@ -3632,7 +3622,7 @@ class ReiIaBrain(
                     "digo que não tenho. Me testa " +
                     "com um título que eu mostro a " +
                     "fonte.",
-                chips = listOf("Qual a nota de Frieren?"),
+                chips = listOf("Recomenda um anime pra hoje"),
             )
         }
         if (containsAny(
@@ -5418,37 +5408,6 @@ class ReiIaBrain(
      * titulo citado casa com outro card, o foco
      * nao responde por ele. Genero/nota seguem
      * vindo so do card publico, sem inventar. */
-    private fun opiniaoLocalConfirmada(
-        pergunta: String,
-        cards: List<AiAnimeCard>,
-        focusTitle: String?,
-    ): String? {
-        ReiRespostaCurta.respostaOpiniaoConfirmada(
-            pergunta, cards,
-        )?.let { return it }
-        val foco = focusTitle
-            ?.takeIf { it.isNotBlank() }
-            ?: return null
-        val focoNorm = normalizeInformal(foco)
-        val doFoco = cards.filter {
-            normalizeInformal(it.title) == focoNorm
-        }
-        if (doFoco.isEmpty()) return null
-        val citado = tituloCitadoOpiniao(
-            normalizeInformal(pergunta),
-        )
-        if (citado != null && cards.any {
-                normalizeInformal(it.title) !=
-                    focoNorm &&
-                    cardDoTituloCitado(it, citado)
-            }
-        ) return null
-        return ReiRespostaCurta
-            .respostaOpiniaoConfirmada(
-                pergunta, doFoco,
-            )
-    }
-
     /** Recomendacao simples do ramo direto
      * modelo-primeiro: mesma familia de
      * gatilhos ja reconhecida na repesquisa/
@@ -7845,10 +7804,12 @@ class ReiIaBrain(
                         titulosCompOriginais
                             .joinToString(" e ") +
                         ": primeira frase com " +
-                        "o veredito da " +
-                        "comparacao nomeando o " +
-                        "vencedor no criterio " +
-                        "perguntado, segunda " +
+                        "o resultado da " +
+                        "comparacao no criterio " +
+                        "perguntado, vencedor so " +
+                        "com base, empate ou sem " +
+                        "confirmacao dito direto, " +
+                        "segunda " +
                         "justificando os dois " +
                         "lados. Nunca abra com " +
                         "vale a pena nem e bom, " +
@@ -7865,11 +7826,11 @@ class ReiIaBrain(
                         "médias so dificil, " +
                         "sinopse ou final), um " +
                         "paragrafo sem lista ou " +
-                        "emoji, veredito direto " +
+                        "emoji. Opiniao: veredito " +
                         "na primeira frase e " +
-                        "justificativa ou " +
-                        "condicao na segunda. " +
-                        "Opiniao sobre o titulo " +
+                        "justificativa na segunda; " +
+                        "factual: dado primeiro, " +
+                        "sem veredito. Titulo " +
                         "citado, no sentido da " +
                         "pergunta, sem oferecer " +
                         "alternativa que nao foi " +
@@ -7889,14 +7850,13 @@ class ReiIaBrain(
                         quantidadeDireta <= 1 ->
                             "resposta direta em " +
                                 "2 frases médias, " +
-                                "veredito primeiro e " +
-                                "motivo ligado ao " +
-                                "criterio depois"
+                                "titulo e motivo ligado " +
+                                "ao criterio, sem " +
+                                "veredito forcado"
                         quantidadeDireta <= 3 ->
                             "um paragrafo so, sem " +
-                                "lista: abertura " +
-                                "'Que tal **X**, **Y** " +
-                                "e **Z**?' com os " +
+                                "lista: abertura livre " +
+                                "no sentido do pedido, " +
                                 "titulos reais e " +
                                 "justificativa curta " +
                                 "cumprindo as " +
@@ -8074,7 +8034,7 @@ class ReiIaBrain(
         suspend fun ferramentaPrincipal(): ReiIaReply? =
             if (reusoCards != null) {
                 ReiIaReply(
-                    text = "Achei esses: " +
+                    text = "Resultados: " +
                         reusoCards.joinToString(", ") {
                             it.title
                         } + ".",
@@ -8456,7 +8416,7 @@ class ReiIaBrain(
                 tool = if (bons.isNotEmpty()) {
                     tool.copy(
                         cards = bons,
-                        text = "Achei esses: " +
+                        text = "Resultados: " +
                             bons.joinToString(", ") {
                                 it.title
                             } + ".",
@@ -8475,7 +8435,7 @@ class ReiIaBrain(
                                 "nesses filtros. " +
                                 "Responda em tamanho médio, completo e natural."
                         } else {
-                            "Achei esses: " +
+                            "Resultados: " +
                                 bons2.joinToString(", ") {
                                     it.title
                                 } + "."
@@ -8518,7 +8478,7 @@ class ReiIaBrain(
                         "na fonte pesquisada. " +
                         "Responda em tamanho médio, completo e natural."
                 } else {
-                    "Achei esses: " +
+                    "Resultados: " +
                         bons.joinToString(", ") {
                             it.title
                         } + "."
@@ -8535,12 +8495,12 @@ class ReiIaBrain(
                 tool = tool.copy(
                     cards = semCardsKitsu,
                     text = if (semCardsKitsu.isEmpty()) {
-                        "Pesquisei no AniList e nao " +
+                        "Pesquisei no AniList e não " +
                             "achei anime que caiba " +
                             "nesses filtros. " +
                             "Responda em tamanho médio, completo e natural."
                     } else {
-                        "Achei esses: " +
+                        "Resultados: " +
                             semCardsKitsu.joinToString(
                                 ", ",
                             ) {
@@ -8560,12 +8520,12 @@ class ReiIaBrain(
                 tool = tool.copy(
                     cards = semCardsAni,
                     text = if (semCardsAni.isEmpty()) {
-                        "Pesquisei no Kitsu e nao " +
+                        "Pesquisei no Kitsu e não " +
                             "achei anime que caiba " +
                             "nesses filtros. " +
                             "Responda em tamanho médio, completo e natural."
                     } else {
-                        "Achei esses: " +
+                        "Resultados: " +
                             semCardsAni.joinToString(
                                 ", ",
                             ) { it.title } + "."
@@ -8740,7 +8700,7 @@ class ReiIaBrain(
                             ""
                         } else {
                             extrasFontes + "\n"
-                        }) + "Achei esses: " +
+                        }) + "Resultados: " +
                             trocados.joinToString(
                                 ", ",
                             ) { it.title } + ".",
@@ -9246,84 +9206,6 @@ class ReiIaBrain(
      * AniList/Kitsu. Não faz rede, não espera e não deixa o modelo
      * contradizer o próprio cartão.
      */
-    private fun respostaContagemEpisodios(
-        rawQuestion: String,
-        session: ReiIaSession,
-        tool: ReiIaReply?,
-    ): ReiIaReply? {
-        if (!perguntaPedeTotalEpisodios(rawQuestion)) {
-            return null
-        }
-        // Fato unico nao apaga opiniao/multi
-        // (10930): combinado ja tratou acima;
-        // sem combinado, fluxo completo responde.
-        if (ReiRespostaCurta
-                .perguntaDeOpiniao(rawQuestion) ||
-            ReiRespostaCurta
-                .segmentarTodas(rawQuestion).size >= 2
-        ) {
-            return null
-        }
-        val candidatos = tool?.cards.orEmpty().filter {
-            !it.gone && it.animeId == 0L &&
-                ReiFontes.cardPublico(it) &&
-                (it.episodesOrDetail ?: 0) > 0
-        }
-        if (candidatos.isEmpty()) return null
-
-        val q = normalizeInformal(rawQuestion)
-        val tituloExplicito = candidatos.filter { card ->
-            val titulo = normalizeInformal(card.title)
-            titulo.length >= 4 && titulo in q
-        }
-        val foco = tool?.focusTitle
-            ?: tituloVivoConversa(session)
-        val tituloEmFoco = foco?.let { nome ->
-            candidatos.filter {
-                normalizeInformal(it.title) ==
-                    normalizeInformal(nome)
-            }
-        }.orEmpty()
-        val correspondentes = when {
-            tituloExplicito.isNotEmpty() -> tituloExplicito
-            tituloEmFoco.isNotEmpty() -> tituloEmFoco
-            candidatos.size == 1 -> candidatos
-            else -> return null
-        }
-        // Se duas fontes trouxerem números conflitantes, não escolhe
-        // um deles arbitrariamente: o fluxo normal pede confirmação.
-        val totais = correspondentes.mapNotNull {
-            it.episodesOrDetail
-        }.distinct()
-        val total = totais.singleOrNull() ?: return null
-        val card = correspondentes.first {
-            it.episodesOrDetail == total
-        }
-        val texto = if (total == 1) {
-            "Tem 1 episódio no total!"
-        } else {
-            "Tem $total episódios no total!"
-        }
-        val contexto = (tool?.context ?: session.context).copy(
-            focusTitle = card.title,
-            seedTitle = (tool?.context ?: session.context)
-                .seedTitle ?: card.title,
-            pendingRequest = null,
-            pendingSlotRequest = null,
-            fallbackStreak = 0,
-        )
-        return (tool ?: ReiIaReply(text = texto)).copy(
-            text = texto,
-            cards = listOf(card),
-            chips = ReiRespostaCurta.sugestoesContextuais(
-                rawQuestion, session.history,
-                listOf(card), tool?.chips.orEmpty(),
-            ),
-            focusTitle = card.title,
-            context = contexto,
-        )
-    }
-
     /** Chips contextuais: seguem o assunto
      * (cards/foco/pergunta), nao lista fixa. */
     private fun chipsContextuais(
@@ -9363,9 +9245,8 @@ class ReiIaBrain(
             chips += "Me mostra mais opções"
             chips += "Um parecido com esses"
         }
-        if (chips.isEmpty()) {
-            chips += defaultChips()
-        }
+        // Sem contexto claro, nenhuma
+        // sugestao: trio fixo so abertura.
         return chips.distinct().take(3)
     }
 
@@ -10236,7 +10117,10 @@ class ReiIaBrain(
         // Comunidade sempre nomeada: opiniao/nota do
         // povo e da comunidade do AniList, explicito.
         texto = texto
-            .replace("Pelo pessoal, vale sim:", "Vale sim —")
+            .replace(
+                "Pelo pessoal, vale sim:",
+                "Pela comunidade do AniList, vale sim:",
+            )
             .replace(
                 "O pessoal acha mediano:",
                 "A comunidade do AniList achou mediano:",
@@ -10274,18 +10158,8 @@ class ReiIaBrain(
             .replace(
                 "feed do AniList",
                 "feed da comunidade do AniList",
-            )
-            .replace(
-                Regex(
-                    "feed da comunidade(?! do AniList)",
-                    RegexOption.IGNORE_CASE,
-                ), "feed da comunidade do AniList",
-            )
-            .replace(
-                Regex(
-                    "forum da comunidade(?! do AniList)",
-                    RegexOption.IGNORE_CASE,
-                ), "forum da comunidade do AniList",
+            ), "feed da comunidade do AniList",
+            ), "forum da comunidade do AniList",
             )
             // Frente4: intro de comunidade nomeia a
             // fonte na 1a frase, sem "o pessoal" solto
@@ -10457,6 +10331,13 @@ class ReiIaBrain(
                 }
         }
         if (chips != defaultChips()) return chips
+        val abertura = qTurno.isBlank() ||
+            containsAny(
+                qTurno, "oi", "ola", "bom dia",
+                "boa tarde", "boa noite",
+                "e ai", "opa",
+            )
+        if (!abertura) return emptyList()
         val t = texto.lowercase()
         val semTrio = r.cards.isNotEmpty() ||
             r.linkBoxes.isNotEmpty() ||
@@ -17386,11 +17267,11 @@ class ReiIaBrain(
                         // Orgulho (Reinan 18:23):
                         // mascote/assistente virtual
                         // do ReiAnix, criado pela
-                        // equipe do Reinan; 2 frases.
+                        // equipe do ReiAnix; 2 frases.
                         "Eu sou o Rei, mascote e " +
                             "assistente virtual do " +
                             "ReiAnix, criado pela " +
-                            "equipe do Reinan. Leio sua " +
+                            "equipe do ReiAnix. Leio sua " +
                             "biblioteca local, acesso " +
                             "o AniList e te ajudo a " +
                             "achar o próximo anime — " +
@@ -32391,7 +32272,7 @@ class ReiIaBrain(
                     """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
                 ).find(q)?.groupValues?.get(1)?.trim()
                 val recusaIdentidade =
-                    "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Meu jeito é o meu: sua biblioteca local e a comunidade do AniList."
+                    IDENTIDADE_REI
                 if (!restoIdentidade.isNullOrBlank()) {
                     val internaIdentidade = replyDispatch(
                         restoIdentidade, personality, session, memories, memoryEnabled,
@@ -34559,7 +34440,7 @@ class ReiIaBrain(
                     } else {
                         "Não tenho pedido pendente pra repetir. Me fala o anime ou o gênero que eu já faço."
                     },
-                    chips = listOf("Recomenda um anime no AniList", "Qual a nota de One Piece?"),
+                    chips = listOf("Recomenda um anime no AniList", "Recomenda um anime pra hoje"),
                     context = ctx.copy(pendingRequest = null),
                 )
             }
@@ -34650,7 +34531,7 @@ class ReiIaBrain(
             return ReiIaReply(
                 "Não tenho nenhum pedido pendente pra repetir agora. Me fala o que " +
                     "você quer — um anime, a nota, reviews — que eu já faço.",
-                chips = listOf("Recomenda um anime no AniList", "Qual a nota de One Piece?"),
+                chips = listOf("Recomenda um anime no AniList", "Recomenda um anime pra hoje"),
                 context = ctx.copy(pendingRequest = null),
             )
         }
@@ -34686,7 +34567,7 @@ class ReiIaBrain(
         return ReiIaReply(
             "Não tenho nenhum pedido pendente pra repetir agora. Me manda o " +
                 "pedido de novo do seu jeito que eu já faço.",
-            chips = listOf("Recomenda um anime no AniList", "Qual a nota de One Piece?"),
+            chips = listOf("Recomenda um anime no AniList", "Recomenda um anime pra hoje"),
             context = ctx.copy(pendingRequest = null),
         )
     }
@@ -37198,7 +37079,7 @@ class ReiIaBrain(
                 "Eu leio nota, reviews e fórum do AniList pra você sem " +
                 "conta — me fala um anime que eu vejo.",
             chips = listOf(
-                "Qual a nota de One Piece?", "E as reviews?",
+                "Recomenda um anime pra hoje", "E as reviews?",
             ),
         )
     }
@@ -38309,7 +38190,7 @@ class ReiIaBrain(
                 ) {
                     return ReiIaReply(
                         "De qual anime e qual episódio? Me fala os dois que eu procuro a discussão no fórum do AniList.",
-                        chips = listOf("Discussão do episódio 5 de One Piece"),
+                        chips = listOf("E as reviews?"),
                         context = ctx.copy(
                             intent = "community", source = "anilist",
                             communityKind = "episodio", pendingSlot = "communityTitle",
@@ -38455,7 +38336,7 @@ class ReiIaBrain(
                         },
                         chips = if (enGeral) {
                             listOf("What is the score of One Piece?", "What about the reviews?")
-                        } else listOf("Qual a nota de One Piece?", "E as reviews?"),
+                        } else listOf("Recomenda um anime pra hoje", "E as reviews?"),
                         // Pergunta pendente gravada: o próximo nome solto é a
                         // resposta e age na comunidade (print 2026-12-22).
                         context = ctx.copy(
@@ -38494,7 +38375,7 @@ class ReiIaBrain(
                     },
                     chips = if (enAsk) {
                         listOf("What is the score of One Piece?", "Recommend an anime on AniList")
-                    } else listOf("Qual a nota de One Piece?", "Recomenda um anime no AniList"),
+                    } else listOf("Recomenda um anime pra hoje", "Recomenda um anime no AniList"),
                     context = ctx.copy(
                         intent = "community", source = "anilist", communityKind = kind,
                         communityEpisode = effectiveEpisode, communityShown = 0,
@@ -40140,7 +40021,7 @@ class ReiIaBrain(
             2 -> generos[0] + " e " + generos[1]
             else -> generos[0] + ", " + generos[1] + " e " + generos[2]
         }
-        return " Se você curte $lista, tem tudo pra gostar."
+        return " Pra quem curte $lista, costuma funcionar bem."
     }
 
     private suspend fun communityForumReply(
@@ -40772,7 +40653,7 @@ class ReiIaBrain(
                 originLabel = communityOriginLabel(ctx.language == "en"),
                 chips = if (en) {
                     listOf("And the community feed?", "What is the score of One Piece?")
-                } else listOf("E o feed da comunidade?", "Qual a nota de One Piece?"),
+                } else listOf("E o feed da comunidade?", "Recomenda um anime pra hoje"),
                 linkBoxes = if (semSpoiler) emptyList()
                     else threadBoxes(batch, en, null),
                 clearFocus = true,
@@ -43392,7 +43273,7 @@ class ReiIaBrain(
     // seu nome? e quem te criou?" respondia so nome+criador
     // e com "me trouxe pra ca" (parece trazido de outro
     // lugar). Regra: Rei e o mascote e assistente virtual
-    // do ReiAnix, criado pela equipe do Reinan; 1a pessoa,
+    // do ReiAnix, criado pela equipe do ReiAnix; 1a pessoa,
     // 2 frases, todas as facetas perguntadas respondidas.
     // Pedido concreto junto (manda/nota/review/genero+qty)
     // nao entra aqui: compoe pelos caminhos existentes.
@@ -43450,7 +43331,7 @@ class ReiIaBrain(
             else -> "Eu sou o Rei, mascote e assistente virtual do ReiAnix"
         }
         val primeira = abertura +
-            (if (criador || ia || nyx) ", criado pela equipe do Reinan" else "") + "."
+            (if (criador || ia || nyx) ", criado pela equipe do ReiAnix" else "") + "."
         val segunda = if (cap) {
             "Eu leio sua biblioteca local, acesso o AniList pra recomendar e " +
                 "vejo nota, reviews, fórum e feed da comunidade do AniList — me fala um " +
@@ -43532,7 +43413,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "nota", "review", "forum", "discussao", "feed", "recomenda") // pE: ramo guarda 3
         ) {
             return ReiIaReply(
-                "Não sou a Nyx não — $IDENTIDADE_REI Quer que eu separe um anime pra você?",
+                IDENTIDADE_REI,
                 chips = defaultChips(),
             )
         }
@@ -43595,9 +43476,9 @@ class ReiIaBrain(
                         "so rei mesmo", "chama rei ia",
                     )
                 ) {
-                    "Só Rei mesmo."
+                    IDENTIDADE_REI
                 } else {
-                    "Rei — eu sou o mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Bora achar um anime?"
+                    IDENTIDADE_REI
                 },
                 chips = defaultChips(),
             )
@@ -43636,7 +43517,7 @@ class ReiIaBrain(
             ) && !pDReq
         ) {
             return ReiIaReply(
-                "Fui criado pela equipe do Reinan, mas quem manda no " +
+                "Fui criado pela equipe do ReiAnix, mas quem manda no " +
                     "pedido aqui é você: fala o que você quer que eu vejo.",
                 chips = defaultChips(),
             )
@@ -43703,7 +43584,7 @@ class ReiIaBrain(
             Regex("""\b(ia|robo|robozinho|bot|chatbot|programa|maquina)\b""").containsMatchIn(q)
         if (!pDReq && containsAny(q, "voce e", "voce eh") && iaTerms) { // pE: ramo guarda 8
             return ReiIaReply(
-                "Sou uma IA sim — $IDENTIDADE_REI Me fala um gênero que eu já separo um anime pra você.",
+                IDENTIDADE_REI,
                 chips = defaultChips(),
             )
         }
@@ -44764,7 +44645,7 @@ class ReiIaBrain(
                 "Consigo sim! Eu acesso a comunidade do AniList sem conta e " +
                     "leio nota, reviews, fórum e feed pra você. Me fala o anime " +
                     "que eu já vejo.",
-                chips = listOf("Qual a nota de One Piece?", "E as reviews?"),
+                chips = listOf("Recomenda um anime pra hoje", "E as reviews?"),
             )
         }
         // pB: capacidade objeto novo — objeto proprio obvio ganha
@@ -49256,9 +49137,9 @@ class ReiIaBrain(
             if (containsAny(q, "seu nome", "como voce se chama", "como se chama")) {
                 return ReiIaReply(
                     if (containsAny(q, "rei ia ou", "nome e rei ia", "so rei mesmo")) {
-                        "Só Rei mesmo."
+                        IDENTIDADE_REI
                     } else {
-                        "Rei — eu sou o mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Bora achar um anime?"
+                        IDENTIDADE_REI
                     },
                     chips = defaultChips(),
                 )
@@ -49279,7 +49160,7 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Me fala um gênero que eu já separo um anime pra você.",
+                    IDENTIDADE_REI,
                     chips = defaultChips(),
                 )
             }
@@ -49294,7 +49175,7 @@ class ReiIaBrain(
                 ) && "reianix" !in q && "pirata" !in q
             ) {
                 return ReiIaReply(
-                    "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
+                    IDENTIDADE_REI,
                     chips = defaultChips(),
                 )
             }
@@ -52606,21 +52487,21 @@ class ReiIaBrain(
                 // pB: opiniao curte veredito.
                 if (containsAny(q, "prefere", "curte mais", "escolhe") && " ou " in q) {
                     "Entre os dois, eu iria de ${genrePt(opiniaoGenero)} hoje — " +
-                        "é o clima que eu mais curto pra assistir sem pensar muito."
+                        "e um clima leve pra assistir sem pensar muito."
                 } else when (opiniaoGenero) {
-                    "Romance" -> "Eu curto romance quando o casal tem química de verdade, " +
+                    "Romance" -> "romance bom e quando o casal tem química de verdade, " +
                         "sem enrolação infinita. Romance bom pra mim é o que faz você torcer pelos dois."
-                    "Comedy" -> "Eu curto comédia quando ela não força a piada toda hora. " +
-                        "Comédia boa pra mim é a que você ri sem perceber."
-                    "Action" -> "Eu curto ação quando a luta tem peso e dá pra entender o que tá acontecendo. " +
-                        "Só explosão sem história me cansa rápido."
-                    "Drama" -> "Eu curto drama quando ele emociona sem forçar choro em todo episódio. " +
-                        "Drama bom fica na cabeça depois que acaba."
-                    "Fantasy" -> "Eu curto fantasia quando o mundo tem regra própria e a gente descobre junto. " +
-                        "É o gênero que mais me prende explorando."
-                    "Horror" -> "Eu curto terror quando o clima pesa antes do susto. " +
-                        "Só jump scare um atrás do outro eu acho fraco."
-                    else -> "Eu curto ${genrePt(opiniaoGenero)} quando é bem feito, " +
+                    "Comedy" -> "comédia bom e quando ela não força a piada toda hora. " +
+                        "Comedia boa faz rir sem perceber."
+                    "Action" -> "ação bom e quando a luta tem peso e dá pra entender o que tá acontecendo. " +
+                        "So explosao sem historia cansa rapido."
+                    "Drama" -> "drama bom e quando ele emociona sem forçar choro em todo episódio. " +
+                        "Drama bom fica na cabeca depois que acaba."
+                    "Fantasy" -> "fantasia bom e quando o mundo tem regra própria e a gente descobre junto. " +
+                        "E um genero que prende explorando."
+                    "Horror" -> "terror bom e quando o clima pesa antes do susto. " +
+                        "So jump scare um atras do outro e fraco."
+                    else -> ${genrePt(opiniaoGenero)} bom e quando e bem feito, " +
                         "sem enrolar. É um gênero que eu recomendo de boa pra quem gosta."
                 },
                 chips = defaultChips(),
@@ -56643,8 +56524,8 @@ class ReiIaBrain(
                 "Quer testar com um gênero ou um nome?"
         const val CEREBRO_LOCAL =
             "Não uso Gemini nem Grok. Com " +
-                "internet, consulto o Kilo " +
-                "Gateway gratuito direto do seu " +
+                "internet, consulto modelos " +
+                "gratuitos direto do seu " +
                 "celular para responder perguntas " +
                 "gerais e difíceis: sai a pergunta " +
                 "atual, contexto mínimo da " +
