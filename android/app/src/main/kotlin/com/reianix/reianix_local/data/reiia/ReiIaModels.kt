@@ -114,6 +114,12 @@ data class ReiConversationContext(
      * distintos), p/ "volta pro outro" resolver sem ressuscitar o
      * contexto velho como resposta do pedido atual. */
     val previousFocusTitles: List<String> = emptyList(),
+    /** Fluxo de personalizacao em aberto
+     * (wallpaper/avatar/moldura) e cards ja
+     * mostrados, para "tem mais" nao repetir. */
+    val personalizacaoTipo: String? = null,
+    val personalizacaoMostrados: List<String> =
+        emptyList(),
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
