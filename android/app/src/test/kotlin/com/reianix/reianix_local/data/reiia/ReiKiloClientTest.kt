@@ -3321,6 +3321,33 @@ class ReiKiloClientTest {
                 pergunta,
             ),
         )
+        // Negar existencia de fato da
+        // ficha tambem descarta (print
+        // 10971): papeis existem e sao
+        // gratis.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não, não tem papel de " +
+                    "parede no ReiAnix. O app " +
+                    "é um player e biblioteca " +
+                    "local para organizar e " +
+                    "reproduzir vídeos de anime " +
+                    "que já estão no seu " +
+                    "aparelho, sem loja ou " +
+                    "catálogo de imagens para " +
+                    "download.",
+                pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não, o ReiAnix não tem " +
+                    "tradução para outros " +
+                    "idiomas.",
+                "o ReiAnix tem suporte a " +
+                    "quantos idiomas?",
+            ),
+        )
         // Idiomas: fuga igual descarta.
         assertFalse(
             ReiKiloClient.textoFinalValido(

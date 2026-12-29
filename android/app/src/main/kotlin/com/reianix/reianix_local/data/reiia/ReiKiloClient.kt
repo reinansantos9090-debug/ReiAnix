@@ -3609,6 +3609,55 @@ object ReiKiloClient {
                 }
             }
         ) return true
+        // Negar existencia de fato da
+        // ficha (print 10971): "Nao, nao
+        // tem papel de parede no ReiAnix...
+        // sem loja ou catalogo de imagens".
+        // Papeis existem e sao gratis.
+        // Negacao verdadeira fora da lista
+        // (nao tem compras/jogos/streaming,
+        // sem catalogo online) nao casa:
+        // item negado aqui so fato que a
+        // ficha afirma existir.
+        if (perguntaDaFicha(pergunta)) {
+            val itemFicha =
+                "(pap(el|eis) de parede|" +
+                    "wallpapers?|avatares?|" +
+                    "itens exclusivos|traducao|" +
+                    "idiomas?|favoritos|" +
+                    "minha lista|historico|" +
+                    "continuar assistindo|" +
+                    "legendas?|temas?|" +
+                    "transmitir|autoplay|" +
+                    "timer de sono|velocidade|" +
+                    "memoria|biblioteca|" +
+                    "player local|" +
+                    "catalogo de imagens)"
+            val negaExistencia = listOf(
+                Regex(
+                    "\\bnao (tem|possui|" +
+                        "oferece|existe|ha|" +
+                        "traz|inclui|suporta|" +
+                        "permite)\\b[^.!?,]{0,18}" +
+                        "\\b$itemFicha\\b",
+                ),
+                Regex(
+                    "\\b$itemFicha\\b" +
+                        "[^.!?]{0,24}" +
+                        "\\bnao (existe|tem|" +
+                        "esta disponivel|" +
+                        "estao disponiveis)\\b",
+                ),
+                Regex(
+                    "\\bsem (loja|catalogo|" +
+                        "colecao) de imagens\\b",
+                ),
+            )
+            if (negaExistencia.any {
+                    it.containsMatchIn(t)
+                }
+            ) return true
+        }
         if (!perguntaDaFicha(pergunta)) {
             return false
         }
