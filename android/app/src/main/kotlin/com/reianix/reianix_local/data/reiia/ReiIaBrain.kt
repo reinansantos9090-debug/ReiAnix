@@ -2210,7 +2210,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                text = IDENTIDADE_REI,
+                text = QUEM_E_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -2243,9 +2243,13 @@ class ReiIaBrain(
                 "criador", "foi criado",
             )
             return ReiIaReply(
-                // Somente a frase exata, sem
-                // continuacao nenhuma.
-                text = IDENTIDADE_REI,
+                // Faceta pedida, sem frase
+                // completa fora da junta.
+                text = if (criador) {
+                    CRIADOR_REI
+                } else {
+                    QUEM_E_REI
+                },
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -9931,14 +9935,29 @@ class ReiIaBrain(
                 "papeis de parede", "wallpaper",
                 "avatar", "itens exclusivos",
                 "itens do perfil", "quem e voce",
-                "quem criou", "traducao",
+                "quem criou", "quem fez voce",
+                "seu nome", "reianix", "traducao",
                 "reianix tem suporte",
-                "o app tem",
+                "o app tem", "o que voce faz",
+                "voce consegue",
             )
         ) return emptyList()
         val chips = mutableListOf<String>()
+        // Foco que e pergunta/frase do
+        // usuario nunca vira titulo de
+        // anime no chip (print: "Me conta
+        // mais sobre Quem criou voce").
+        val focoLimpo = foco?.takeIf { f ->
+            val fn = normalizeInformal(f)
+            !containsAny(
+                fn, "quem", "qual", "como",
+                "onde", "quando", "por que",
+                "voce", "reianix", "criou",
+                "fez voce",
+            )
+        }
         val titulo = cards.firstOrNull()?.title
-            ?: foco
+            ?: focoLimpo
         if (cards.size >= 2 &&
             titulosComparacao(q).size == 2
         ) {
@@ -10931,18 +10950,64 @@ class ReiIaBrain(
     }
 
     private fun bordaFinal(r: ReiIaReply): ReiIaReply {
+        // Correcao verdadeira (Reinan):
+        // desculpa, explica o erro curto e
+        // corrige, sem repetir a mesma
+        // coisa. Online o gate ja descarta
+        // candidato que ignora; aqui o
+        // local aceita igual.
+        val qCorrecao = normalizeInformal(
+            perguntaTurnoAtual,
+        )
+        val corrigiu = containsAny(
+            qCorrecao, "voce errou", "ta errado",
+            "esta errado", "nao foi isso",
+            "eu perguntei", "mandei falar",
+            "mandei voce falar", "eu disse",
+            "entendeu errado", "so perguntei",
+            "eu so perguntei", "eu so mandei",
+        )
+        val rCorrigido = if (corrigiu &&
+            !normalizeInformal(r.text)
+                .startsWith("foi mal") &&
+            !normalizeInformal(r.text)
+                .startsWith("desculpa")
+        ) {
+            val soCriador = containsAny(
+                qCorrecao, "quem criou voce",
+                "quem te criou", "quem fez voce",
+            ) && !containsAny(
+                qCorrecao, "quem e voce",
+                "quem voce e",
+            )
+            r.copy(
+                text = if (soCriador) {
+                    "Foi mal, você tem razão: " +
+                        "você só perguntou quem " +
+                        "me criou. $CRIADOR_REI"
+                } else {
+                    "Foi mal, você tem razão. " +
+                        r.text
+                },
+            )
+        } else {
+            r
+        }
         val texto = estiloFinal(
             semRepetirMostrados(
-                r, semRepetirCaixinhas(r)))
+                rCorrigido,
+                semRepetirCaixinhas(rCorrigido)))
         return rotularFonte(
-            r.copy(
+            rCorrigido.copy(
                 // Padrao Nyx generalizado: card citado uma
                 // vez so, sem duplicar/exagerar anexos.
-                cards = r.cards.distinctBy {
+                cards = rCorrigido.cards.distinctBy {
                     it.aniListId ?: it.title.lowercase()
                 },
                 text = texto,
-                chips = chipsDaResposta(texto, r),
+                chips = chipsDaResposta(
+                    texto, rCorrigido,
+                ),
             ),
         )
     }
@@ -11451,7 +11516,11 @@ class ReiIaBrain(
                     normalizeInformal(it)
                 }
             citado == null ||
-                citado in qTurno ||
+                (!containsAny(
+                    citado, "quem", "qual",
+                    "como", "voce", "reianix",
+                    "criou",
+                ) && citado in qTurno) ||
                 titulosResposta.any { titulo ->
                     titulo == citado ||
                         titulo.contains(citado) ||
@@ -18421,8 +18490,7 @@ class ReiIaBrain(
                         // equipe do ReiAnix; 2 frases.
                         "Eu sou o Rei, mascote e " +
                             "assistente virtual do " +
-                            "ReiAnix, criado pela " +
-                            "equipe do ReiAnix. Leio sua " +
+                            "ReiAnix. Leio sua " +
                             "biblioteca local, acesso " +
                             "o AniList e te ajudo a " +
                             "achar o próximo anime — " +
@@ -33423,7 +33491,7 @@ class ReiIaBrain(
                     """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
                 ).find(q)?.groupValues?.get(1)?.trim()
                 val recusaIdentidade =
-                    IDENTIDADE_REI
+                    QUEM_E_REI
                 if (!restoIdentidade.isNullOrBlank()) {
                     val internaIdentidade = replyDispatch(
                         restoIdentidade, personality, session, memories, memoryEnabled,
@@ -44475,14 +44543,20 @@ class ReiIaBrain(
         val facetas = listOf(cap, nome, quem, criador, ia, nyx)
             .count { it }
         if (facetas < 2 && !ia && !nyx) return null
-        // Identidade pura: somente a frase
-        // exata, sem continuacao inventada.
-        // Multi que tambem pergunta capacidade
-        // responde as duas partes: frase exata
-        // + capacidade verdadeira, 2 frases.
+        // Facetas: frase completa so na
+        // junta quem+criador; criador
+        // sozinho so criador; quem/nome/
+        // ia/nyx so quem ele e. Capacidade
+        // junto soma a frase verdadeira.
+        val baseIdentidade = when {
+            (quem || nome || ia || nyx) &&
+                criador -> IDENTIDADE_REI
+            criador -> CRIADOR_REI
+            else -> QUEM_E_REI
+        }
         return ReiIaReply(
             if (cap) {
-                IDENTIDADE_REI +
+                baseIdentidade +
                     " Consigo sim: eu acho e " +
                     "recomendo anime da sua " +
                     "biblioteca local e leio " +
@@ -44490,7 +44564,7 @@ class ReiIaBrain(
                     "feed da comunidade do " +
                     "AniList."
             } else {
-                IDENTIDADE_REI
+                baseIdentidade
             },
             chips = listOf(
                 "Recomenda um anime pra hoje",
@@ -44566,7 +44640,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "nota", "review", "forum", "discussao", "feed", "recomenda") // pE: ramo guarda 3
         ) {
             return ReiIaReply(
-                IDENTIDADE_REI,
+                QUEM_E_REI,
                 chips = defaultChips(),
             )
         }
@@ -44629,9 +44703,9 @@ class ReiIaBrain(
                         "so rei mesmo", "chama rei ia",
                     )
                 ) {
-                    IDENTIDADE_REI
+                    QUEM_E_REI
                 } else {
-                    IDENTIDADE_REI
+                    QUEM_E_REI
                 },
                 chips = defaultChips(),
             )
@@ -44737,7 +44811,7 @@ class ReiIaBrain(
             Regex("""\b(ia|robo|robozinho|bot|chatbot|programa|maquina)\b""").containsMatchIn(q)
         if (!pDReq && containsAny(q, "voce e", "voce eh") && iaTerms) { // pE: ramo guarda 8
             return ReiIaReply(
-                IDENTIDADE_REI,
+                QUEM_E_REI,
                 chips = defaultChips(),
             )
         }
@@ -44768,7 +44842,7 @@ class ReiIaBrain(
             ) && !pDReq && "pirata" !in q // pE: ramo guarda 10
         ) {
             return ReiIaReply(
-                "$IDENTIDADE_REI Te ajudo a achar anime e a lembrar onde você parou.",
+                "$QUEM_E_REI Te ajudo a achar anime e a lembrar onde você parou.",
                 chips = defaultChips(),
             )
         }
@@ -50290,9 +50364,9 @@ class ReiIaBrain(
             if (containsAny(q, "seu nome", "como voce se chama", "como se chama")) {
                 return ReiIaReply(
                     if (containsAny(q, "rei ia ou", "nome e rei ia", "so rei mesmo")) {
-                        IDENTIDADE_REI
+                        QUEM_E_REI
                     } else {
-                        IDENTIDADE_REI
+                        QUEM_E_REI
                     },
                     chips = defaultChips(),
                 )
@@ -50313,7 +50387,7 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    IDENTIDADE_REI,
+                    QUEM_E_REI,
                     chips = defaultChips(),
                 )
             }
@@ -50328,7 +50402,7 @@ class ReiIaBrain(
                 ) && "reianix" !in q && "pirata" !in q
             ) {
                 return ReiIaReply(
-                    IDENTIDADE_REI,
+                    QUEM_E_REI,
                     chips = defaultChips(),
                 )
             }
@@ -57722,7 +57796,17 @@ class ReiIaBrain(
                 "e da Kitsu continuam aqui no " +
                 "ReiAnix. Sem internet, respondo " +
                 "com meu entendimento local."
-        const val CRIADOR_REI = IDENTIDADE_REI
+        // Quem e sozinho: so quem ele e,
+        // sem criador. Criador sozinho:
+        // so quem criou. A frase completa
+        // IDENTIDADE_REI e so pra pergunta
+        // junta quem e + quem criou
+        // (correcao do Reinan, 2026-12-29).
+        const val QUEM_E_REI =
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix."
+        const val CRIADOR_REI =
+            "Fui criado pela equipe do ReiAnix."
 
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",

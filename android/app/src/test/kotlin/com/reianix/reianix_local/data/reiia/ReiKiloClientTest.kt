@@ -1196,6 +1196,80 @@ class ReiKiloClientTest {
         assertNull(ReiKiloClient.lastFailureReason)
     }
 
+    // Print 2026-12-29: frase completa so
+    // na junta; criador sozinho so criador;
+    // quem e sozinho sem criador; correcao
+    // verdadeira aceita com desculpa e nao
+    // repete a frase completa.
+    @Test
+    fun identidadeFacetaECorrecaoPrint() {
+        val completa = "Eu sou o Rei, o " +
+            "mascote e assistente virtual " +
+            "do ReiAnix, fui criado pela " +
+            "equipe do ReiAnix para ajudar " +
+            "você com tudo o que precisar " +
+            "por aqui."
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa, "quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Fui criado pela equipe do " +
+                    "ReiAnix.",
+                "quem criou voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa, "quem é você?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix.",
+                "quem é você?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "quem é você quem criou voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "mandei falar quem criou voce",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Foi mal, você tem razão: " +
+                    "você só perguntou quem me " +
+                    "criou. Fui criado pela " +
+                    "equipe do ReiAnix.",
+                "mandei falar quem criou voce",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.correcaoIgnorada(
+                "voce errou, sao gratis sim",
+                "Não tenho confirmação disso.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.correcaoIgnorada(
+                "voce errou, sao gratis sim",
+                "Foi mal, você tem razão: " +
+                    "são grátis, sim.",
+            ),
+        )
+    }
+
     // Print 10961: identidade de 1 frase
     // e descartada e o proximo modelo
     // responde com 2 frases medias; turno
