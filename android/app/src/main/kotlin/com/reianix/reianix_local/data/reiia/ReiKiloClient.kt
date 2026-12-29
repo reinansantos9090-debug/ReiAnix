@@ -1232,24 +1232,24 @@ object ReiKiloClient {
                                         final = textoFinal
                                     reservaParcialValida(
                                         textoFinal,
-                                    pergunta = clean,
+                                        pergunta = clean,
                                     ) != null -> {
                                         reservaParcial =
                                             reservaParcialValida(
                                                 textoFinal,
-                                            pergunta = clean,
+                                                pergunta = clean,
                                             )
                                         vencedorMorreu =
                                             true
                                     }
                                     reservaParcialValida(
                                         parcialVencedor,
-                                    pergunta = clean,
+                                        pergunta = clean,
                                     ) != null -> {
                                         reservaParcial =
                                             reservaParcialValida(
                                                 parcialVencedor,
-                                            pergunta = clean,
+                                                pergunta = clean,
                                             )
                                         vencedorMorreu =
                                             true
@@ -1293,7 +1293,7 @@ object ReiKiloClient {
                                         reservaParcial =
                                             reservaParcialValida(
                                                 evento.texto,
-                                            pergunta = clean,
+                                                pergunta = clean,
                                             )
                                     }
                                     motivos +=
@@ -1355,7 +1355,7 @@ object ReiKiloClient {
                         reservaParcial =
                             reservaParcialValida(
                                 parcialVencedor,
-                            pergunta = clean,
+                                pergunta = clean,
                             )
                     }
                     if (decisao !=
@@ -1385,7 +1385,7 @@ object ReiKiloClient {
             reservaParcialValida(reservaParcial, pergunta = clean)
                 ?: reservaParcialValida(
                     parcialVencedor,
-                pergunta = clean,
+                    pergunta = clean,
                 )
         val tentadosStream = candidatos
             .filterIndexed { indice, _ ->
@@ -1683,7 +1683,9 @@ object ReiKiloClient {
                 teto = ReiRespostaCurta
                     .tetoCaracteres(question),
             )
-                ?.takeIf { textoFinalValido(it) }
+                ?.takeIf {
+                    textoFinalValido(it, question)
+                }
             val motivo = when {
                 texto == null &&
                     motivoCorte.isNotBlank() ->
