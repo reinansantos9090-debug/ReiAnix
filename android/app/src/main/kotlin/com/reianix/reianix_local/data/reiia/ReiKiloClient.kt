@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido exato: “é bom?” → “É bom, sim...”; vale a pena só se perguntarem isso; comparação abre com o vencedor/critério (“X tem...”), nunca com vale a pena/é bom. Negativo suavizado, com lado bom. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; sem confirmação, admita. Português, 1ª pessoa, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação pelo critério, vencedor só com base, empate ou sem confirmação dito direto, nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, abertura livre e motivo por título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome o assunto sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -693,9 +693,11 @@ object ReiKiloClient {
             "se apresenta", "me apresenta",
             "o que voce faz",
             "o que voce consegue",
-            "o que voce pode",
             "o que voce sabe fazer",
-            "voce consegue", "voce pode",
+            "voce consegue fazer",
+            "voce pode fazer",
+            "voce consegue me ajudar",
+            "voce pode me ajudar",
             "suas funcoes", "suas capacidades",
             "pra que serve", "para que serve",
             "quantos idiomas",
@@ -3077,7 +3079,7 @@ object ReiKiloClient {
                     "\\(?(?:first|second|third) sentence" +
                     "\\s*[:.)]|that'?s (?:two|three|\\d+)" +
                     " sentences|need to ensure|" +
-                    "alsó need to|we need to wrap|" +
+                    "also need to|we need to wrap|" +
                     "need to wrap it in|the instruction\\s*:|" +
                     "wait,? that repeats|" +
                     "actually,? the title is|" +
@@ -3093,6 +3095,55 @@ object ReiKiloClient {
         ) {
             return true
         }
+        // Rascunho citado + veredito em ingles
+        // (print idiomas): Use "..." Good.
+        if (Regex(
+                "(?i)\\b(?:use|say|write|start with|" +
+                    "begin with|respond with|" +
+                    "answer with|go with)\\s*:?\\s*" +
+                    "[\"“'][^\"”']{1,160}[\"”']\\s*" +
+                    "(?:that'?s\\s+)?(?:good|perfect|" +
+                    "great|nice|ok|okay|right|exactly|" +
+                    "that works)\\b",
+            ).containsMatchIn(t)
+        ) return true
+        // Fragmento cortado no inicio + meta:
+        // "ção. Use ..." nao e palavra.
+        if (Regex(
+                "^\\s*(?:ção|ções|mente|ando|endo|" +
+                    "indo|ado|ada|ados|adas|idade|" +
+                    "ância|ência|agem|mento)\\.\\s+" +
+                    "(?i:use|say|write|good|perfect|" +
+                    "great|ok|okay|now|then|next)\\b",
+            ).containsMatchIn(t)
+        ) return true
+        // Rascunho citado repetido logo depois.
+        val rascunho = Regex(
+            "(?i)(?:^|[.!?]\\s+)(?:use|say|write|" +
+                "start with|begin with|respond with|" +
+                "answer with)\\s*:?\\s*[\"“']" +
+                "([^\"”']{3,160})[\"”']\\s*",
+        ).find(t)
+        if (rascunho != null) {
+            val citado = rascunho.groupValues[1]
+                .trim().removeSuffix(".")
+            val depois = t.substring(
+                rascunho.range.last + 1,
+            ).trimStart()
+            if (citado.isNotEmpty() &&
+                depois.startsWith(citado)
+            ) return true
+        }
+        // Meta curta solta: frase inglesa de
+        // planejamento entre fala em portugues.
+        if (Regex(
+                "(?i)(?:^|[.!?]\\s+)(?:good|perfect|" +
+                    "great|okay|now respond|now answer|" +
+                    "final answer)\\.\\s+\\p{Lu}",
+            ).containsMatchIn(t) &&
+            Regex("(?i)\\b(?:use|say|write)\\s*[\"“']")
+                .containsMatchIn(t)
+        ) return true
         return false
     }
 
@@ -3499,14 +3550,17 @@ object ReiKiloClient {
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
         )
-        if ("eu sou o rei" in t &&
-            "mascote e assistente virtual" in t &&
+        // Conteudo, nao contagem: identidade
+        // completa nomeia Rei, mascote,
+        // assistente virtual do ReiAnix e
+        // equipe do ReiAnix. Sem isso, curta
+        // demais em qualquer numero de frases.
+        val completa = "rei" in t &&
+            "mascote" in t &&
+            "assistente virtual" in t &&
+            "reianix" in t &&
             "equipe do reianix" in t
-        ) return false
-        val frases = texto.orEmpty().trim()
-            .split(Regex("(?<=[.!?])\\s+"))
-            .count { it.isNotBlank() }
-        return frases < 2
+        return !completa
     }
 
     /** Abertura fora do sentido da
@@ -3547,15 +3601,30 @@ object ReiKiloClient {
             "e bom", "eh bom", "e boa",
             "eh boa",
         ).any { it in q }
-        val abreVale = t.startsWith(
-            "vale a pena",
-        ) || t.startsWith("nao vale a pena")
-        val abreBom = t.startsWith("e bom") ||
-            t.startsWith("e boa") ||
-            t.startsWith("nao e bom") ||
-            t.startsWith("nao e boa")
+        val abreVale = listOf(
+            "vale a pena", "nao vale a pena",
+            "vale sim", "compensa, sim",
+            "compensa sim", "nao compensa",
+        ).any { t.startsWith(it) }
+        val abreBom = listOf(
+            "e bom", "e boa", "nao e bom",
+            "nao e boa", "e muito bom",
+            "e muito boa",
+        ).any { t.startsWith(it) }
+        // Molde de recomendacao fora de
+        // recomendacao tambem e abertura
+        // fora do sentido.
+        val pediuRecomendacao = listOf(
+            "recomenda", "indica", "sugere",
+            "algo pra assistir", "algo para assistir",
+            "quero um anime", "anime de",
+        ).any { it in q }
+        val abreMolde = listOf(
+            "que tal ", "eu sugiro", "eu indico",
+        ).any { t.startsWith(it) }
         return (abreVale && !pediuVale) ||
-            (abreBom && !pediuBom)
+            (abreBom && !pediuBom) ||
+            (abreMolde && !pediuRecomendacao)
     }
 
     /** Parcial ainda e prefixo de
