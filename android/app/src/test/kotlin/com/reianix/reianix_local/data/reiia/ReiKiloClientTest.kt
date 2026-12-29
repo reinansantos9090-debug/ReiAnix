@@ -3759,11 +3759,11 @@ class ReiKiloClientTest {
         )
     }
 
-    // Print 11043: prometeu trocar
-    // papel/avatar (nao existe acao
-    // executavel disso) e "avatar
-    // fofinho" (item do app) virou
-    // avatar de personagem do Horimiya.
+    // Print 11043 + sabe-tudo 2026-12-29:
+    // agora a troca por cards EXISTE, entao
+    // prometer e verdade e negar descarta;
+    // "avatar fofinho" (item do app) nao
+    // vira personagem do Horimiya.
     @Test
     fun trocaAvatarFofinhoPrint11043() {
         val perguntaTroca = "você consegue " +
@@ -3772,12 +3772,11 @@ class ReiKiloClientTest {
         assertTrue(
             ReiKiloClient.FICHA_REI_REIANIX
                 .contains(
-                    "não troca papel de " +
-                        "parede nem avatar " +
-                        "por você",
+                    "trocar wallpaper, avatar e " +
+                        "moldura por cards",
                 ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 "Posso sim, mas preciso que " +
                     "você me diga qual papel " +
@@ -3792,7 +3791,7 @@ class ReiKiloClientTest {
                 perguntaTroca,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 "Não consigo trocar papel " +
                     "de parede nem avatar " +
@@ -3834,9 +3833,8 @@ class ReiKiloClientTest {
             ReiKiloClient.textoFinalValido(
                 "O avatar fofinho é um " +
                     "item do ReiAnix e é " +
-                    "grátis, mas eu não " +
-                    "consigo trocar ele " +
-                    "por você.",
+                    "grátis. Quer que eu " +
+                    "troque pra ele?",
                 "avatar fofinho",
             ),
         )
