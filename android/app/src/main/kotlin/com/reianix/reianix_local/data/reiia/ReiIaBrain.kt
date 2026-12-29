@@ -218,7 +218,22 @@ class ReiIaBrain(
                 ultimoParcialTurno = ""
             }
             onKiloPartialAtual = { parcial ->
-                if (parcial.isNotBlank()) {
+                // So snapshot limpo validado
+                // vira parcial guardado do
+                // turno (video 10971:
+                // planejamento exibido nao
+                // pode ser o parcial que
+                // ressuscita nem sobrescrever
+                // o limpo anterior).
+                if (parcial.isNotBlank() &&
+                    ReiKiloClient.textoFinalValido(
+                        parcial, rawQuestion,
+                    ) &&
+                    !ReiKiloClient
+                        .aberturaForaDoSentido(
+                            rawQuestion, parcial,
+                        )
+                ) {
                     ultimoParcialTurno = parcial
                 }
                 onKiloPartial(parcial)
@@ -8979,15 +8994,18 @@ class ReiIaBrain(
             )
         }
         // Ramo ferramenta sem recuperacao:
-        // parcial ja exibido e modelo livre
-        // = proximo modelo assume na mesma
-        // pergunta antes de qualquer
-        // mensagem humana. Sem parcial, o
-        // cliente ja esgotou a corrida dele
-        // e nada muda (velocidade intacta).
+        // modelo livre = proximo modelo
+        // assume na mesma pergunta antes
+        // de qualquer mensagem humana,
+        // com ou sem parcial exibido
+        // (video 10971: maioria das vezes
+        // nem resposta tinha, so erro;
+        // exigir parcial pra recuperar
+        // desistia tendo modelo livre).
+        // Sucesso rapido nao paga nada:
+        // so entra com resposta nula.
         if (resposta == null &&
             diretoFalhouEmMs == null &&
-            ultimoParcialTurno.isNotBlank() &&
             ReiKiloClient.temCandidatoLivre()
         ) {
             val restanteRecuperacaoMs = maxOf(
