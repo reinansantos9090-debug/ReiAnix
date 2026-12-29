@@ -166,6 +166,12 @@ class ReiIaBrain(
     // responder: a tela pre-carrega as capas
     // enquanto o texto ainda nao chegou, pra
     // mensagem e card aparecerem juntos.
+    // Pergunta do turno atual pra borda
+    // final decidir chips pelo assunto
+    // da ultima mensagem, nao pelo foco
+    // antigo (build 10964).
+    private var perguntaTurnoAtual: String = ""
+
     private var onCardsReadyAtual:
         ((List<AiAnimeCard>) -> Unit)? = null
     // Personalidade escolhida chega ao prompt
@@ -196,6 +202,7 @@ class ReiIaBrain(
         onKiloPartial: ((String) -> Unit)? = null,
         onCardsReady: ((List<AiAnimeCard>) -> Unit)? = null,
     ): ReiIaReply {
+        perguntaTurnoAtual = rawQuestion
         personalidadeAtual = personality
         if (onKiloPartial != null) {
             onKiloPartialAtual = onKiloPartial
@@ -10146,6 +10153,66 @@ class ReiIaBrain(
                         !it.lowercase().startsWith("mais")
                 }
             }
+        }
+        // Sugestao e da ultima mensagem
+        // (Rei, build 10964): pergunta
+        // sobre o app sem anime (idiomas,
+        // papeis de parede, identidade)
+        // nao mostra sugestao de anime
+        // antigo; sem contexto claro,
+        // nenhuma. Chip que cita titulo
+        // fora dos cards/foco desta
+        // resposta e fora da pergunta
+        // tambem cai: nunca repetir a
+        // mesma sugestao antiga.
+        val qTurno = normalizeInformal(
+            perguntaTurnoAtual,
+        )
+        val assuntoAppSemAnime =
+            r.cards.isEmpty() &&
+                (ReiKiloClient
+                    .perguntaSobreReiAnix(
+                        perguntaTurnoAtual,
+                    ) || containsAny(
+                        qTurno,
+                        "idioma", "idiomas",
+                        "papel de parede",
+                        "papeis de parede",
+                        "wallpaper",
+                    ))
+        if (assuntoAppSemAnime) {
+            return chips.filter {
+                normalizeInformal(it) ==
+                    "tenta de novo"
+            }
+        }
+        val titulosResposta = (r.cards.map {
+            it.title
+        } + r.linkBoxes.map { it.title } +
+            listOfNotNull(r.focusTitle)).map {
+            normalizeInformal(it)
+        }.filter { it.isNotBlank() }
+        chips = chips.filter { chip ->
+            val citado = Regex(
+                """^(?:me conta mais """ +
+                    """(?:de|sobre)|vale a """ +
+                    """pena assistir|onde """ +
+                    """assistir|animes """ +
+                    """parecidos com|""" +
+                    """favorita) (.+?)""" +
+                    """[?.!]*$""",
+                RegexOption.IGNORE_CASE,
+            ).find(chip.trim())?.groupValues
+                ?.get(1)?.let {
+                    normalizeInformal(it)
+                }
+            citado == null ||
+                citado in qTurno ||
+                titulosResposta.any { titulo ->
+                    titulo == citado ||
+                        titulo.contains(citado) ||
+                        citado.contains(titulo)
+                }
         }
         if (chips != defaultChips()) return chips
         val t = texto.lowercase()
