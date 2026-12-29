@@ -105,7 +105,9 @@ class ReiKiloClientTest {
         // (marcador do card, renderizado).
         assertTrue(prompt.contains("Um parágrafo só"))
         assertTrue(prompt.contains("sem listas, tópicos ou emoji"))
-        assertTrue(prompt.contains("markdown só **negrito no título**"))
+        assertTrue(prompt.contains("**negrito só em nome de anime**"))
+        assertTrue(prompt.contains("Rei, ReiAnix e Reinan nunca em negrito"))
+        assertTrue(prompt.contains("sem mostrar raciocínio, planejamento"))
         assertFalse(prompt.contains("Markdown suportado"))
         assertTrue(prompt.contains("geralmente 2 frases médias"))
         assertTrue(prompt.contains("Veredito direto já na primeira frase"))
@@ -547,6 +549,110 @@ class ReiKiloClientTest {
         assertTrue(prompt.contains("OVHcloud"))
         assertFalse(
             prompt.contains("consulta o Kilo Gateway"),
+        )
+    }
+
+    // Print 10941: planejamento em ingles
+    // dentro do content, misturado com PT.
+    // Nao vence parcial, nao e final, nao sai
+    // na reserva; proximo modelo responde.
+    @Test
+    fun vazamentoRaciocinioPrint10941() {
+        val vazado = ". Must be 2-3 sentences. " +
+            "Let's craft: Eu sou o Rei, o mascote " +
+            "e assistente virtual do ReiAnix! " +
+            "(first sentence). Then second " +
+            "sentence: Criado pela equipe do " +
+            "Reinan. That's two sentences. Need " +
+            "to ensure it's one paragraph. Also " +
+            "need to bold the title ReiAnix. " +
+            "Wait that repeats."
+        assertTrue(ReiKiloClient.vazamentoMeta(vazado))
+        assertFalse(ReiKiloClient.parcialValido(vazado))
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(vazado),
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(vazado),
+        )
+        assertNull(
+            ReiKiloClient.parseContent(
+                "{\"choices\":[{\"message\":" +
+                    "{\"content\":\"" +
+                    vazado.replace("\"", "\\\"") +
+                    "\"}}]}",
+            ),
+        )
+        // Identidade limpa segue valida e sem
+        // negrito de Rei/ReiAnix.
+        val limpa = "Eu sou o Rei, o mascote e " +
+            "assistente virtual do ReiAnix! Fui " +
+            "criado pela equipe do Reinan pra te " +
+            "ajudar aqui no app."
+        assertTrue(ReiKiloClient.parcialValido(limpa))
+        assertTrue(ReiKiloClient.textoFinalValido(limpa))
+        assertEquals(
+            limpa,
+            ReiKiloClient.sanitize(
+                "Eu sou o **Rei**, o mascote e " +
+                    "assistente virtual do " +
+                    "**ReiAnix**! Fui criado pela " +
+                    "equipe do **Reinan** pra te " +
+                    "ajudar aqui no app.",
+            ),
+        )
+        // Titulo em ingles em frase PT nao reprova.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "**The Apothecary Diaries** é bom, " +
+                    "sim: mistura mistério e humor.",
+            ),
+        )
+    }
+
+    @Test
+    fun vazadoDescartadoProximoModeloGanha() {
+        val vazado = ". Must be 2-3 sentences. " +
+            "Let's craft: Eu sou o Rei! " +
+            "(first sentence). Then second " +
+            "sentence: criado pela equipe."
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "Eu sou o Rei, o mascote " +
+                        "e assistente virtual do " +
+                        "ReiAnix! Fui criado pela " +
+                        "equipe do Reinan pra te " +
+                        "ajudar aqui no app.",
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200, texto = vazado,
+                )
+            }
+        }
+        val parciais = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "quem é você quem criou voce?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("Eu sou o Rei") == true,
+        )
+        assertFalse(
+            parciais.any { "Must be" in it },
+        )
+        assertFalse(
+            resposta.orEmpty().contains("sentence"),
         )
     }
 
