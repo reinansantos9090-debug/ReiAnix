@@ -116,12 +116,15 @@ class ReiOnlineConsentTest {
             assertEquals(0, chamadas)
             assertTrue(
                 fake.calls.toString(),
-                fake.calls.none {
-                    it.startsWith("ani") ||
-                        it.startsWith("kitsu") ||
-                        it.startsWith("comunidade") ||
-                        it.startsWith("personagens") ||
-                        it.startsWith("sinopsePtBr")
+                fake.calls.none { call ->
+                    listOf(
+                        "buscarAniList", "buscarKitsu",
+                        "recomendarAniList",
+                        "recomendarKitsu", "parecidos",
+                        "nota:", "reviews:", "forum",
+                        "feed:", "comentarios",
+                        "personagens", "sinopsePtBr",
+                    ).any { call.startsWith(it) }
                 },
             )
         }
