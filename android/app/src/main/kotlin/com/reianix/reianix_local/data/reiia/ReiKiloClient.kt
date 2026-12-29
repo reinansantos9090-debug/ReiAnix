@@ -1278,6 +1278,14 @@ object ReiKiloClient {
         // Contaminacao depois nao apaga
         // este snapshot limpo.
         var parcialExibidoLimpo = ""
+        // Quem vazou/contaminou nunca e
+        // rechamado no cinto do retry.
+        val contaminadosStream =
+            mutableSetOf<String>()
+        // Perdedor que terminou completo e
+        // valido com vencedor vivo: resposta
+        // pronta guardada, nao descartada.
+        var reservaFinalPerdedor: String? = null
         // Parcial respeita o teto da
         // pergunta (Grupo 3 E), igual ao
         // texto final.
@@ -1346,6 +1354,10 @@ object ReiKiloClient {
                                     evento.candidato,
                                     TipoFalha.INVALIDA,
                                 )
+                                contaminadosStream +=
+                                    chaveCooldown(
+                                        evento.candidato,
+                                    )
                                 falharamStream +=
                                     chaveCooldown(
                                         evento.candidato,
@@ -1484,6 +1496,10 @@ object ReiKiloClient {
                                         evento.texto,
                                     )
                                 ) {
+                                    contaminadosStream +=
+                                        chaveCooldown(
+                                            evento.candidato,
+                                        )
                                     motivos +=
                                         evento.candidato
                                             .provedor +
@@ -1551,6 +1567,25 @@ object ReiKiloClient {
                                         vencedorMorreu =
                                             true
                                     }
+                                }
+                            } else if (
+                                vencedor != null &&
+                                !evento.texto
+                                    .isNullOrBlank() &&
+                                evento.completo &&
+                                textoFinalValido(
+                                    evento.texto, clean,
+                                ) &&
+                                !aberturaForaDoSentido(
+                                    clean, evento.texto,
+                                )
+                            ) {
+                                if (
+                                    reservaFinalPerdedor ==
+                                    null
+                                ) {
+                                    reservaFinalPerdedor =
+                                        evento.texto
                                 }
                             } else if (
                                 vencedor != null &&
@@ -1670,11 +1705,12 @@ object ReiKiloClient {
                     if (decisao ==
                         "vencedor travou"
                     ) {
-                        reservaParcial =
-                            reservaParcialValida(
-                                parcialVencedor,
-                                pergunta = clean,
-                            )
+                        reservaParcialValida(
+                            parcialVencedor,
+                            pergunta = clean,
+                        )?.let {
+                            reservaParcial = it
+                        }
                     }
                     if (decisao !=
                         "todos terminaram"
@@ -1701,6 +1737,15 @@ object ReiKiloClient {
         // por cima da espera (QA: deadline
         // entregar parcial). Retry só quando nao
         // ha parcial aproveitavel.
+        if (!reservaFinalPerdedor
+                .isNullOrBlank() &&
+            textoFinalValido(
+                reservaFinalPerdedor, clean,
+            )
+        ) {
+            lastFailureReason = null
+            return reservaFinalPerdedor
+        }
         val reservaPronta =
             reservaParcial
                 ?: reservaParcialValida(
@@ -1763,7 +1808,10 @@ object ReiKiloClient {
                     candidatosDisponiveis(
                         candidatosParaCorrida(
                             retry = true,
-                        ),
+                        ).filter {
+                            chaveCooldown(it) !in
+                                contaminadosStream
+                        },
                     )
             }
             if (candidatosRetry.isEmpty()) break
