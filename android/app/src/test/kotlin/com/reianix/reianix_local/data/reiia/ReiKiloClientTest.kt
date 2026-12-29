@@ -1236,6 +1236,37 @@ class ReiKiloClientTest {
                 "quem é você quem criou voce?",
             ),
         )
+        // Multi identidade+capacidade: frase
+        // exata + capacidade verdadeira passa;
+        // exata sozinha nao responde a
+        // capacidade e continuacao inventada
+        // continua descartada.
+        val multiCapacidade = completa +
+            " Consigo sim: eu acho e recomendo " +
+            "anime da sua biblioteca local e " +
+            "leio nota, reviews, fórum e feed " +
+            "da comunidade do AniList."
+        val perguntaMulti =
+            "voce consegue fazer mesmo? quais " +
+                "seu nome? e quem te criou?"
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                multiCapacidade, perguntaMulti,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa, perguntaMulti,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa +
+                    " Sinto que fui feito pra ser " +
+                    "seu companheiro.",
+                perguntaMulti,
+            ),
+        )
         ReiKiloClient.transporteTeste = {
                 candidato, _ ->
             if (candidato.provedor ==

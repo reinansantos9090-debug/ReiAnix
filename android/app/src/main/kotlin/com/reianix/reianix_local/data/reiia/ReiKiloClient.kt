@@ -4496,8 +4496,22 @@ object ReiKiloClient {
                 "ReiAnix para ajudar você com " +
                 "tudo o que precisar por aqui.",
         )
-        return t.length > exata.length &&
-            t.startsWith(exata)
+        if (t.length <= exata.length ||
+            !t.startsWith(exata)
+        ) return false
+        val capacidade = listOf(
+            "consegue fazer", "pode fazer",
+            "sabe fazer", "o que voce faz",
+            "voce faz o que", "suas funcoes",
+            "suas capacidades",
+            "como voce pode me ajudar",
+            "voce consegue",
+        ).any { it in q }
+        if (!capacidade) return true
+        val resto = t.removePrefix(exata).trim()
+        return !Regex(
+            """^consigo,? sim\b""",
+        ).containsMatchIn(resto)
     }
 
     fun identidadeCurtaDemais(
@@ -4540,7 +4554,26 @@ object ReiKiloClient {
                 "ReiAnix para ajudar você com " +
                 "tudo o que precisar por aqui.",
         )
-        return t != exata
+        val capacidade = listOf(
+            "consegue fazer", "pode fazer",
+            "sabe fazer", "o que voce faz",
+            "voce faz o que", "suas funcoes",
+            "suas capacidades",
+            "como voce pode me ajudar",
+            "voce consegue",
+        ).any { it in q }
+        if (!capacidade) return t != exata
+        val resto = t.removePrefix(exata).trim()
+        return !(
+            t.startsWith(exata) &&
+                Regex(
+                    """^consigo,? sim\b""",
+                ).containsMatchIn(resto) &&
+                "biblioteca local" in resto &&
+                "feed da comunidade do anilist" in
+                    resto &&
+                resto.count { it == '.' } == 1
+            )
     }
 
     /** Abertura fora do sentido da
