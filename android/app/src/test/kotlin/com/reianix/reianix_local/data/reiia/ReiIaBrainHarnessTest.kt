@@ -585,7 +585,7 @@ class ReiIaBrainHarnessTest {
         assertFalse("paragrafo/lista '$q': $t",
             t.contains("\n"))
         assertFalse("lista/markdown '$q': $t",
-            Regex("""(^#|^>|^\s*[-\u2022]\s|^\s*\d+[.)]\s|__|\[[^]]+]\()""")
+            Regex("""(^#|^>|^\s*[-•]\s|^\s*\d+[.)]\s|__|\[[^]]+]\()""")
                 .containsMatchIn(t))
         assertFalse("emoji '$q': $t",
             Regex("[\uD83C-\uDBFF\uDC00-\uDFFF]")
