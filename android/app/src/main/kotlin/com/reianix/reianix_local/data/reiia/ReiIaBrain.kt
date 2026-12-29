@@ -5202,6 +5202,50 @@ class ReiIaBrain(
         return null
     }
 
+    /** Continuacao eliptica (build 10964:
+     * "e Horimiya?" apos Witch Hat Atelier
+     * respondia bem, mas sem card do
+     * Horimiya e com sugestao do Witch):
+     * herda a pergunta anterior, mas o
+     * titulo novo vira foco/card/chips.
+     * Sem foco anterior ou sem marcador
+     * de continuacao, nao inventa titulo;
+     * pronome/genero/saudacao nao e titulo. */
+    private fun tituloContinuacaoCurta(
+        q: String,
+        session: ReiIaSession,
+    ): String? {
+        if (tituloVivoConversa(session) == null) {
+            return null
+        }
+        val bruto = Regex(
+            """^e (?:quanto a |sobre )?""" +
+                """(?:o |a )?(.+?)[?.!]*$""",
+        ).find(q)?.groupValues?.get(1)?.trim()
+            ?: return null
+        if (bruto.length < 3 ||
+            bruto.split(" ").size > 6 ||
+            generosPedidos(bruto).isNotEmpty() ||
+            bruto in setOf(
+                "ele", "ela", "esse", "essa",
+                "isso", "aquele", "aquela",
+                "outro", "outra", "mais", "voce",
+            ) || containsAny(
+                bruto,
+                "quem", "qual", "quando", "onde",
+                "porque", "por que", "como",
+                "bom dia", "boa noite",
+                "boa tarde", "obrigado",
+                "obrigada", "vale a pena",
+                "e bom", "recomenda", "indica",
+                "um anime", "esse anime",
+                "reianix", "episodios",
+                "temporada",
+            )
+        ) return null
+        return bruto
+    }
+
     /** Card e o titulo citado (nao alternativa):
      * titulo igual/contido ou tokens todos. */
     private fun cardDoTituloCitado(
@@ -7541,6 +7585,9 @@ class ReiIaBrain(
         // rotacao/biblioteca de verdade.
         val tituloDireto =
             tituloCitadoOpiniao(qNormFontes)
+                ?: tituloContinuacaoCurta(
+                    qNormFontes, session,
+                )
         val recomendacaoDireta =
             tituloDireto == null &&
                 recomendacaoSimplesDireta(
@@ -7702,6 +7749,11 @@ class ReiIaBrain(
             ) {
                 kiloPerguntar(
                     rawQuestion, session,
+                    focoTurno = tituloDireto?.let {
+                        tituloDaPerguntaOriginal(
+                            rawQuestion, it,
+                        )
+                    },
                     instrucaoTurno = instrucaoDireta,
                     // Pequena margem para o cliente encerrar a
                     // propria corrida e devolver o resultado antes
@@ -7909,7 +7961,7 @@ class ReiIaBrain(
                 originLabel = "Consulta ao Kitsu",
             )
         } else if (
-            tituloCitadoOpiniao(qNormFontes) != null &&
+            tituloDireto != null &&
             !privadaTurno && !semAniList &&
             !pedidoKitsu(qNormFontes) &&
             fonteUnica == null
@@ -7917,7 +7969,7 @@ class ReiIaBrain(
             // Titulo citado: card AniList dele
             // junto da resposta, sem alternativa.
             tituloCitadoToolReply(
-                tituloCitadoOpiniao(qNormFontes)!!,
+                tituloDireto!!,
                 permitirFallbackKitsu =
                     ReiFontes.fallbackKitsuPermitido(
                         qNormFontes,
@@ -7955,7 +8007,7 @@ class ReiIaBrain(
         val precisaPesquisa = reusoCards == null && (
             kiloPrecisaFerramenta(rawQuestion, session) ||
                 pedidoKitsu(qNormFontes) ||
-                tituloCitadoOpiniao(qNormFontes) != null ||
+                tituloDireto != null ||
                 fonteUnica != null || precisaWiki ||
                 privadaTurno
             )
@@ -8132,7 +8184,7 @@ class ReiIaBrain(
         if (tool != null && !privadaTurno &&
             diretoFalhouEmMs == null &&
             !semAniList &&
-            tituloCitadoOpiniao(qNormFontes) == null &&
+            tituloDireto == null &&
             !pedidoKitsu(qNormFontes) &&
             (fonteUnica == null || soAniList) &&
             tool.cards.none {
@@ -8243,8 +8295,7 @@ class ReiIaBrain(
         // junto da resposta mesmo se o veredito
         // for nao (ex.: sem violencia), sem
         // alternativa no lugar dele.
-        val tituloCitadoTurno =
-            tituloCitadoOpiniao(qNormFontes)
+        val tituloCitadoTurno = tituloDireto
         fun cardFica(card: AiAnimeCard): Boolean =
             cardCompativelPedido(card, rawQuestion) ||
                 (tituloCitadoTurno != null &&
@@ -8349,7 +8400,7 @@ class ReiIaBrain(
         if (tool != null && tool.cards.isNotEmpty() &&
             diretoFalhouEmMs == null &&
             !privadaTurno && !semAniList &&
-            tituloCitadoOpiniao(qNormFontes) == null &&
+            tituloDireto == null &&
             reusoCards == null &&
             !pedidoKitsu(qNormFontes) &&
             (fonteUnica == null || soAniList) &&
@@ -8655,8 +8706,39 @@ class ReiIaBrain(
         // nunca vira template local ("Achei esses:")
         // como fala final online. Cai no aviso
         // honesto com retry abaixo, cards preservados.
-        val titulo = tool?.focusTitle
+        // Titulo novo do turno vence foco
+        // velho/ausente, sem sobrescrever
+        // titulo canonico resolvido pela
+        // ferramenta (ex. romaji do card).
+        val tituloNovoTurno = tituloDireto?.let {
+            tituloDaPerguntaOriginal(
+                rawQuestion, it,
+            )
+        }?.takeIf { novo ->
+            val focoTool = tool?.focusTitle
+            focoTool.isNullOrBlank() ||
+                (normalizeInformal(focoTool) !=
+                    normalizeInformal(novo) &&
+                    normalizeInformal(focoTool) ==
+                    normalizeInformal(
+                        tituloVivoConversa(session)
+                            .orEmpty(),
+                    ))
+        }
+        val titulo = tituloNovoTurno
+            ?: tool?.focusTitle
             ?: tituloVivoConversa(session)
+        val placeholderNovo =
+            if (tituloNovoTurno != null) {
+                listOf(
+                    AiAnimeCard(
+                        animeId = 0,
+                        title = tituloNovoTurno,
+                    ),
+                )
+            } else {
+                emptyList()
+            }
         if (resposta == null) {
             val base = tool ?: ReiIaReply(
                 text = "",
@@ -8781,6 +8863,12 @@ class ReiIaBrain(
             ))
         }
         if (tool != null) {
+            val cardsFinais = tool.cards
+                .distinctBy {
+                    it.aniListId
+                        ?: it.title.lowercase()
+                }
+                .ifEmpty { placeholderNovo }
             return comAcaoMulti(tool.copy(
                 text = resposta,
                 originLabel = tool.originLabel
@@ -8789,25 +8877,41 @@ class ReiIaBrain(
                             it.contains("Wikipedia") ||
                             it.contains("Wikidata")
                     } ?: "Consulta aos provedores gratuitos",
-                cards = tool.cards.distinctBy {
-                    it.aniListId ?: it.title.lowercase()
-                },
-                chips = tool.chips.ifEmpty {
+                cards = cardsFinais,
+                // Titulo novo: chips do anime
+                // novo, nunca sugestao do
+                // anterior guardada no tool.
+                chips = if (tituloNovoTurno != null) {
                     chipsContextuais(
-                        rawQuestion, tool.cards,
+                        rawQuestion, cardsFinais,
                         titulo,
                     )
+                } else {
+                    tool.chips.ifEmpty {
+                        chipsContextuais(
+                            rawQuestion, cardsFinais,
+                            titulo,
+                        )
+                    }
                 },
                 focusTitle = titulo,
                 context = (
                     tool.context ?: session.context
-                    ).copy(fallbackStreak = 0),
+                    ).copy(
+                    fallbackStreak = 0,
+                    focusTitle = titulo
+                        ?: session.context.focusTitle,
+                    seedTitle = titulo
+                        ?: session.context.seedTitle,
+                ),
             ))
         }
         return comAcaoMulti(ReiIaReply(
             text = resposta,
+            cards = placeholderNovo,
             chips = chipsContextuais(
-                rawQuestion, emptyList(), titulo,
+                rawQuestion, placeholderNovo,
+                titulo,
             ),
             originLabel = "Consulta aos provedores gratuitos",
             focusTitle = titulo,
@@ -8978,7 +9082,7 @@ class ReiIaBrain(
         val titulo = cards.firstOrNull()?.title
             ?: foco
         if (!titulo.isNullOrBlank()) {
-            chips += "Me conta mais de $titulo"
+            chips += "Me conta mais sobre $titulo"
             chips += "Vale a pena assistir $titulo?"
             if (cards.firstOrNull()?.animeId
                     ?.let { it > 0 } == true
@@ -9120,6 +9224,10 @@ class ReiIaBrain(
         rawQuestion: String,
         session: ReiIaSession,
         tool: ReiIaReply? = null,
+        // Titulo novo do turno (continuacao
+        // "e Horimiya?"): foco do prompt e
+        // ele, nao o anime anterior.
+        focoTurno: String? = null,
         // Ramo direto modelo-primeiro
         // (2026-12-28): instrucao curta do
         // turno sem bloco de ferramenta;
@@ -9178,15 +9286,20 @@ class ReiIaBrain(
         val titulo = if (privada) {
             null
         } else {
-            ReiContextoConversa
-                .tituloFocoPermitido(
-                    session.history,
-                    tool?.focusTitle
-                        ?: tituloVivoConversa(
-                            session,
-                        ),
-                    tool?.cards.orEmpty(),
-                )
+            // Titulo dito pela pessoa neste
+            // turno e publico e vence o foco
+            // anterior; sem ele, vale a
+            // allowlist de sempre.
+            focoTurno?.takeIf { it.isNotBlank() }
+                ?: ReiContextoConversa
+                    .tituloFocoPermitido(
+                        session.history,
+                        tool?.focusTitle
+                            ?: tituloVivoConversa(
+                                session,
+                            ),
+                        tool?.cards.orEmpty(),
+                    )
         }
         val ultimaFalaRei = if (
             !privada && (
