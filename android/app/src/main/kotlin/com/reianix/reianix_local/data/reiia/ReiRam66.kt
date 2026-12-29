@@ -114,34 +114,6 @@ object ReiRam66 {
                     "local continua no aparelho; busca " +
                     "no AniList precisa de internet.",
             )
-        if (has("cansado hoje", "cansada hoje") &&
-            has("sugere", "assisto", "recomenda", "o que"))
-            return r(
-                "Dia cansado pede algo leve: SPY x " +
-                    "FAMILY (★ 8,3), Kaguya-sama: Love " +
-                    "is War (★ 8,3) ou Horimiya " +
-                    "(★ 8,1), tudo slice of life sem " +
-                    "esforço. Quer que eu separe um da " +
-                    "sua biblioteca?",
-            )
-        if (has("romance bom com final fechado",
-                "romance com final fechado"))
-            return r(
-                "Tsuki ga Kirei: romance escolar " +
-                    "realista, 12 episódios e final bem " +
-                    "fechado e satisfatório. Quer outro " +
-                    "no mesmo estilo?",
-            )
-        if (has("isekai engracado", "isekai engraçado") &&
-            has("nao bobo", "não bobo", "sem ser bobo"))
-            return r(
-                "KONOSUBA: isekai de comédia com " +
-                    "aventura de verdade, engraçado sem " +
-                    "ser bobo. Se quiser mais história, " +
-                    "That Time I Got Reincarnated as a " +
-                    "Slime. Qual dos dois?",
-            )
-
         // Padroes Nyx Ram 50+51-61 generalizados (sem
         // copiar texto/identidade): correcao gentil,
         // negacao explicita, spoiler no nivel pedido,

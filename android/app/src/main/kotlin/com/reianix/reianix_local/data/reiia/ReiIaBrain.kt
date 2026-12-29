@@ -9214,6 +9214,18 @@ class ReiIaBrain(
         foco: String?,
     ): List<String> {
         val q = normalizeInformal(pergunta)
+        // Ultima mensagem manda: pergunta do
+        // app/meta sem card novo nao gera
+        // sugestao do anime em foco antigo.
+        if (cards.isEmpty() && containsAny(
+                q, "idioma", "papel de parede",
+                "papeis de parede", "wallpaper",
+                "avatares", "itens exclusivos",
+                "quem e voce", "quem criou",
+                "reianix tem", "reianix e",
+                "o app tem", "traducao",
+            )
+        ) return emptyList()
         val chips = mutableListOf<String>()
         val titulo = cards.firstOrNull()?.title
             ?: foco
@@ -39152,9 +39164,9 @@ class ReiIaBrain(
                                 en && s.averageScore >= 75 -> "People rate it well: "
                                 en && s.averageScore >= 60 -> "People find it average: "
                                 en -> "People were not very impressed: "
-                                s.averageScore >= 75 -> "Pelo pessoal, vale sim — "
-                                s.averageScore >= 60 -> "O pessoal acha mediano — "
-                                else -> "Pelo pessoal, não empolgou muito — "
+                                s.averageScore >= 75 -> "A comunidade avaliou bem — "
+                                s.averageScore >= 60 -> "A comunidade achou mediano — "
+                                else -> "A comunidade nao empolgou muito — "
                             },
                         )
                     }
