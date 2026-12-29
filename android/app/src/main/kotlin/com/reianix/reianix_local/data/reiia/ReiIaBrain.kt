@@ -64,11 +64,6 @@ class ReiIaBrain(
      * injeta a leitura real do Android; null aqui =
      * kiloAsk presente conta como online (teste). */
     private val kiloOnline: (() -> Boolean)? = null,
-    /** Rei online desligado/sem consentimento
-     * (opcao 3 Ram): mensagem honesta de
-     * desligado, nunca fingir sem internet. */
-    private val reiOnlineDesligado:
-        (() -> Boolean)? = null,
     /** Wikipedia/Wikidata (desenho Kai, Reinan
      * 2026-12-27): fonte pronta de fato
      * enciclopedico direto do celular, sem chave.
@@ -109,6 +104,11 @@ class ReiIaBrain(
     private val kiloStreamAskComOrcamento:
         (suspend (String, (String) -> Unit, Long) ->
             String?)? = null,
+    /** Rei online desligado/sem consentimento
+     * (opcao 3 Ram): mensagem honesta de
+     * desligado, nunca fingir sem internet. */
+    private val reiOnlineDesligado:
+        (() -> Boolean)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
