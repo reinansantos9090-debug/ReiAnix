@@ -85,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -1989,11 +1990,8 @@ private fun PersonalizacaoCard(
                     }
                     if (bitmap != null) {
                         Image(
-                            bitmap = bitmap.let {
-                                androidx.compose.ui
-                                    .graphics
-                                    .asImageBitmap(it)
-                            },
+                            bitmap =
+                                bitmap.asImageBitmap(),
                             contentDescription =
                                 card.nome,
                             modifier =
