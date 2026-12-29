@@ -1434,7 +1434,7 @@ class ReiKiloClientTest {
         val inicio = 100_000L
         // Sem progresso no deadline libera retry.
         assertEquals(
-            "sem progresso no deadline",
+            "sem progressó no deadline",
             ReiKiloClient.decisaoEncerrarCorrida(
                 agoraMs = inicio + 16_000L,
                 inicioMs = inicio,
