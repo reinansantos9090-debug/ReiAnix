@@ -545,7 +545,7 @@ class ReiModeloPrimeiroCardPretoTest {
             8, r.cards.size,
         )
         assertTrue(prompts.single().contains("exatamente 8"))
-        assertTrue(prompts.single().contains("1 frase por titulo"))
+        assertTrue(prompts.single().contains("sem explicar titulo a titulo"))
         assertFalse(
             prompts.single().contains("3 a 6 frases no total"),
         )

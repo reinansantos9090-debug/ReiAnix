@@ -3163,6 +3163,142 @@ class ReiKiloClientTest {
         )
     }
 
+    // Rei, print 10971 x Nyx: pediu 4 de
+    // comedia romantica, texto explicou 3
+    // em 3 frases longas ("esses tres") e
+    // cards viraram 4 com intruso. Nyx:
+    // 2 frases curtas, 4 cards, sem
+    // explicar um por um.
+    @Test
+    fun recomendacaoQuantidadeCurtaPrint10971() {
+        val pergunta = "me recomenda 4 animes " +
+            "de comédia romântica que eu " +
+            "possa gostar"
+        val print10971 = "Que tal " +
+            "**Kaguya-sama: Love is War**, " +
+            "**DAN DA DAN** e " +
+            "**My Dress-Up Darling**? Eu " +
+            "sugiro esses três porque eles " +
+            "misturam comédia romântica com " +
+            "personagens cativantes e " +
+            "situações engraçadas, perfeitos " +
+            "se você gostou do clima leve " +
+            "de Horimiya. Kaguya-sama traz " +
+            "uma disputa psicológica " +
+            "divertida entre dois " +
+            "estudantes inteligentes, DAN " +
+            "DA DAN une ação, comédia e " +
+            "romance com muita energia, e " +
+            "My Dress-Up Darling foca em um " +
+            "romance delicado entre um " +
+            "garoto que faz bonecas e uma " +
+            "garota apaixonada por cosplay, " +
+            "ambos com animação colorida e " +
+            "momentos adoráveis."
+        assertTrue(
+            ReiKiloClient
+                .recomendacaoForaDoPedido(
+                    pergunta, print10971,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print10971, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                print10971, pergunta,
+            ),
+        )
+        // Curta 4/4 tipo Nyx: aceita.
+        val boa = "Separei quatro comédias " +
+            "românticas leves e divertidas " +
+            "pra você: **Kaguya-sama: " +
+            "Love is War**, **Horimiya**, " +
+            "**Toradora!** e **My " +
+            "Dress-Up Darling**. Todas " +
+            "misturam romance fofo e humor " +
+            "sem pesar, perfeitas pra " +
+            "maratonar sem compromisso."
+        assertFalse(
+            ReiKiloClient
+                .recomendacaoForaDoPedido(
+                    pergunta, boa,
+                ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                boa, pergunta,
+            ),
+        )
+        // Sem quantidade: 2 a 3 curto vale.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Que tal **Horimiya**, " +
+                    "**Toradora!** e " +
+                    "**Kaguya-sama: Love is " +
+                    "War**? São comédias " +
+                    "românticas leves, com " +
+                    "personagens cativantes e " +
+                    "humor sem pesar.",
+                "me recomenda comédia " +
+                    "romântica",
+            ),
+        )
+        // Explicacao pedida: longa vale.
+        assertFalse(
+            ReiKiloClient
+                .recomendacaoForaDoPedido(
+                    "explica detalhado por " +
+                        "que esses 4 de " +
+                        "comédia romântica " +
+                        "valem a pena",
+                    print10971,
+                ),
+        )
+        // Corrida: fora do pedido nao vence
+        // nem aparece; curta do proximo
+        // modelo ganha, streaming e ask.
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200, texto = boa,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = print10971,
+                    )
+            }
+        }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(boa, resposta)
+        assertFalse(
+            parciais.any {
+                it.contains("esses três")
+            },
+        )
+        ReiKiloClient.limparCooldowns()
+        val respostaAsk = runBlocking {
+            ReiKiloClient.ask(pergunta)
+        }
+        assertEquals(boa, respostaAsk)
+    }
+
     @Test
     fun fichaPrecisaSemIndicarAnime() {
         assertFalse(
