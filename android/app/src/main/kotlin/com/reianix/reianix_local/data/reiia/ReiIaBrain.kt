@@ -10191,7 +10191,9 @@ class ReiIaBrain(
         ReiSabeTudo.pedidoMarcarAssistido(
             rawQuestion,
         )?.let { pedido ->
-            val foco = tituloVivoConversa(session)
+            val foco = ReiSabeTudo
+                .tituloDoPedido(rawQuestion)
+                ?: tituloVivoConversa(session)
             if (pedido.episodio == null) {
                 return ReiIaReply(
                     text = "Consigo marcar sim. " +
@@ -10273,8 +10275,9 @@ class ReiIaBrain(
                     rawQuestion,
                 )
                 if ("minha lista" in q) {
-                    val foco =
-                        tituloVivoConversa(session)
+                    val foco = ReiSabeTudo
+                        .tituloDoPedido(rawQuestion)
+                        ?: tituloVivoConversa(session)
                     val card = foco?.takeIf {
                         it.isNotBlank()
                     }?.let { termo ->
