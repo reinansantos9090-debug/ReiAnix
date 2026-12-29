@@ -1750,12 +1750,16 @@ class ReiIaBrain(
                 containsAny(
                     n, "nao vale", "acho que nao",
                     "nao recomendo", "nao presta",
-                    "eu passaria",
+                    "eu passaria", "e ruim",
+                    "e fraco", "nao e bom",
                 ) -> r.copy(text = "Não.")
                 containsAny(
                     n, "vale sim", "acho que sim",
                     "recomendo sim", "vale a pena sim",
                     "vale a pena dar uma olhada",
+                    "e excelente", "e otimo",
+                    "e muito bom", "e bom sim",
+                    "presta demais", "vale muito a pena",
                 ) -> r.copy(text = "Sim.")
                 else -> r.copy(
                     text = t.split(
@@ -9699,7 +9703,20 @@ class ReiIaBrain(
         }
         if (!titulo.isNullOrBlank()) {
             chips += "Me conta mais sobre $titulo"
-            chips += "Vale a pena assistir $titulo?"
+            // Chip nao repete a opiniao ja
+            // pedida ("e bom?" nao vira
+            // "vale a pena assistir?").
+            if (containsAny(
+                    q, "e bom", "e boa",
+                    "vale a pena", "presta",
+                )
+            ) {
+                chips += "Quantos episódios " +
+                    "tem $titulo?"
+            } else {
+                chips += "Vale a pena assistir " +
+                    "$titulo?"
+            }
             if (cards.firstOrNull()?.animeId
                     ?.let { it > 0 } == true
             ) {

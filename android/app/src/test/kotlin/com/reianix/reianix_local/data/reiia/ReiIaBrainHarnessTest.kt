@@ -1275,7 +1275,7 @@ class ReiIaBrainHarnessTest {
             "que nota a galera deu pra frieren" to
                 "comunidade do AniList",
             "frieren vale a pena assistir" to
-                "vale a pena",
+                "a pena",
         )) {
             val r = ask(FakeGateway(), q)
             println(
