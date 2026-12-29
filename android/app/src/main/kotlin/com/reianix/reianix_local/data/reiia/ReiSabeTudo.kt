@@ -502,6 +502,15 @@ object ReiSabeTudo {
                 "parecidos com",
             )
         ) return null
+        // Onde fica/como usa e pergunta do app
+        // (ficha), nao dado do usuario.
+        if (tem(
+                q, "onde fica", "onde ficam",
+                "onde acho", "como uso",
+                "como usar", "como faco",
+                "como funciona",
+            )
+        ) return null
         return when {
             tem(
                 q, "meu nome", "minha bio",
