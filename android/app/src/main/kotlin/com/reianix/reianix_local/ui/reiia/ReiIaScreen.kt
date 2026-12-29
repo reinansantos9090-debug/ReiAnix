@@ -1272,7 +1272,11 @@ draft = ""
                             // cancelamento (QA B3).
                             try {
                                 // Patch em duas etapas
-                                // dentro do teto de 4s
+                                // dentro do teto de 10s
+                                // (mesmo limite da
+                                // pesquisa externa;
+                                // texto ja publicado,
+                                // capa nao segura nada)
                                 // (QA/Juiz item 4):
                                 // etapa 1 pode vestir
                                 // capa com rating
@@ -1287,7 +1291,7 @@ draft = ""
                                 val deadlineEnrichMs =
                                     System
                                         .currentTimeMillis() +
-                                        4_000L
+                                        10_000L
                                 var originalEtapa =
                                     cardOriginal
                                 for (etapa in 1..2) {
