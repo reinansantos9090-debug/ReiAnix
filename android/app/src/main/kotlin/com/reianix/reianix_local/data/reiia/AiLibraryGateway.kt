@@ -1931,22 +1931,22 @@ class AiLibraryGateway(
         val prefs = runCatching {
             deps.sqliteSettingsRepository
                 .allPreferences()
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyMap())
         val porStatus = linkedMapOf<
             String, MutableList<String>>()
-        for (pref in prefs) {
+        for ((chave, valor) in prefs) {
             val prefixo =
                 "reianix.personal.status."
-            if (!pref.key.startsWith(prefixo)) {
+            if (!chave.startsWith(prefixo)) {
                 continue
             }
-            val animeId = pref.key
+            val animeId = chave
                 .removePrefix(prefixo)
                 .toLongOrNull() ?: continue
             val status = com.reianix.reianix_local
                 .data.personal.ReiAnixWatchStatus
                 .entries.firstOrNull {
-                    it.name == pref.value
+                    it.name == valor
                 } ?: continue
             val titulo = anime(animeId)?.title
                 ?: continue
