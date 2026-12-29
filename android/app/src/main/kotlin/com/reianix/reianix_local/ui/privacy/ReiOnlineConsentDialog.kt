@@ -42,7 +42,7 @@ internal fun ReiOnlineConsentDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     stringResource(
-                        R.string.more_deny_authorize,
+                        R.string.reiia_cancel,
                     ),
                 )
             }
