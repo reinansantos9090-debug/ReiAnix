@@ -1604,6 +1604,24 @@ object ReiKiloClient {
                                     chaveCooldown(
                                         evento.candidato,
                                     )
+                                // Perdedor que fugiu
+                                // da ficha/vazou nao
+                                // volta no cinto.
+                                if (vazamentoMeta(
+                                        evento.texto,
+                                        clean,
+                                    ) ||
+                                    capacidadeFalsaReiAnix(
+                                        clean,
+                                        evento.texto,
+                                    )
+                                ) {
+                                    contaminadosStream +=
+                                        chaveCooldown(
+                                            evento
+                                                .candidato,
+                                        )
+                                }
                             } else if (
                                 vencedor == null
                             ) {

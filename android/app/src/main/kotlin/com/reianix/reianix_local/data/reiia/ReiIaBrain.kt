@@ -10385,8 +10385,17 @@ class ReiIaBrain(
         val qTurno = normalizeInformal(
             perguntaTurnoAtual,
         )
+        // Pergunta do app manda mesmo com
+        // card do anime antigo presente
+        // (print 10971: chip Horimiya preso
+        // em papeis de parede); multi mista
+        // com card mantem chip da parte de
+        // anime.
+        val multiMista = ReiRespostaCurta
+            .segmentarTodas(perguntaTurnoAtual)
+            .size >= 2
         val assuntoAppSemAnime =
-            r.cards.isEmpty() &&
+            (!multiMista || r.cards.isEmpty()) &&
                 (ReiKiloClient
                     .perguntaSobreReiAnix(
                         perguntaTurnoAtual,
