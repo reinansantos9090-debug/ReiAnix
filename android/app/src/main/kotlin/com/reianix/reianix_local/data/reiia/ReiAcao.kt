@@ -7,13 +7,50 @@ data class ReiAcaoPreparada(
     val tipo: String,
     val animeId: Long,
     val titulo: String,
+    /** Valor do poder: id do item, tag do
+     * idioma, nome novo ou "temp:ep". */
+    val valor: String = "",
 ) {
     val favoritar: Boolean
         get() = tipo == TIPO_FAVORITAR
 
+    /** Rotulo do botao de confirmacao. */
+    val rotuloConfirmar: String
+        get() = when (tipo) {
+            TIPO_FAVORITAR -> "Confirmar favoritar"
+            TIPO_DESFAVORITAR ->
+                "Confirmar tirar dos favoritos"
+            TIPO_WALLPAPER ->
+                "Confirmar trocar wallpaper"
+            TIPO_AVATAR -> "Confirmar trocar avatar"
+            TIPO_MOLDURA ->
+                "Confirmar trocar moldura"
+            TIPO_IDIOMA -> "Confirmar trocar idioma"
+            TIPO_NOME_PERFIL ->
+                "Confirmar trocar nome"
+            TIPO_MARCAR_ASSISTIDO ->
+                "Confirmar marcar assistido"
+            TIPO_MINHA_LISTA_ADD ->
+                "Confirmar adicionar à Minha Lista"
+            TIPO_MINHA_LISTA_REMOVE ->
+                "Confirmar tirar da Minha Lista"
+            else -> "Confirmar"
+        }
+
     companion object {
         const val TIPO_FAVORITAR = "favoritar"
         const val TIPO_DESFAVORITAR = "desfavoritar"
+        const val TIPO_WALLPAPER = "wallpaper"
+        const val TIPO_AVATAR = "avatar"
+        const val TIPO_MOLDURA = "moldura"
+        const val TIPO_IDIOMA = "idioma"
+        const val TIPO_NOME_PERFIL = "nome_perfil"
+        const val TIPO_MARCAR_ASSISTIDO =
+            "marcar_assistido"
+        const val TIPO_MINHA_LISTA_ADD =
+            "minha_lista_add"
+        const val TIPO_MINHA_LISTA_REMOVE =
+            "minha_lista_remove"
     }
 }
 
