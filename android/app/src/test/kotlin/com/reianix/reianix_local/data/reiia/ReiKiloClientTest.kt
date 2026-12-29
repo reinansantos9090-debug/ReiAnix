@@ -3383,6 +3383,108 @@ class ReiKiloClientTest {
         )
     }
 
+    // Rei, print 11043 x 10971 perfeita:
+    // opiniao virou 3 frases de sinopse
+    // sem veredito; padrao e veredito
+    // direto + frase media + card.
+    @Test
+    fun padraoCurtoDireto10971Print11043() {
+        val witch11043 = "Witch Hat Atelier é " +
+            "um anime encantador que mistura " +
+            "magia e aventura de maneira " +
+            "criativa. A história segue Coco, " +
+            "uma jovem que descobre seu " +
+            "talento para a magia e se junta " +
+            "a um atelier de chapéus mágicos, " +
+            "explorando um mundo repleto de " +
+            "mistérios e desafios. Com sua " +
+            "arte detalhada e narrativa " +
+            "envolvente, o anime consegue " +
+            "cativar tanto os fãs de fantasia " +
+            "quanto os de slices of life."
+        assertTrue(
+            ReiKiloClient.opiniaoSemVeredito(
+                "Witch Hat Atelier é bom",
+                witch11043,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                witch11043,
+                "Witch Hat Atelier é bom",
+            ),
+        )
+        val horimiya11043 = "Horimiya é um " +
+            "anime que apresenta uma " +
+            "abordagem muito interessante ao " +
+            "gênero de romance, mostrando " +
+            "como as relações entre os " +
+            "personagens se desenvolvem de " +
+            "maneira natural e autêntica. A " +
+            "história segue a vida de Hori e " +
+            "Miyamura, dois estudantes do " +
+            "ensino médio que, apesar de suas " +
+            "aparências iniciais, têm " +
+            "personalidades e vidas mais " +
+            "complexas do que aparentam, o " +
+            "que torna o anime muito " +
+            "atraente para os fãs de " +
+            "histórias de relacionamento e " +
+            "desenvolvimento de personagens."
+        assertTrue(
+            ReiKiloClient.respostaLongaDemais(
+                "e horimiya?", horimiya11043,
+            ),
+        )
+        val perfeita10971 = "É bom, sim. " +
+            "Witch Hat Atelier traz um clima " +
+            "delicado de magia e descoberta, " +
+            "com traços detalhados e foco no " +
+            "aprendizado da protagonista, o " +
+            "que agrada quem gosta de " +
+            "fantasia mais calma e criativa."
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                perfeita10971,
+                "Witch Hat Atelier é bom " +
+                    "mesmo ou é ruim?",
+            ),
+        )
+        // Sinopse pedida pode ter 3 frases.
+        assertFalse(
+            ReiKiloClient.respostaLongaDemais(
+                "me conta a sinopse de Horimiya",
+                horimiya11043,
+            ),
+        )
+        // Papeis gratis: so o fato, sem
+        // info desnecessaria nem plataforma.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Sim, todos os papéis de " +
+                    "parede, avatares e itens " +
+                    "exclusivos do ReiAnix são " +
+                    "gratuitos. Não há coleção " +
+                    "temática de anime nem itens " +
+                    "pagos na plataforma.",
+                "todos os papéis de parede e " +
+                    "avatares no ReiAnix são " +
+                    "grátis?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim: papéis de " +
+                    "parede, avatares e itens " +
+                    "exclusivos do ReiAnix são " +
+                    "todos gratuitos.",
+                "todos os papéis de parede e " +
+                    "avatares no ReiAnix são " +
+                    "grátis?",
+            ),
+        )
+    }
+
     // Rei, print 10971 x Nyx: pediu 4 de
     // comedia romantica, texto explicou 3
     // em 3 frases longas ("esses tres") e

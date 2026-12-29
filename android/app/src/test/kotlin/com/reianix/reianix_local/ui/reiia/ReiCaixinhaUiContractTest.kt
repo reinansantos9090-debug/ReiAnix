@@ -89,6 +89,18 @@ class ReiCaixinhaUiContractTest {
     }
 
     @Test
+    fun `cabecalho do Rei sem build nem numero`() {
+        // Rei: fica so Rei / Assistente do
+        // ReiAnix ao lado do icone.
+        val fonte = tela()
+        assertFalse(
+            "build no cabecalho do Rei",
+            fonte.contains("· build "),
+        )
+        assertTrue(fonte.contains("reiia_subtitle"))
+    }
+
+    @Test
     fun `chip renderizado e pequeno`() {
         val fonte = tela()
         val bloco = janela(fonte, "message.chips")
