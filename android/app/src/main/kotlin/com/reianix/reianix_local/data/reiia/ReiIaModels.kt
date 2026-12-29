@@ -603,6 +603,10 @@ data class ReiIaMessage(
     /** Acao real preparada aguardando
      * confirmacao do usuario na tela. */
     val acaoPreparada: ReiAcaoPreparada? = null,
+    /** Cards de wallpaper/avatar/moldura. */
+    val personalizacaoCards:
+        List<ReiSabeTudo.CardPersonalizacao> =
+        emptyList(),
 )
 
 data class ReiIaReply(
@@ -633,6 +637,10 @@ data class ReiIaReply(
     /** Acao real preparada (favoritar etc.):
      * so executa apos confirmacao na tela. */
     val acaoPreparada: ReiAcaoPreparada? = null,
+    /** Cards de wallpaper/avatar/moldura. */
+    val personalizacaoCards:
+        List<ReiSabeTudo.CardPersonalizacao> =
+        emptyList(),
 )
 
 /** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */
