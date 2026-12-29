@@ -492,6 +492,16 @@ object ReiSabeTudo {
     ): String? {
         val q = norm(pergunta)
         if (q.isBlank()) return null
+        // Recomendacao usando a biblioteca/
+        // favoritos como fonte nao e pergunta
+        // de dado: segue o fluxo de sempre.
+        if (tem(
+                q, "recomenda", "recomendar",
+                "indica", "indicar", "sugere",
+                "sugerir", "parecido com",
+                "parecidos com",
+            )
+        ) return null
         return when {
             tem(
                 q, "meu nome", "minha bio",
