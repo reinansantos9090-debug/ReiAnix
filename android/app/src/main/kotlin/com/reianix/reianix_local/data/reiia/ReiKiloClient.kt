@@ -642,42 +642,104 @@ object ReiKiloClient {
             "um app Android nativo de " +
             "biblioteca e player local de " +
             "anime: organiza e reproduz " +
-            "vídeos que já estão no aparelho; " +
+            "vídeos que já estão no aparelho, " +
+            "adicionando pastas do celular; " +
             "não é streaming, não tem " +
             "catálogo online de episódios, " +
             "não baixa episódios nem " +
             "legendas. Tradução do " +
-            "aplicativo: 30 idiomas. " +
+            "aplicativo: 30 idiomas " +
+            "(português do Brasil, inglês, " +
+            "espanhol, russo, japonês, " +
+            "alemão, coreano, chinês " +
+            "simplificado, italiano, " +
+            "francês, indonésio, polonês, " +
+            "turco, vietnamita, norueguês, " +
+            "tailandês, ucraniano, filipino, " +
+            "holandês, romeno, tcheco, sueco, " +
+            "hindi, bengali, finlandês, " +
+            "grego, malaio, húngaro, " +
+            "dinamarquês e búlgaro), " +
+            "trocável nos ajustes e pelo Rei " +
+            "no chat com confirmação. " +
             "Metadados e capas vêm " +
             "principalmente do AniList, com " +
-            "Kitsu complementar. Tem " +
-            "favoritos/Minha Lista, " +
-            "histórico, continuar assistindo, " +
-            "busca na biblioteca local, " +
-            "legendas embutidas ou locais, " +
-            "temas claro/escuro e transmitir " +
+            "Kitsu complementar. Telas e " +
+            "funções: início com continuar " +
+            "assistindo e destaques da " +
+            "biblioteca, biblioteca com busca " +
+            "e pastas, detalhes do anime com " +
+            "episódios e progresso, player " +
+            "local com retomada, velocidade " +
+            "de 0,5x a 2x, autoplay do " +
+            "próximo episódio, timer de sono " +
+            "e legendas embutidas ou locais, " +
+            "Minha Lista/favoritos, coleções " +
+            "pessoais, listas de " +
+            "acompanhamento (quero assistir, " +
+            "assistindo, concluído, pausado, " +
+            "abandonado), nota pessoal, " +
+            "cenas favoritas salvas no " +
+            "player, histórico, perfil com " +
+            "nome, bio, avatar, moldura, " +
+            "estatísticas e conquistas do " +
+            "colecionador com nível e XP, " +
+            "temas claro/escuro, transmitir " +
             "o arquivo local pra TV na rede " +
-            "local. Player: retomada de " +
-            "progresso, velocidade de 0,5x a " +
-            "2x, autoplay do próximo episódio " +
-            "e timer de sono. Rei: mascote e " +
+            "local e ajustes de aparência, " +
+            "biblioteca, player, gestos, " +
+            "áudio/legenda, metadados/capas " +
+            "e idioma. Rei online: com " +
+            "consentimento, a pergunta vai a " +
+            "provedores de IA externos numa " +
+            "corrida e a primeira resposta " +
+            "válida vence; biblioteca, " +
+            "histórico, perfil e arquivos " +
+            "não saem do aparelho, e o " +
+            "interruptor Rei online fica em " +
+            "Configurações, em Metadados e " +
+            "Capas; desligado ou recusado, " +
+            "quem responde é o Rei local no " +
+            "aparelho. Rei: mascote e " +
             "assistente virtual criado pela " +
             "equipe do ReiAnix; recomenda, " +
-            "opina, explica anime e consulta " +
-            "biblioteca e catálogo; só " +
-            "executa favoritar/desfavoritar " +
-            "da biblioteca e guardar/esquecer " +
-            "memória com confirmação da " +
-            "pessoa; não troca papel de " +
-            "parede nem avatar por você, " +
-            "não assiste junto, não " +
-            "fala em voz alta, não notifica " +
-            "nem sincroniza memória entre " +
+            "opina, explica anime, consulta " +
+            "biblioteca e catálogo e responde " +
+            "sobre o app e sobre os dados do " +
+            "usuário no aplicativo com o dado " +
+            "real do aparelho. Poderes do Rei " +
+            "no chat, só quando pedem e com " +
+            "confirmação ou toque no card: " +
+            "trocar wallpaper, avatar e " +
+            "moldura por cards com os presets " +
+            "reais (pedir sem especificar " +
+            "mostra Wallpaper/Avatar/Moldura, " +
+            "\"tem mais\" mostra outros sem " +
+            "repetir), trocar o idioma do " +
+            "app, marcar episódio da " +
+            "biblioteca como assistido, trocar " +
+            "o nome do perfil, adicionar ou " +
+            "tirar da Minha Lista e " +
+            "favoritar/desfavoritar, além de " +
+            "guardar/esquecer memória com " +
+            "confirmação. O Rei não muda pelo " +
+            "chat tema claro/escuro, " +
+            "notificação de novos episódios, " +
+            "autoplay ou velocidade do player, " +
+            "não abre nem toca anime, não " +
+            "muda status de acompanhamento " +
+            "nem nota pessoal, não muda " +
+            "tamanho da legenda nem timer de " +
+            "sono: isso fica nos ajustes e " +
+            "nas telas do app. Também não " +
+            "assiste junto, não fala em voz " +
+            "alta, não notifica nem " +
+            "sincroniza memória entre " +
             "celulares. Não tem jogos, " +
             "livros, pedidos nem compras: " +
             "sem compras, os papéis de " +
-            "parede, avatares e itens " +
-            "exclusivos do ReiAnix são " +
+            "parede, avatares, molduras e " +
+            "itens exclusivos do ReiAnix são " +
             "todos gratuitos. Sobre eles, " +
             "só afirme que são gratuitos; " +
             "nome de item do app, como " +
