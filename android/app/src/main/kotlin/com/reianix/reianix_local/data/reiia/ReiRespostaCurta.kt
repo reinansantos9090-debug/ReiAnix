@@ -371,6 +371,12 @@ object ReiRespostaCurta {
         }
         var fim = depois.length
         for (corte in listOf(
+            // Instrucao do turno colada depois
+            // da pergunta nao e fala da pessoa:
+            // validador nao pode ler "vale a
+            // pena" da instrucao como pedido.
+            "\n\nResponda direto",
+            "\nResponda direto",
             "\n\nDados de ferramenta",
             "\nDados de ferramenta",
             "\n\nDados por item",

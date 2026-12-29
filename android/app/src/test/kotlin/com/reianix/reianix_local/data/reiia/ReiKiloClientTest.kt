@@ -3450,6 +3450,21 @@ class ReiKiloClientTest {
                     "mesmo ou é ruim?",
             ),
         )
+        // Factual com instrucao do turno
+        // colada: "vale a pena" da
+        // instrucao nao vira pedido de
+        // opiniao nem exige veredito.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Horimiya tem 13 episódios.",
+                "Pergunta atual: quantos " +
+                    "episódios tem Horimiya?\n\n" +
+                    "Responda direto como Rei. " +
+                    "Opiniao: veredito direto; " +
+                    "vale a pena so se " +
+                    "perguntarem isso.",
+            ),
+        )
         // Sinopse pedida pode ter 3 frases.
         assertFalse(
             ReiKiloClient.respostaLongaDemais(

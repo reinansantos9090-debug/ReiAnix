@@ -1319,10 +1319,30 @@ draft = ""
                                             )
                                     }?.firstOrNull()
                                         ?: break
+                                if (enriched.gone) {
+                                    break
+                                }
                                 if (enriched ==
-                                    originalEtapa ||
-                                    enriched.gone
+                                    originalEtapa
                                 ) {
+                                    // Placeholder sem
+                                    // capa nao encerra
+                                    // na etapa 1: tenta
+                                    // de novo na etapa
+                                    // 2 dentro da
+                                    // janela (print
+                                    // 11043 Witch sem
+                                    // capa).
+                                    if (etapa == 1 &&
+                                        enriched.coverUrl ==
+                                        null &&
+                                        enriched.coverUrls
+                                            .isEmpty() &&
+                                        enriched.coverPath
+                                            .isNullOrBlank()
+                                    ) {
+                                        continue
+                                    }
                                     break
                                 }
                                 // Patch sem guarda de
