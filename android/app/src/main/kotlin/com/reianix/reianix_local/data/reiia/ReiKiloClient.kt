@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; fato da ficha direto, sem não sei nem suporte; fora dela, admita. Português, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral sem explicar título a título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; se a pessoa corrigir você e a correção bater com a ficha, aceite na hora com desculpa leve e corrija curto, sem repetir recusa anterior nem teimar. Não invente nem repita cards. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; fato da ficha direto, sem não sei nem suporte; fora dela, admita. Português, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 se difícil, sinopse ou final. Opinião: veredito primeiro, justificativa depois. Sentido exato, varie a abertura pela qualidade, sem molde nem exagero: bom, ótimo, muito bom, perfeito, excelente; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral sem explicar título a título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve; se corrigirem você conforme a ficha, aceite na hora com desculpa leve e corrija curto, sem teimar. Não invente nem repita cards. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -4358,11 +4358,13 @@ object ReiKiloClient {
 
     /** Abertura fora do sentido da
      * pergunta (Rei, print 10964):
-     * "Vale a pena, sim" so se
-     * perguntaram vale a pena; "E bom,
-     * sim" so se perguntaram e bom;
-     * comparacao nunca abre vale a pena
-     * nem e bom sem perguntarem.
+     * Vale a pena so se perguntaram;
+     * veredito de qualidade (bom, otimo,
+     * muito bom, perfeito, excelente) so
+     * se perguntaram qualidade, variando
+     * a abertura sem molde fixo;
+     * comparacao nunca abre assim sem
+     * perguntarem.
      * Nao e descarte seco: vira reserva
      * e o proximo modelo assume; sem
      * nada melhor, a reserva sai.
@@ -4393,17 +4395,33 @@ object ReiKiloClient {
         ).any { it in q }
         val pediuBom = listOf(
             "e bom", "eh bom", "e boa",
-            "eh boa",
+            "eh boa", "e muito bom",
+            "e muito boa", "e otimo",
+            "e otima", "eh otimo",
+            "eh otima", "e excelente",
+            "e perfeito", "e perfeita",
         ).any { it in q }
         val abreVale = listOf(
             "vale a pena", "nao vale a pena",
             "vale sim", "compensa, sim",
             "compensa sim", "nao compensa",
         ).any { t.startsWith(it) }
+        // Variacoes boas de abertura sao
+        // bem-vindas no sentido certo; fora
+        // dele, caem igual ao molde antigo.
         val abreBom = listOf(
             "e bom", "e boa", "nao e bom",
             "nao e boa", "e muito bom",
-            "e muito boa",
+            "e muito boa", "e otimo",
+            "e otima", "e excelente",
+            "e perfeito", "e perfeita",
+            "ele e bom", "ele e muito bom",
+            "ele e otimo", "ele e excelente",
+            "ele e perfeito", "ela e boa",
+            "ela e muito boa", "ela e otima",
+            "ela e excelente", "ela e perfeita",
+            "acho otimo", "acho excelente",
+            "acho perfeito",
         ).any { t.startsWith(it) }
         // Molde de recomendacao fora de
         // recomendacao tambem e abertura
@@ -4665,7 +4683,7 @@ object ReiKiloClient {
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
         ).removePrefix("**").trimStart()
-        if (t.isBlank() || t.length >= 14) {
+        if (t.isBlank() || t.length >= 18) {
             return false
         }
         val pediuVale = listOf(
@@ -4674,12 +4692,23 @@ object ReiKiloClient {
         ).any { it in q }
         val pediuBom = listOf(
             "e bom", "eh bom", "e boa",
+            "eh boa", "e muito bom",
+            "e muito boa", "e otimo",
+            "e otima", "e excelente",
+            "e perfeito", "e perfeita",
         ).any { it in q }
+        val aberturasBom = listOf(
+            "e bom", "e boa", "e muito bom",
+            "e muito boa", "e otimo",
+            "e otima", "e excelente",
+            "e perfeito", "e perfeita",
+            "ele e otimo", "ele e excelente",
+            "ela e otima", "ela e excelente",
+        )
         return (!pediuVale &&
             "vale a pena".startsWith(t)) ||
             (!pediuBom &&
-                ("e bom".startsWith(t) ||
-                    "e boa".startsWith(t)))
+                aberturasBom.any { it.startsWith(t) })
     }
 
     /** Parcial que pode vencer a corrida de
