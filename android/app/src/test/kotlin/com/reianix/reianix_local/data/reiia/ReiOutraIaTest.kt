@@ -61,7 +61,7 @@ class ReiOutraIaTest {
         )
         // Receita Nyx: markdown so negrito
         // no titulo (marcador do card).
-        assertTrue(p.contains("Markdown só **negrito no título**"))
+        assertTrue(p.contains("**negrito só em nome de anime**"))
         assertFalse(p.contains("Markdown suportado"))
         assertFalse(
             p.contains("sem alternativa que não"),
