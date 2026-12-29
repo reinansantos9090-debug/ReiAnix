@@ -1360,6 +1360,12 @@ object ReiKiloClient {
                                 ) ||
                                     recomendacaoForaDoPedido(
                                         clean, limpo,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
+                                        clean, evento.texto,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
+                                        clean, limpo,
                                     )
                             if (vazou || capacidadeFalsa ||
                                 escolheuLado ||
@@ -4265,6 +4271,10 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (recomendacaoRepetiuMostrados(
+                pergunta, limpo,
+            )
+        ) return false
         return !inglesObvio(limpo)
     }
 
@@ -4664,6 +4674,64 @@ object ReiKiloClient {
         ).count { it.isNotBlank() }
         return (frases > 2 && t.length > 380) ||
             t.length > 560
+    }
+
+    /** Recomendacao repetida (Rei, print
+     * 10971 x Nyx): mesmo pedido de genero
+     * nao entrega o mesmo conjunto. A
+     * instrucao do turno lista os titulos
+     * ja mostrados; candidato com metade
+     * ou mais dos titulos em negrito
+     * repetidos descarta e o proximo
+     * modelo varia. Um repetido isolado
+     * no meio de conjunto novo passa. */
+    fun recomendacaoRepetiuMostrados(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val prompt = ReiRespostaCurta.norm(
+            pergunta.orEmpty(),
+        )
+        val inicio = "titulos ja mostrados nesta " +
+            "conversa, nao repita nenhum " +
+            "deles havendo outro bom do " +
+            "genero pedido: "
+        val fim = " fim dos ja mostrados."
+        val comeco = prompt.indexOf(inicio)
+        if (comeco < 0) return false
+        val resto = prompt.substring(
+            comeco + inicio.length,
+        )
+        val corte = resto.indexOf(fim)
+        if (corte < 0) return false
+        val evitados = resto.substring(0, corte)
+            .split("|")
+            .map { it.trim() }
+            .filter { it.length >= 3 }
+            .distinct()
+        if (evitados.isEmpty()) return false
+        val negritos = Regex(
+            "\\*\\*([^*\\n]{2,90})\\*\\*",
+        ).findAll(texto.orEmpty())
+            .map {
+                ReiRespostaCurta.norm(
+                    it.groupValues[1],
+                )
+            }
+            .filter { it.isNotBlank() }
+            .distinct().toList()
+        if (negritos.size < 2) return false
+        val repetidos = negritos.count { titulo ->
+            evitados.any { evitado ->
+                titulo == evitado ||
+                    (titulo.length >= 6 &&
+                        evitado.contains(titulo)) ||
+                    (evitado.length >= 6 &&
+                        titulo.contains(evitado))
+            }
+        }
+        return repetidos >= 2 &&
+            repetidos * 2 >= negritos.size
     }
 
     /** Parcial ainda e prefixo de
