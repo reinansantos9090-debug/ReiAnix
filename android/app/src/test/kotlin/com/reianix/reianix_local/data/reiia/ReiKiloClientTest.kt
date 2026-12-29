@@ -123,13 +123,13 @@ class ReiKiloClientTest {
         assertTrue(prompt.contains("sem mostrar raciocínio, planejamento"))
         assertFalse(prompt.contains("Markdown suportado"))
         assertTrue(prompt.contains("geralmente 2 frases médias"))
-        assertTrue(prompt.contains("Veredito direto já na primeira frase"))
-        assertTrue(prompt.contains("se você gosta de..."))
-        assertTrue(prompt.contains("Negativo suavizado"))
+        assertTrue(prompt.contains("Opinião: veredito na primeira frase"))
+        assertFalse(prompt.contains("se você gosta de..."))
+        assertTrue(prompt.contains("Negativo factual"))
         assertTrue(prompt.contains("Factual: dado primeiro"))
-        assertTrue(prompt.contains("\"Que tal X, Y e Z?\""))
+        assertFalse(prompt.contains("Que tal X, Y e Z"))
         assertTrue(prompt.contains("cumprindo restrições"))
-        assertTrue(prompt.contains("sem repetir cumprimentos nem card"))
+        assertTrue(prompt.contains("sem repetir card mostrado"))
         assertTrue(prompt.contains("correção leve, sem bronca"))
     }
 
@@ -807,7 +807,7 @@ class ReiKiloClientTest {
         // Prompt obriga so verdade confirmada
         // e identidade so com anime.
         val prompt = ReiKiloClient.SYSTEM_PROMPT
-        assertTrue(prompt.contains("ajuda só com anime"))
+        assertFalse(prompt.contains("ajuda só com anime"))
         assertTrue(
             prompt.contains(
                 "Sobre Rei/ReiAnix, só verdade " +
@@ -815,7 +815,7 @@ class ReiKiloClientTest {
             ),
         )
         assertTrue(
-            prompt.contains("nunca invente função"),
+            prompt.contains("sem inventar função"),
         )
         assertTrue(
             prompt.contains(
@@ -2805,6 +2805,121 @@ class ReiKiloClientTest {
             ReiKiloClient.emCooldown(
                 kilo(ReiKiloClient.MODELS[0]),
                 agora + 29 * 60_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun vazamentoParcialPrintIdiomas10971() {
+        val pergunta = "o ReiAnix tem tradução " +
+            "pra quantos idiomas no total?"
+        val vazado = "ção. Use \"É 30 idiomas.\" " +
+            "Good. É 30 idiomas. A tradução " +
+            "está disponível em 30 idiomas " +
+            "diferentes no aplicativo."
+        assertTrue(ReiKiloClient.vazamentoMeta(vazado))
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "ção. Use \"É 30 idiomas.\" Good.",
+                pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(vazado),
+                pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                vazado, pergunta = pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "É 30 idiomas no aplicativo.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Use \"good morning\" para " +
+                    "cumprimentar de manhã.",
+            ),
+        )
+    }
+
+    @Test
+    fun identidadeSomenteFraseExataPrint10971() {
+        val pergunta = "quem é você quem criou voce?"
+        val exata = "Eu sou o Rei, o mascote e " +
+            "assistente virtual do ReiAnix, " +
+            "fui criado pela equipe do " +
+            "ReiAnix para ajudar você com " +
+            "tudo o que precisar por aqui."
+        val continuou = exata + " Sinto que fui " +
+            "feito pra ser seu companheiro " +
+            "paciente e acolhedor, porque meus " +
+            "papéis incluem recomendar animes, " +
+            "consultar a biblioteca e guiar " +
+            "suas escolhas, sem correr para " +
+            "telas externas. É isso mesmo, " +
+            "Rei – sempre pronto quando você " +
+            "pedir."
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                exata, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                continuou, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                continuou, pergunta,
+            ),
+        )
+    }
+
+    @Test
+    fun longaSoQuandoPedirExplicar() {
+        val longa = "Frase um com bastante " +
+            "conteudo pra encher a resposta " +
+            "sem necessidade nenhuma aqui. " +
+            "Frase dois continua enrolando " +
+            "com mais detalhe que ninguem " +
+            "pediu nesta conversa agora. " +
+            "Frase tres segue no mesmo ritmo " +
+            "longo e cansativo pra leitura. " +
+            "Frase quatro fecha o textao sem " +
+            "ter sido pedida por ninguem. " +
+            "Frase cinco ainda insiste em " +
+            "continuar falando sem parar."
+        assertTrue(
+            ReiKiloClient.respostaLongaDemais(
+                "Horimiya é bom?", longa,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.respostaLongaDemais(
+                "explica detalhado Horimiya",
+                longa,
+            ),
+        )
+    }
+
+    @Test
+    fun fichaPrecisaSemIndicarAnime() {
+        assertFalse(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "você pode me indicar um anime?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "o ReiAnix tem quantos idiomas?",
             ),
         )
     }

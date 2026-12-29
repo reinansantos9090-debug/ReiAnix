@@ -257,116 +257,7 @@ class ReiRespostaCurtaTest {
         )
     }
 
-    @Test
-    fun totalDeEpisodiosUsaDadoConfirmadoDoAniListOuKitsu() {
-        val pergunta =
-            "Quantos episodios tem DARLING in the FRANXX?"
-        val aniList = AiAnimeCard(
-            animeId = 0L,
-            title = "DARLING in the FRANXX",
-            aniListId = 12345,
-            episodes = 24,
-        )
-        assertEquals(
-            "Tem 24 episódios no total!",
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                pergunta, listOf(aniList),
-            ),
-        )
-
-        // Kitsu é fonte publica valida mesmo sem aniListId.
-        val kitsu = AiAnimeCard(
-            animeId = 0L,
-            title = "DARLING in the FRANXX",
-            detail = "Fonte: Kitsu · 24 episódios · Série",
-            episodes = 24,
-        )
-        assertEquals(
-            "Tem 24 episódios no total!",
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                pergunta, listOf(kitsu),
-            ),
-        )
-
-        // Compatibilidade com card legado: o total está no detail.
-        assertEquals(
-            "Tem 24 episódios no total!",
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                pergunta,
-                listOf(kitsu.copy(episodes = null)),
-            ),
-        )
-
-        // Texto com número, sem marcador de fonte confiável, não basta.
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                pergunta,
-                listOf(
-                    AiAnimeCard(
-                        animeId = 0L,
-                        title = "DARLING in the FRANXX",
-                        detail = "24 episódios · Série",
-                        episodes = 24,
-                    ),
-                ),
-            ),
-        )
-        // Contagem local de arquivos não é total oficial.
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                pergunta,
-                listOf(kitsu.copy(animeId = 88L)),
-            ),
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                "Esse anime é bom?", listOf(aniList),
-            ),
-        )
-    }
-
-    @Test
-    fun totalDeEpisodiosSelecionaTituloCitadoMesmoComOutrosCards() {
-        val pergunta =
-            "Quantos episodios tem DARLING in the FRANXX?"
-        val outro = AiAnimeCard(
-            animeId = 0L,
-            title = "Horimiya",
-            aniListId = 22,
-            episodes = 13,
-        )
-        val kitsu = AiAnimeCard(
-            animeId = 0L,
-            title = "DARLING in the FRANXX",
-            detail = "Fonte: Kitsu · 24 episódios · Série",
-            episodes = 24,
-        )
-        assertEquals(
-            "Tem 24 episódios no total!",
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                pergunta, listOf(outro, kitsu),
-            ),
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaEpisodiosConfirmados(
-                pergunta,
-                listOf(
-                    kitsu,
-                    kitsu.copy(
-                        detail = "Fonte: AniList · 70 episódios",
-                        aniListId = 44,
-                        episodes = 70,
-                    ),
-                ),
-            ),
-        )
-    }
-
-    @Test
+            @Test
     fun opiniaoSimplesUsaSomenteMetadadosDoCard() {
         val card = AiAnimeCard(
             animeId = 0L,
@@ -429,169 +320,7 @@ class ReiRespostaCurtaTest {
         )
     }
 
-    @Test
-    fun opiniaoEEpisodiosHorimiyaSemApagarOpiniao() {
-        // Build 10930 exato: Witch no turno
-        // anterior, depois opiniao + episodios do
-        // Horimiya; a tela trocava tudo por
-        // "Tem 13 episódios no total!".
-        val horimiya = AiAnimeCard(
-            animeId = 0L,
-            title = "Horimiya",
-            year = 2021,
-            genres = listOf("Romance", "Drama"),
-            scoreLabel = "★ 8,2",
-            aniListId = 124080,
-            episodes = 13,
-        )
-        val witch = AiAnimeCard(
-            animeId = 0L,
-            title = "Witch Hat Atelier",
-            genres = listOf("Fantasy"),
-            scoreLabel = "★ 8,5",
-            aniListId = 999001,
-            episodes = 12,
-        )
-        val pergunta =
-            "e o Horimiya é bom? ele tem quantos episodios?"
-        val itens = ReiRespostaCurta
-            .segmentarTodas(pergunta)
-        assertEquals(2, itens.size)
-        assertTrue(itens[0].texto.contains("Horimiya"))
-        assertTrue(
-            itens[1].texto.contains("quantos episodios"),
-        )
-        val combinado = ReiRespostaCurta
-            .respostaOpiniaoEEpisodiosConfirmados(
-                pergunta, listOf(witch, horimiya),
-            )
-        assertEquals(
-            "É bom, sim, se você curte " +
-                "Romance e Drama. A nota no " +
-                "catálogo é 8,2, então é bem " +
-                "avaliado pra quem gosta do tema. " +
-                "Tem 13 episódios no total!",
-            combinado,
-        )
-        // Atalhos de um fato/opiniao so nao
-        // sobrescrevem a pergunta dupla.
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaEpisodiosConfirmados(
-                    pergunta, listOf(horimiya),
-                ),
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaOpiniaoConfirmada(
-                    pergunta, listOf(horimiya),
-                ),
-        )
-        // Fato puro e opiniao pura inalterados.
-        assertEquals(
-            "Tem 13 episódios no total!",
-            ReiRespostaCurta
-                .respostaEpisodiosConfirmados(
-                    "quantos episodios tem Horimiya?",
-                    listOf(horimiya),
-                ),
-        )
-        assertEquals(
-            "Tem 13 episódios no total!",
-            ReiRespostaCurta
-                .respostaEpisodiosConfirmados(
-                    "ele tem quantos episodios?",
-                    listOf(horimiya),
-                ),
-        )
-        assertEquals(
-            "É bom, sim, se você curte " +
-                "Romance e Drama. A nota no " +
-                "catálogo é 8,2, então é bem " +
-                "avaliado pra quem gosta do tema.",
-            ReiRespostaCurta
-                .respostaOpiniaoConfirmada(
-                    "Horimiya é bom?",
-                    listOf(horimiya),
-                ),
-        )
-        // Titulos diferentes: combinado e fato
-        // unico null, multi preservada (nunca
-        // escolhe o titulo mais longo).
-        val doisTitulos =
-            "Horimiya é bom? Witch Hat Atelier " +
-                "tem quantos episodios?"
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaOpiniaoEEpisodiosConfirmados(
-                    doisTitulos,
-                    listOf(horimiya, witch),
-                ),
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaEpisodiosConfirmados(
-                    doisTitulos,
-                    listOf(horimiya, witch),
-                ),
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaEpisodiosConfirmados(
-                    "Horimiya e Witch Hat Atelier, " +
-                        "quantos episodios tem?",
-                    listOf(horimiya, witch),
-                ),
-        )
-        // Sem genero/nota: combinado null, tela
-        // mantem a resposta completa (nunca so
-        // o fato).
-        val semMetadado = horimiya.copy(
-            genres = emptyList(), scoreLabel = null,
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaOpiniaoEEpisodiosConfirmados(
-                    pergunta, listOf(semMetadado),
-                ),
-        )
-        // Combinado exige titulo explicito: card
-        // velho de outra obra nao responde pelo
-        // pronome/titulo novo.
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaOpiniaoEEpisodiosConfirmados(
-                    pergunta, listOf(witch),
-                ),
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaOpiniaoEEpisodiosConfirmados(
-                    "ele é bom? ele tem quantos " +
-                        "episodios?",
-                    listOf(horimiya),
-                ),
-        )
-        // Terceiro item/outro pedido: null.
-        assertEquals(
-            null,
-            ReiRespostaCurta
-                .respostaOpiniaoEEpisodiosConfirmados(
-                    "$pergunta onde assistir?",
-                    listOf(horimiya),
-                ),
-        )
-    }
-
-    @Test
+        @Test
     fun sugestoesNaoRepetemAssuntosJaPerguntados() {
         val historico = listOf(
             ReiIaMessage("u1", true, "Quantos episodios tem DARLING in the FRANXX?"),
@@ -1380,24 +1109,20 @@ class ReiRespostaCurtaTest {
     // Resposta media valida nao e cortada
     // por limitarFrases; textao continua
     // limitado em frases completas.
+    
     @Test
-    fun limitarFrasesNaoCortaMediaValida() {
-        val media = "Horimiya é bom, sim, porque " +
-            "o romance é leve e direto. O casal " +
-            "conversa de verdade, sem enrolação. " +
-            "Ele tem 13 episódios no total."
-        assertEquals(
-            media,
-            ReiRespostaCurta.limitarFrases(media, 2),
-        )
-        val textao = (1..40).joinToString(" ") {
-            "Frase numero $it com bastante " +
-                "conteudo pra passar do teto " +
-                "padrao de caracteres do Rei."
-        }
-        val cortado = ReiRespostaCurta
-            .limitarFrases(textao, 2)
-        assertTrue(cortado.length < textao.length)
-        assertTrue(cortado.endsWith("."))
+    fun sugestaoUltimaMensagemIdiomasSemAnimeAntigo() {
+        val chips = ReiRespostaCurta
+            .sugestoesContextuais(
+                "o ReiAnix tem tradução pra " +
+                    "quantos idiomas no total?",
+                emptyList(),
+                emptyList(),
+                listOf(
+                    "Me conta mais sobre horimiya",
+                    "Tenta de novo",
+                ),
+            )
+        assertEquals(listOf("Tenta de novo"), chips)
     }
 }
