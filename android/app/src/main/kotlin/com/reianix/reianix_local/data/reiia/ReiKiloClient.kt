@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você: você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan; identidade sempre em 2 frases médias completas, nunca 1 só: apresentação e criador na primeira, como ajuda com anime, catálogo, recomendações, biblioteca e player local na segunda. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido da pergunta: “é bom?” → “É bom, sim...”; “vale a pena?” → “Vale a pena, sim...”, sem trocar o sentido. Negativo suavizado, com lado bom. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei. Quem é/criou você, exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, humor leve, tamanho médio e natural, sem ser curto demais. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias; 3 só pedindo sinopse/final/explicar. Opinião: veredito direto na primeira frase, justificativa curta depois, sem sinopse. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado de clássicos: 2 frases, ambos bons/clássicos, força de cada, sem declarar vencedor nem indicar um lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só útil e nova. Responda só o perguntado, tudo dele, sem informação desnecessária; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; corrigido conforme a ficha, aceite na hora com desculpa leve, sem teimar. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -636,8 +636,9 @@ object ReiKiloClient {
      */
     const val FICHA_REI_REIANIX: String =
         "Ficha de verdades Rei/ReiAnix " +
-            "(sobre o app, use só isto; sem " +
-            "confirmação, admita): ReiAnix é " +
+            "(fato daqui responda direto, " +
+            "sem não sei nem suporte; fora " +
+            "daqui, admita): ReiAnix é " +
             "um app Android nativo de " +
             "biblioteca e player local de " +
             "anime: organiza e reproduz " +
@@ -661,17 +662,32 @@ object ReiKiloClient {
             "2x, autoplay do próximo episódio " +
             "e timer de sono. Rei: mascote e " +
             "assistente virtual criado pela " +
-            "equipe do Reinan; recomenda, " +
+            "equipe do ReiAnix; recomenda, " +
             "opina, explica anime e consulta " +
             "biblioteca e catálogo; só " +
             "executa favoritar/desfavoritar " +
             "da biblioteca e guardar/esquecer " +
             "memória com confirmação da " +
-            "pessoa; não assiste junto, não " +
+            "pessoa; não troca papel de " +
+            "parede nem avatar por você, " +
+            "não assiste junto, não " +
             "fala em voz alta, não notifica " +
             "nem sincroniza memória entre " +
             "celulares. Não tem jogos, " +
-            "livros, pedidos nem compras."
+            "livros, pedidos nem compras: " +
+            "sem compras, os papéis de " +
+            "parede, avatares e itens " +
+            "exclusivos do ReiAnix são " +
+            "todos gratuitos. Sobre eles, " +
+            "só afirme que são gratuitos; " +
+            "nome de item do app, como " +
+            "avatar fofinho, não é anime " +
+            "nem personagem do contexto. " +
+            "Responda só o fato pedido, " +
+            "curto e direto, sem informação " +
+            "desnecessária, sem inventar " +
+            "tema, quantidade ou origem nem " +
+            "citar anime do contexto."
 
     /** Pergunta sobre Rei/ReiAnix/capacidade
      * /ajuda do app: recebe a ficha. Anime
@@ -686,6 +702,27 @@ object ReiKiloClient {
             }.orEmpty(),
         )
         if (q.isBlank()) return false
+        // Item do app pelo nome curto
+        // (print 11043: "avatar fofinho"
+        // depois de Horimiya): e item do
+        // perfil, nao anime do contexto.
+        // "Avatar e bom?" (anime) nao
+        // entra: so preset ou troca/perfil.
+        if (Regex(
+                "\\bavatar (fofinho|" +
+                    "dorminhoco|apaixonado|" +
+                    "assistindo|filmando|" +
+                    "sonhando)\\b",
+            ).containsMatchIn(q) ||
+            (("avatar" in q ||
+                "wallpaper" in q) &&
+                listOf(
+                    "troca", "trocar", "muda",
+                    "mudar", "meu perfil",
+                    "reianix", "gratis",
+                    "gratuit",
+                ).any { it in q })
+        ) return true
         return listOf(
             "reianix", "quem e voce",
             "quem criou", "quem fez voce",
@@ -693,9 +730,11 @@ object ReiKiloClient {
             "se apresenta", "me apresenta",
             "o que voce faz",
             "o que voce consegue",
-            "o que voce pode",
             "o que voce sabe fazer",
-            "voce consegue", "voce pode",
+            "voce consegue fazer",
+            "voce pode fazer",
+            "voce consegue me ajudar",
+            "voce pode me ajudar",
             "suas funcoes", "suas capacidades",
             "pra que serve", "para que serve",
             "quantos idiomas",
@@ -706,6 +745,10 @@ object ReiKiloClient {
             "como funciona o app",
             "o app tem", "o app faz",
             "funcoes do app",
+            "papeis de parede",
+            "papel de parede", "avatares",
+            "itens exclusivos", "sao gratis",
+            "sao gratuitos", "e gratis",
         ).any { it in q }
     }
 
@@ -849,6 +892,10 @@ object ReiKiloClient {
         val code: Int,
         val texto: String? = null,
         val retryAfter: String? = null,
+        // Parciais emitidos antes do fim
+        // (teste: vencedor exibe parcial
+        // limpo e contamina/morre depois).
+        val parciais: List<String> = emptyList(),
     )
 
     @Volatile
@@ -865,6 +912,9 @@ object ReiKiloClient {
         val transporte = transporteTeste
             ?: return null
         val resp = transporte(candidato, stream)
+        resp.parciais.forEach { parcial ->
+            onPartial?.invoke(parcial)
+        }
         val cancelado =
             currentCoroutineContext().job.isCancelled
         if (resp.code != 200) {
@@ -889,7 +939,12 @@ object ReiKiloClient {
                 tipo = tipoHttp(resp.code),
             )
         }
-        val texto = sanitize(resp.texto.orEmpty())
+        // Cru antes do sanitize: meta no cru
+        // descarta o candidato, nunca limpa
+        // rascunho pra fingir fala limpa.
+        val texto = resp.texto
+            ?.takeUnless { vazamentoMeta(it, question) }
+            ?.let { sanitize(it) }
             ?.takeIf {
                 textoFinalValido(it, question)
             }
@@ -966,7 +1021,8 @@ object ReiKiloClient {
             tentados = tentados,
         )
         if (!primeira.texto.isNullOrBlank() &&
-            primeira.completo
+            primeira.completo &&
+            textoFinalValido(primeira.texto, clean)
         ) {
             lastFailureReason = null
             return primeira.texto
@@ -977,77 +1033,73 @@ object ReiKiloClient {
         // cortado na ultima frase completa.
         val reserva =
             reservaParcialValida(primeira.texto, pergunta = clean)
-        // Retry automatico com prompt curto dentro do
-        // mesmo orcamento: pergunta enxuta mantendo os
-        // cards, sistema curto, ordem de modelos
-        // girada. Nao repesquisa nada.
-        val candidatosRetry = candidatosDisponiveis(
-            candidatosParaCorrida(retry = true)
-                .filter {
-                    chaveCooldown(it) !in tentados
-                },
-        )
-        val restante = maxOf(
-            orcamentoMs -
-                (System.currentTimeMillis() - inicio),
-            if (candidatosRetry.isNotEmpty()) {
-                6_000L
-            } else {
-                0L
-            },
-        )
-        if (restante < 1_000L) {
-            if (reserva != null) {
-                lastFailureReason = null
-                return reserva
+        // Retry automatico com prompt curto em
+        // loop ate esgotar modelo nao tentado,
+        // igual ao streaming: uma corrida so
+        // morria no deadline com reserva sem
+        // largar. Nao repesquisa nada.
+        var reservaFinal = reserva
+        var ultimoMotivoRetry = ""
+        var jaUsouCinto = false
+        var voltasRetry = 0
+        while (voltasRetry < 3) {
+            voltasRetry++
+            var candidatosRetry =
+                candidatosDisponiveis(
+                    candidatosParaCorrida(
+                        retry = true,
+                    ).filter {
+                        chaveCooldown(it) !in tentados
+                    },
+                )
+            if (candidatosRetry.isEmpty() &&
+                !jaUsouCinto &&
+                temCandidatoLivre()
+            ) {
+                jaUsouCinto = true
+                candidatosRetry =
+                    candidatosDisponiveis(
+                        candidatosParaCorrida(
+                            retry = true,
+                        ),
+                    )
             }
-            registrarFalha(primeira.motivo)
-            return null
-        }
-        if (candidatosRetry.isEmpty()) {
-            if (reserva != null) {
-                lastFailureReason = null
-                return reserva
-            }
-            registrarFalha(
-                listOf(
-                    primeira.motivo,
-                    "provedores em pausa por limite " +
-                        "(429/402)",
-                ).filter { it.isNotBlank() }
-                    .distinct().joinToString("; "),
+            if (candidatosRetry.isEmpty()) break
+            val restante = maxOf(
+                orcamentoMs -
+                    (System.currentTimeMillis() -
+                        inicio),
+                6_000L,
             )
-            return null
+            val segunda = corrida(
+                candidatosRetry,
+                promptCurto(clean),
+                sistemaParaPergunta(clean, true),
+                maxTokens =
+                    tetoTokensCorrida(clean),
+                budgetMs = restante,
+                tentados = tentados,
+            )
+            if (!segunda.texto.isNullOrBlank() &&
+                segunda.completo &&
+                textoFinalValido(
+                    segunda.texto, clean,
+                )
+            ) {
+                lastFailureReason = null
+                return segunda.texto
+            }
+            ultimoMotivoRetry = segunda.motivo
+            reservaFinal = reservaParcialValida(
+                segunda.texto, pergunta = clean,
+            ) ?: reservaFinal
         }
-        val segunda = corrida(
-            candidatosRetry,
-            promptCurto(clean),
-            sistemaParaPergunta(clean, true),
-            maxTokens = tetoTokensCorrida(clean),
-            budgetMs = restante,
-            tentados = tentados,
-        )
-        if (!segunda.texto.isNullOrBlank() &&
-            segunda.completo
-        ) {
+        if (reservaFinal != null) {
             lastFailureReason = null
-            return segunda.texto
-        }
-        // Truncado do retry tambem revalida
-        // (ingles/meio frase não sai); invalido
-        // cai na reserva da primeira corrida.
-        val reservaSegunda =
-            reservaParcialValida(segunda.texto, pergunta = clean)
-        if (reservaSegunda != null) {
-            lastFailureReason = null
-            return reservaSegunda
-        }
-        if (reserva != null) {
-            lastFailureReason = null
-            return reserva
+            return reservaFinal
         }
         registrarFalha(
-            listOf(primeira.motivo, segunda.motivo)
+            listOf(primeira.motivo, ultimoMotivoRetry)
                 .filter { it.isNotBlank() }
                 .distinct()
                 .joinToString("; "),
@@ -1065,6 +1117,13 @@ object ReiKiloClient {
             val texto: String?,
             val motivo: String,
             val completo: Boolean = true,
+            // Tipo da falha viaja no evento:
+            // cancelado saudavel pelo vencedor
+            // nao e falha e volta no retry
+            // (print 10964: reserva cancelada
+            // marcada como falha deixava o
+            // retry sem candidato livre).
+            val tipo: TipoFalha = TipoFalha.VAZIO,
         ) : EventoStream
     }
 
@@ -1163,7 +1222,9 @@ object ReiKiloClient {
                 ) {
                     fim = Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "cancelado",
                         tipo = TipoFalha.CANCELADO,
                         completo = false,
@@ -1177,7 +1238,9 @@ object ReiKiloClient {
                     }
                     fim = Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "timeout",
                         tipo = TipoFalha.TIMEOUT,
                         completo = false,
@@ -1190,7 +1253,9 @@ object ReiKiloClient {
                     }
                     fim = Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "rede (${e.javaClass.simpleName})",
                         tipo = TipoFalha.REDE,
                         completo = false,
@@ -1203,7 +1268,9 @@ object ReiKiloClient {
                     // cooldown nem acelera reserva.
                     val resultado = fim ?: Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "cancelado",
                         tipo = TipoFalha.CANCELADO,
                         completo = false,
@@ -1220,6 +1287,7 @@ object ReiKiloClient {
                             resultado.texto,
                             resultado.motivo,
                             resultado.completo,
+                            resultado.tipo,
                         ),
                     )
                 }
@@ -1229,6 +1297,20 @@ object ReiKiloClient {
         var vencedor: Candidato? = null
         var proximoHedgeMs = inicio + HEDGE_MS
         var parcialVencedor = ""
+        // Ultimo parcial limpo que a tela
+        // ja viu: nunca some pra virar
+        // "nao consegui" (Rei 2026-12-29).
+        // Contaminacao depois nao apaga
+        // este snapshot limpo.
+        var parcialExibidoLimpo = ""
+        // Quem vazou/contaminou nunca e
+        // rechamado no cinto do retry.
+        val contaminadosStream =
+            mutableSetOf<String>()
+        // Perdedor que terminou completo e
+        // valido com vencedor vivo: resposta
+        // pronta guardada, nao descartada.
+        var reservaFinalPerdedor: String? = null
         // Parcial respeita o teto da
         // pergunta (Grupo 3 E), igual ao
         // texto final.
@@ -1263,15 +1345,15 @@ object ReiKiloClient {
                             // descartado, proximo larga.
                             // Se era o vencedor, morre e
                             // o retry chama não tentado.
-                            // Planejamento cru mata;
-                            // meta removivel e apagada
-                            // pelo sanitize e nao mata
-                            // opiniao valida.
+                            // Planejamento/meta no cru
+                            // mata, mesmo removivel pelo
+                            // sanitize: nunca limpar
+                            // rascunho (print 10971).
                             val vazou =
-                                vazamentoPlanejamento(
-                                    evento.texto,
+                                vazamentoMeta(
+                                    evento.texto, clean,
                                 ) ||
-                                    vazamentoMeta(limpo)
+                                    vazamentoMeta(limpo, clean)
                             val capacidadeFalsa =
                                 capacidadeFalsaReiAnix(
                                     clean, evento.texto,
@@ -1279,11 +1361,67 @@ object ReiKiloClient {
                                     capacidadeFalsaReiAnix(
                                         clean, limpo,
                                     )
-                            if (vazou || capacidadeFalsa) {
+                            // Reputacao entre
+                            // classicos escolhendo
+                            // lado tambem nunca
+                            // vence nem aparece.
+                            val escolheuLado =
+                                comparacaoReputacaoEscolheuLado(
+                                    clean, evento.texto,
+                                ) ||
+                                    comparacaoReputacaoEscolheuLado(
+                                        clean, limpo,
+                                    )
+                            // Recomendacao fora da
+                            // quantidade/curta tipo
+                            // Nyx tambem nunca vence
+                            // nem aparece (print
+                            // 10971: pediu 4, texto
+                            // explicou 3 em textao).
+                            // Longa sem pedido e
+                            // identidade com
+                            // continuacao nao
+                            // encolhem: matam na
+                            // hora igual vazamento,
+                            // proximo modelo assume
+                            // sem exibir textao.
+                            val longaOuIdentidade =
+                                respostaLongaDemais(
+                                    clean, evento.texto,
+                                ) ||
+                                    identidadeContinuou(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    identidadeContinuou(
+                                        clean, limpo,
+                                    )
+                            val foraDoPedido =
+                                recomendacaoForaDoPedido(
+                                    clean, evento.texto,
+                                ) ||
+                                    recomendacaoForaDoPedido(
+                                        clean, limpo,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
+                                        clean, evento.texto,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
+                                        clean, limpo,
+                                    )
+                            if (vazou || capacidadeFalsa ||
+                                escolheuLado ||
+                                foraDoPedido ||
+                                longaOuIdentidade
+                            ) {
                                 registrarCooldown(
                                     evento.candidato,
                                     TipoFalha.INVALIDA,
                                 )
+                                contaminadosStream +=
+                                    chaveCooldown(
+                                        evento.candidato,
+                                    )
                                 falharamStream +=
                                     chaveCooldown(
                                         evento.candidato,
@@ -1297,6 +1435,11 @@ object ReiKiloClient {
                                         if (vazou) {
                                             ": vazamento de " +
                                                 "raciocinio"
+                                        } else if (
+                                            escolheuLado
+                                        ) {
+                                            ": reputacao " +
+                                                "escolheu lado"
                                         } else {
                                             ": capacidade " +
                                                 "falsa sobre " +
@@ -1313,6 +1456,14 @@ object ReiKiloClient {
                                     }
                                     parcialVencedor = ""
                                     vencedorMorreu = true
+                                    jobs.forEach {
+                                        (c, j) ->
+                                        if (c ==
+                                            evento.candidato
+                                        ) {
+                                            j.cancel()
+                                        }
+                                    }
                                 } else if (
                                     vencedor == null
                                 ) {
@@ -1329,6 +1480,12 @@ object ReiKiloClient {
                             } else if (vencedor == null &&
                                 parcialValido(
                                     limpo, clean,
+                                ) &&
+                                !aberturaForaDoSentido(
+                                    clean, limpo,
+                                ) &&
+                                !prefixoAberturaFora(
+                                    clean, limpo,
                                 )
                             ) {
                                 vencedor =
@@ -1354,15 +1511,42 @@ object ReiKiloClient {
                                     }
                                 }
                             }
+                            // Parcial so aparece se
+                            // for fala limpa
+                            // revalidada neste
+                            // snapshot (video
+                            // 10971: vencedor
+                            // exibiu planejamento
+                            // sem revalidar e depois
+                            // apagou). Snapshot
+                            // invalido nao vai pra
+                            // tela nem sobrescreve o
+                            // ultimo limpo; kill
+                            // acima ja tratou o que
+                            // nao encolhe.
                             if (evento.candidato ==
                                 vencedor &&
                                 !vencedorMorreu &&
                                 !vazou &&
                                 !capacidadeFalsa &&
+                                !escolheuLado &&
+                                !foraDoPedido &&
+                                !longaOuIdentidade &&
                                 !limpo.isNullOrBlank() &&
-                                limpo != parcialVencedor
+                                limpo != parcialVencedor &&
+                                parcialValido(
+                                    limpo, clean,
+                                ) &&
+                                !aberturaForaDoSentido(
+                                    clean, limpo,
+                                ) &&
+                                !prefixoAberturaFora(
+                                    clean, limpo,
+                                )
                             ) {
                                 parcialVencedor = limpo
+                                parcialExibidoLimpo =
+                                    limpo
                                 ultimoProgressoMs =
                                     System
                                         .currentTimeMillis()
@@ -1381,13 +1565,29 @@ object ReiKiloClient {
                                         evento.candidato,
                                     )
                                 if (vazamentoMeta(
-                                        evento.texto,
+                                        evento.texto, clean,
                                     ) ||
                                     capacidadeFalsaReiAnix(
                                         clean,
                                         evento.texto,
+                                    ) ||
+                                    comparacaoReputacaoEscolheuLado(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    recomendacaoForaDoPedido(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
+                                        clean,
+                                        evento.texto,
                                     )
                                 ) {
+                                    contaminadosStream +=
+                                        chaveCooldown(
+                                            evento.candidato,
+                                        )
                                     motivos +=
                                         evento.candidato
                                             .provedor +
@@ -1408,12 +1608,12 @@ object ReiKiloClient {
                                 val textoFinal =
                                     evento.texto
                                         ?.takeIf {
-                                            !vazamentoMeta(it) &&
+                                            !vazamentoMeta(it, clean) &&
                                                 textoFinalValido(
                                                     it, clean,
                                                 )
                                         }
-                                when {
+                                if (!vencedorMorreu) when {
                                     textoFinal != null &&
                                         evento.completo ->
                                         final = textoFinal
@@ -1458,6 +1658,27 @@ object ReiKiloClient {
                                 }
                             } else if (
                                 vencedor != null &&
+                                !evento.texto
+                                    .isNullOrBlank() &&
+                                evento.completo &&
+                                textoFinalValido(
+                                    evento.texto, clean,
+                                ) &&
+                                !aberturaForaDoSentido(
+                                    clean, evento.texto,
+                                )
+                            ) {
+                                if (
+                                    reservaFinalPerdedor ==
+                                    null
+                                ) {
+                                    reservaFinalPerdedor =
+                                        evento.texto
+                                }
+                            } else if (
+                                vencedor != null &&
+                                evento.tipo !=
+                                TipoFalha.CANCELADO &&
                                 (evento.texto
                                     .isNullOrBlank() ||
                                     !evento.completo ||
@@ -1470,6 +1691,24 @@ object ReiKiloClient {
                                     chaveCooldown(
                                         evento.candidato,
                                     )
+                                // Perdedor que fugiu
+                                // da ficha/vazou nao
+                                // volta no cinto.
+                                if (vazamentoMeta(
+                                        evento.texto,
+                                        clean,
+                                    ) ||
+                                    capacidadeFalsaReiAnix(
+                                        clean,
+                                        evento.texto,
+                                    )
+                                ) {
+                                    contaminadosStream +=
+                                        chaveCooldown(
+                                            evento
+                                                .candidato,
+                                        )
+                                }
                             } else if (
                                 vencedor == null
                             ) {
@@ -1478,6 +1717,9 @@ object ReiKiloClient {
                                     evento.completo &&
                                     textoFinalValido(
                                         evento.texto, clean,
+                                    ) &&
+                                    !aberturaForaDoSentido(
+                                        clean, evento.texto,
                                     )
                                 ) {
                                     // Terminou completo
@@ -1488,10 +1730,21 @@ object ReiKiloClient {
                                         evento.candidato
                                     final = evento.texto
                                 } else {
-                                    falharamStream +=
-                                        chaveCooldown(
-                                            evento.candidato,
-                                        )
+                                    // Abertura fora do
+                                    // sentido: reserva,
+                                    // nunca descarte
+                                    // seco; cancelado
+                                    // saudavel nao sai
+                                    // do retry.
+                                    if (evento.tipo !=
+                                        TipoFalha.CANCELADO
+                                    ) {
+                                        falharamStream +=
+                                            chaveCooldown(
+                                                evento
+                                                    .candidato,
+                                            )
+                                    }
                                     if (reservaParcial ==
                                         null
                                     ) {
@@ -1509,6 +1762,7 @@ object ReiKiloClient {
                                             .ifBlank {
                                                 "stream vazio"
                                             }
+                                    acelerarProximo()
                                 }
                             }
                         }
@@ -1557,11 +1811,12 @@ object ReiKiloClient {
                     if (decisao ==
                         "vencedor travou"
                     ) {
-                        reservaParcial =
-                            reservaParcialValida(
-                                parcialVencedor,
-                                pergunta = clean,
-                            )
+                        reservaParcialValida(
+                            parcialVencedor,
+                            pergunta = clean,
+                        )?.let {
+                            reservaParcial = it
+                        }
                     }
                     if (decisao !=
                         "todos terminaram"
@@ -1571,7 +1826,9 @@ object ReiKiloClient {
                     break
                 }
             }
-            if (!final.isNullOrBlank()) {
+            if (!final.isNullOrBlank() &&
+                textoFinalValido(final, clean)
+            ) {
                 lastFailureReason = null
                 return final
             }
@@ -1586,6 +1843,15 @@ object ReiKiloClient {
         // por cima da espera (QA: deadline
         // entregar parcial). Retry só quando nao
         // ha parcial aproveitavel.
+        if (!reservaFinalPerdedor
+                .isNullOrBlank() &&
+            textoFinalValido(
+                reservaFinalPerdedor, clean,
+            )
+        ) {
+            lastFailureReason = null
+            return reservaFinalPerdedor
+        }
         val reservaPronta =
             reservaParcial
                 ?: reservaParcialValida(
@@ -1608,89 +1874,112 @@ object ReiKiloClient {
             lastFailureReason = null
             return reservaPronta
         }
-        // Retry sem streaming, prompt curto, dentro
-        // do orcamento que sobrou. Parcial truncado
-        // só sai se o retry falhar (B9).
-        val candidatosRetry = candidatosDisponiveis(
-            candidatosParaCorrida(retry = true)
-                .filter {
-                    chaveCooldown(it) !in
-                        tentadosStream
-                },
-        )
-        // Havendo modelo nao falhado, o retry
-        // tem janela minima garantida: a
-        // mensagem humana nunca sai com
-        // modelo livre sem tentativa real.
-        val restante = maxOf(
-            orcamentoMs -
-                (System.currentTimeMillis() - inicio),
-            if (candidatosRetry.isNotEmpty()) {
-                6_000L
-            } else {
-                0L
-            },
-        )
-        if (restante < 1_000L) {
-            val reservaOk =
-                reservaPronta
-            if (reservaOk != null) {
-                lastFailureReason = null
-                return reservaOk
-            }
-            registrarFalha(
-                motivos.distinct()
-                    .joinToString(", ")
-                    .ifBlank {
-                        "streaming sem token no prazo"
+        // Retry sem streaming, prompt curto, em
+        // loop ate esgotar modelo nao tentado:
+        // uma corrida so podia morrer no
+        // deadline com reserva sem largar e o
+        // parcial exibido sumia pra mensagem
+        // humana tendo modelo livre (Rei
+        // 2026-12-29). Quem largou conta
+        // tentado; cancelado no delay volta.
+        val tentadosRetry =
+            ConcurrentHashMap.newKeySet<String>()
+                .apply { addAll(tentadosStream) }
+        var reservaFinal = reservaPronta
+        var ultimoMotivoRetry = ""
+        var jaUsouCinto = false
+        var voltasRetry = 0
+        while (voltasRetry < 3) {
+            voltasRetry++
+            var candidatosRetry =
+                candidatosDisponiveis(
+                    candidatosParaCorrida(
+                        retry = true,
+                    ).filter {
+                        chaveCooldown(it) !in
+                            tentadosRetry
                     },
-            )
-            return null
-        }
-        if (candidatosRetry.isEmpty()) {
-            val reservaOk =
-                reservaPronta
-            if (reservaOk != null) {
-                lastFailureReason = null
-                return reservaOk
+                )
+            if (candidatosRetry.isEmpty() &&
+                !jaUsouCinto &&
+                temCandidatoLivre()
+            ) {
+                // Cinto uma vez: mensagem
+                // humana nunca sai com modelo
+                // livre sem tentativa real; so
+                // cooldown duro 402/429/403
+                // barra.
+                jaUsouCinto = true
+                val semContaminados =
+                    candidatosParaCorrida(
+                        retry = true,
+                    ).filter {
+                        chaveCooldown(it) !in
+                            contaminadosStream
+                    }
+                candidatosRetry =
+                    candidatosDisponiveis(
+                        semContaminados.ifEmpty {
+                            candidatosParaCorrida(
+                                retry = true,
+                            )
+                        },
+                    )
             }
-            registrarFalha(
-                (motivos + "provedores em pausa " +
-                    "por limite (429/402)")
-                    .distinct().joinToString(", "),
+            if (candidatosRetry.isEmpty()) break
+            // Havendo modelo nao falhado, cada
+            // volta tem janela minima garantida.
+            val restante = maxOf(
+                orcamentoMs -
+                    (System.currentTimeMillis() -
+                        inicio),
+                6_000L,
             )
-            return null
+            val retry = corrida(
+                candidatosRetry,
+                promptCurto(clean),
+                sistemaParaPergunta(clean, true),
+                maxTokens =
+                    tetoTokensCorrida(clean),
+                budgetMs = restante,
+                tentados = tentadosRetry,
+            )
+            if (!retry.texto.isNullOrBlank() &&
+                retry.completo &&
+                textoFinalValido(
+                    retry.texto, clean,
+                )
+            ) {
+                lastFailureReason = null
+                return retry.texto
+            }
+            ultimoMotivoRetry = retry.motivo
+            reservaFinal = reservaParcialValida(
+                retry.texto, pergunta = clean,
+            ) ?: reservaFinal
         }
-        val retry = corrida(
-            candidatosRetry,
-            promptCurto(clean),
-            sistemaParaPergunta(clean, true),
-            maxTokens = tetoTokensCorrida(clean),
-            budgetMs = restante,
-            tentados = ConcurrentHashMap
-                .newKeySet<String>()
-                .apply { addAll(tentadosStream) },
-        )
-        if (!retry.texto.isNullOrBlank() &&
-            retry.completo
-        ) {
+        if (reservaFinal != null) {
             lastFailureReason = null
-            return retry.texto
+            return reservaFinal
         }
-        val reservaRetry =
-            reservaParcialValida(retry.texto, pergunta = clean)
-        if (reservaRetry != null) {
+        // Todos falharam de verdade, mas a
+        // tela ja viu parcial limpo: ele nao
+        // some. Revalida tudo; vazado ou
+        // fora do sentido nunca ressuscita.
+        val parcialOk = parcialExibidoLimpo
+            .takeIf {
+                it.isNotBlank() &&
+                    textoFinalValido(it, clean) &&
+                    !aberturaForaDoSentido(
+                        clean, it,
+                    )
+            }
+        if (parcialOk != null) {
             lastFailureReason = null
-            return reservaRetry
-        }
-        val reservaOk =
-            reservaPronta
-        if (reservaOk != null) {
-            lastFailureReason = null
-            return reservaOk
+            return parcialOk
         }
         registrarFalha(
-            (motivos + retry.motivo)
+            (motivos + ultimoMotivoRetry)
                 .filter { it.isNotBlank() }
                 .distinct().joinToString(", "),
         )
@@ -1885,16 +2174,24 @@ object ReiKiloClient {
             }
             // Ultimo parcial sempre entregue pra tela
             // não ficar atras do texto final.
-            if (acumulado.isNotEmpty()) {
+            if (acumulado.isNotEmpty() &&
+                !vazamentoMeta(
+                    acumulado.toString(), question,
+                )
+            ) {
                 runCatching {
                     onPartial(acumulado.toString())
                 }
             }
-            val texto = sanitize(
-                acumulado.toString(),
-                teto = ReiRespostaCurta
-                    .tetoCaracteres(question),
-            )
+            val texto = acumulado.toString()
+                .takeUnless { vazamentoMeta(it, question) }
+                ?.let {
+                    sanitize(
+                        it,
+                        teto = ReiRespostaCurta
+                            .tetoCaracteres(question),
+                    )
+                }
                 ?.takeIf {
                     textoFinalValido(it, question)
                 }
@@ -2127,6 +2424,15 @@ object ReiKiloClient {
                         ) { sinais[indice].await() }
                     }
                     iniciados[indice].set(true)
+                    // Largou = tentado, mesmo se o
+                    // deadline cancelar sem fim:
+                    // retry nao repete quem travou
+                    // nem desiste com reserva sem
+                    // largar. Cancelado no delay
+                    // nao entra e volta.
+                    tentados?.add(
+                        chaveCooldown(candidato),
+                    )
                     tentativa = post(
                         candidato, question, system,
                         maxTokens,
@@ -2198,7 +2504,28 @@ object ReiKiloClient {
                     }
                     when {
                         !t.texto.isNullOrBlank() &&
-                            t.completo -> return t
+                            t.completo &&
+                            aberturaForaDoSentido(
+                                question, t.texto,
+                            ) -> {
+                            // Sentido trocado nao
+                            // vence: fica de
+                            // reserva e o proximo
+                            // modelo assume. Se
+                            // nada melhor vier, a
+                            // reserva sai no ask.
+                            if (reserva == null) {
+                                reserva = t.copy(
+                                    completo = false,
+                                )
+                            }
+                            acelerarProximo()
+                        }
+                        !t.texto.isNullOrBlank() &&
+                            t.completo &&
+                            textoFinalValido(
+                                t.texto, question,
+                            ) -> return t
                         !t.texto.isNullOrBlank() &&
                             reservaParcialValida(
                                 t.texto,
@@ -2755,18 +3082,22 @@ object ReiKiloClient {
                     is String -> bruto
                     is org.json.JSONArray -> {
                         val partes = mutableListOf<String>()
+                        var textual = true
                         for (i in 0 until bruto.length()) {
-                            val parte = bruto.opt(i)
-                            when (parte) {
-                                is String -> partes += parte
-                                is JSONObject ->
-                                    (parte.opt("text")
-                                        as? String)?.let {
-                                        partes += it
-                                    }
+                            val txt = (bruto.opt(i)
+                                as? JSONObject)
+                                ?.opt("text") as? String
+                            if (txt == null) {
+                                textual = false
+                                break
                             }
+                            partes += txt
                         }
-                        partes.joinToString("")
+                        if (textual) {
+                            partes.joinToString("")
+                        } else {
+                            null
+                        }
                     }
                     else -> null
                 }
@@ -2778,7 +3109,9 @@ object ReiKiloClient {
                         tipo = TipoFalha.NAO_TEXTUAL,
                     )
                 }
-                val texto = sanitize(content, teto = teto)
+                val texto = content
+                    .takeUnless { vazamentoMeta(it, pergunta) }
+                    ?.let { sanitize(it, teto = teto) }
                     ?.takeIf {
                         textoFinalValido(it, pergunta)
                     }
@@ -2819,11 +3152,12 @@ object ReiKiloClient {
             val textoChoice = first
                 ?.opt("text") as? String
             if (!textoChoice.isNullOrBlank()) {
-                val texto = sanitize(
-                    textoChoice, teto = teto,
-                )?.takeIf {
-                    textoFinalValido(it, pergunta)
-                }
+                val texto = textoChoice
+                    .takeUnless { vazamentoMeta(it, pergunta) }
+                    ?.let { sanitize(it, teto = teto) }
+                    ?.takeIf {
+                        textoFinalValido(it, pergunta)
+                    }
                 if (texto != null) {
                     return ResultadoParse(
                         texto, "", completo = true,
@@ -2838,6 +3172,7 @@ object ReiKiloClient {
             )
         }
         val parcial = extrairContentParcial(body)
+            ?.takeUnless { vazamentoMeta(it, pergunta) }
             ?.let { sanitize(it, teto = teto) }
             ?.takeIf {
                 textoFinalValido(it, pergunta)
@@ -2941,6 +3276,8 @@ object ReiKiloClient {
         "indico", "sugiro", "emociona", "porque",
         "também", "tambem", "então", "entao",
         "olha", "quer", "gosto", "assistir",
+        "e", "pelo", "pela", "pelos", "pelas",
+        "ao", "aos",
     )
 
     private fun palavrasDe(texto: String): List<String> =
@@ -2987,6 +3324,7 @@ object ReiKiloClient {
      * nunca e fala do Rei. */
     fun vazamentoPlanejamento(
         texto: String?,
+        pergunta: String? = null,
     ): Boolean {
         val t = texto.orEmpty()
         // Planejamento vazado (print 10941):
@@ -2997,14 +3335,63 @@ object ReiKiloClient {
         // Detectar = descartar o candidato e deixar
         // o proximo modelo responder; nunca limpar
         // o rascunho e fingir que foi fala limpa.
+        // Print 10971: "We need 2 sentences?"
+        // no fim da fala boa e planejamento
+        // inteiro nos papeis de parede
+        // (": first phrase verdict: ... Then
+        // justification: mention that ... Keep
+        // it to 2-3 sentences. Must be one
+        // paragraph only. No extra. Must be
+        // friendly, warm, patient."). Os
+        // padroes antigos exigiam "must be N
+        // sentences"/"first sentence" e nao
+        // conheciam essas formas.
         if (Regex(
                 "(?i)(must be \\d+(?:\\s*-\\s*\\d+)?" +
                     " sentences|let'?s craft|" +
+                    "(?:we|i) need (?:to )?" +
+                    "(?:\\d+|two|three|a few)? ?" +
+                    "sentences|need (?:\\d+|two|" +
+                    "three)(?:\\s*-\\s*\\d+)? " +
+                    "sentences|keep it to|" +
+                    "keep (?:it|this|the answer|" +
+                    "the response) (?:to|under|" +
+                    "short|brief)|must be (?:one|" +
+                    "a single|1) paragraph|" +
+                    "one paragraph only|" +
+                    "single paragraph|must be " +
+                    "(?:friendly|warm|patient|" +
+                    "short|brief|concise|direct|" +
+                    "natural|careful)|" +
+                    "(?:first|second|third) phrase|" +
+                    "phrase verdict|" +
+                    "(?:verdict|justification)\\s*:|" +
+                    "then justification|" +
+                    "mention that the|no extra\\s*[.!]|" +
+                    "we need to (?:keep|make|" +
+                    "ensure|write|say|mention|" +
+                    "include|avoid|start|end|be)|" +
+                    "i need to (?:keep|make|ensure|" +
+                    "write|say|mention|include|" +
+                    "avoid|start|end|be)|" +
+                    "should be (?:\\d+|two|three|" +
+                    "one paragraph|short|brief)|" +
+                    "(?:primeira|segunda|terceira) " +
+                    "frase\\s*:|(?:veredito|" +
+                    "justificativa)\\s*:|" +
+                    "(?:precisa|deve|tem que) " +
+                    "(?:ser|ter) (?:uma?|\\d+|" +
+                    "duas|três|tres) (?:frases?|" +
+                    "parágrafos?|paragrafos?)|" +
+                    "manter (?:em|com) (?:\\d+|" +
+                    "duas|três|tres) frases|" +
+                    "um parágrafo só|um paragrafo " +
+                    "so|" +
                     "let me (?:craft|think)|" +
                     "\\(?(?:first|second|third) sentence" +
                     "\\s*[:.)]|that'?s (?:two|three|\\d+)" +
                     " sentences|need to ensure|" +
-                    "alsó need to|we need to wrap|" +
+                    "also need to|we need to wrap|" +
                     "need to wrap it in|the instruction\\s*:|" +
                     "wait,? that repeats|" +
                     "actually,? the title is|" +
@@ -3015,17 +3402,223 @@ object ReiKiloClient {
                     "i should (?:respond|answer|write|" +
                     "mention|include)|" +
                     "we should (?:respond|answer|write)|" +
-                    "thinking process|chain of thought)",
+                    "thinking process|chain of thought|" +
+                    "(?:wait|hmm|okay|ok|so|now),?\\s+" +
+                    "(?:need|should|must|keep|write|" +
+                    "say|mention|start|end|make|" +
+                    "ensure|respond|answer|add|" +
+                    "avoid|include)\\b|" +
+                    "need to (?:keep|maintain|write|" +
+                    "say|mention|include|avoid|" +
+                    "start|end|make|ensure|respond|" +
+                    "answer|be)\\b|" +
+                    "need (?:a |the )?(?:second|" +
+                    "third|another|final|closing|" +
+                    "opening) sentence|" +
+                    "(?:that'?s|that is|this is) " +
+                    "(?:one|a|the|first|second|" +
+                    "third) sentence|" +
+                    "(?:second|third|first) sentence" +
+                    " (?:justification|verdict|:)|" +
+                    "sentence (?:justification|" +
+                    "verdict)|no line breaks?|" +
+                    "line breaks?|" +
+                    "keep (?:it |this )?(?:in )?" +
+                    "(?:one|a single) paragraph|" +
+                    "(?:draft|drafting|planning) " +
+                    "(?:the )?(?:answer|response|" +
+                    "reply)|(?:the )?(?:answer|" +
+                    "response) (?:should|must|" +
+                    "needs to) (?:be|start|end|" +
+                    "include|mention))",
             ).containsMatchIn(t)
         ) {
             return true
         }
+        // Rascunho comecando com dois-pontos
+        // (": first phrase verdict: ..."):
+        // fala do Rei nunca comeca assim.
+        if (Regex("^\\s*:\\s").containsMatchIn(t)) {
+            return true
+        }
+        // Imperativo instrucional em ingles
+        // com palavra meta, misturado ou nao
+        // com portugues: "mention that ...",
+        // "keep ... sentences". Titulo em
+        // ingles, citacao e ensinar traducao
+        // ("Use \"good morning\" para...")
+        // nao tem palavra meta e nao morrem.
+        val qNorm = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val pediuIngles = listOf(
+            "ingles", "english", "tradu",
+            "como se diz", "como fala",
+            "in english",
+        ).any { it in qNorm }
+        if (!pediuIngles && Regex(
+                "(?i)(?:^|[.!?]\\s+)(?:mention|" +
+                    "note|remember|make sure|" +
+                    "ensure|keep|avoid|include|" +
+                    "add|start|begin|end)\\b" +
+                    "[^.!?]{0,70}\\b(?:sentence|" +
+                    "sentences|paragraph|verdict|" +
+                    "justification|friendly|warm|" +
+                    "patient|portuguese|markdown)" +
+                    "\\b",
+            ).containsMatchIn(t)
+        ) return true
+        // Rascunho citado + veredito em ingles
+        // (print idiomas): Use "..." Good.
+        if (Regex(
+                "(?i)\\b(?:use|say|write|start with|" +
+                    "begin with|respond with|" +
+                    "answer with|go with)\\s*:?\\s*" +
+                    "[\"“'][^\"”']{1,160}[\"”']\\s*" +
+                    "(?:that'?s\\s+)?(?:good|perfect|" +
+                    "great|nice|ok|okay|right|exactly|" +
+                    "that works)\\b",
+            ).containsMatchIn(t)
+        ) return true
+        // Fragmento cortado no inicio + meta:
+        // "ção. Use ..." nao e palavra.
+        if (Regex(
+                "^\\s*(?:ção|ções|mente|ando|endo|" +
+                    "indo|ado|ada|ados|adas|idade|" +
+                    "ância|ência|agem|mento)\\.\\s+" +
+                    "(?i:use|say|write|good|perfect|" +
+                    "great|ok|okay|now|then|next)\\b",
+            ).containsMatchIn(t)
+        ) return true
+        // Rascunho citado repetido logo depois.
+        val rascunho = Regex(
+            "(?i)(?:^|[.!?]\\s+)(?:use|say|write|" +
+                "start with|begin with|respond with|" +
+                "answer with)\\s*:?\\s*[\"“']" +
+                "([^\"”']{3,160})[\"”']\\s*",
+        ).find(t)
+        if (rascunho != null) {
+            val citado = rascunho.groupValues[1]
+                .trim().removeSuffix(".")
+            val depois = t.substring(
+                rascunho.range.last + 1,
+            ).trimStart()
+            if (citado.isNotEmpty() &&
+                depois.startsWith(citado)
+            ) return true
+        }
+        // Gate por frase (print 10971):
+        // planejamento em ingles misturado
+        // com fala em portugues e invisivel
+        // pro inglesObvio global (sinal PT
+        // desliga). Frase predominantemente
+        // instrucional em ingles, sem sinal
+        // PT nela, mata mesmo com PT no
+        // resto. Titulo em negrito e citacao
+        // entre aspas saem antes; ingles
+        // pedido pelo usuario nao morre aqui.
+        val qNormFrase = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val pediuInglesFrase = listOf(
+            "ingles", "english", "tradu",
+            "como se diz", "como fala",
+            "in english",
+        ).any { it in qNormFrase }
+        if (!pediuInglesFrase) {
+            // Video 10971: rascunho citava a
+            // fala em aspas curvas/simples e o
+            // portugues citado desligava o
+            // gate da frase de planejamento.
+            val semTituloCitacao = t
+                .replace(
+                    Regex("\\*\\*[^*]+\\*\\*"),
+                    " ",
+                )
+                .replace(
+                    Regex("\"[^\"]{0,200}\""),
+                    " ",
+                )
+                .replace(
+                    Regex("“[^”]{0,200}”"),
+                    " ",
+                )
+                .replace(
+                    Regex("‘[^’]{0,200}’"),
+                    " ",
+                )
+                .replace(
+                    Regex("'[^']{3,200}'"),
+                    " ",
+                )
+            val metaIngles = setOf(
+                "need", "must", "should",
+                "keep", "sentence", "sentences",
+                "paragraph", "verdict",
+                "justification", "mention",
+                "ensure", "respond", "answer",
+                "write", "friendly", "warm",
+                "patient", "brief", "concise",
+                "only", "extra", "first",
+                "second", "third", "then",
+                "next", "make", "sure", "wait",
+                "line", "breaks", "draft",
+                "response", "reply", "user",
+                "question", "tone", "format",
+                "length", "words", "portuguese",
+                "instruction", "prompt",
+                "final", "closing", "opening",
+                "start", "end", "avoid",
+                "include", "add", "say", "use",
+            )
+            // Fragmento de planejamento nem
+            // sempre fecha frase: corta tambem
+            // em dois-pontos/ponto-e-virgula.
+            // Duas palavras meta + ingles na
+            // mesma frase ja e rascunho, nao
+            // fala do Rei em portugues.
+            val vazouFrase = semTituloCitacao
+                .split(
+                    Regex("(?<=[.!?])\\s+|[:;]\\s+"),
+                )
+                .any { frase ->
+                    val palavras = palavrasDe(frase)
+                    palavras.count {
+                        it in metaIngles ||
+                            it in palavrasIngles
+                    } >= 3 &&
+                        palavras.count {
+                            it in metaIngles
+                        } >= 2 &&
+                        !sinalPortugues(frase)
+                }
+            if (vazouFrase) return true
+        }
+        // Meta curta solta: frase inglesa de
+        // planejamento entre fala em portugues.
+        if (Regex(
+                "(?i)(?:^|[.!?]\\s+)(?:good|perfect|" +
+                    "great|okay|now respond|now answer|" +
+                    "final answer)\\.\\s+\\p{Lu}",
+            ).containsMatchIn(t) &&
+            Regex("(?i)\\b(?:use|say|write)\\s*[\"“']")
+                .containsMatchIn(t)
+        ) return true
         return false
     }
 
-    fun vazamentoMeta(texto: String?): Boolean {
+    fun vazamentoMeta(
+        texto: String?,
+        pergunta: String? = null,
+    ): Boolean {
         val t = texto.orEmpty()
-        if (vazamentoPlanejamento(t)) {
+        if (vazamentoPlanejamento(t, pergunta)) {
             return true
         }
         return Regex(
@@ -3059,6 +3652,351 @@ object ReiKiloClient {
      * atribuir ao Rei/ReiAnix não e
      * bloqueada, e negacao ("não e
      * streaming") e a verdade. */
+    /** Pergunta cuja resposta esta na
+     * ficha de verdades (topico estreito,
+     * nao basta citar ReiAnix): decide
+     * punicao de evasao. Pergunta fora da
+     * ficha ("o ReiAnix tem o anime X?",
+     * modo offline, tamanho do app) segue
+     * honesta com "nao sei". */
+    fun perguntaDaFicha(
+        pergunta: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        val itens = listOf(
+            "papeis de parede",
+            "papel de parede", "wallpapers",
+            "avatares", "avatar",
+            "itens exclusivos",
+        ).any { it in q }
+        if (itens) return true
+        if ("compr" in q && "gratuit" in q) {
+            return true
+        }
+        val identidade = listOf(
+            "quem e voce", "quem criou",
+            "quem fez voce", "quem e o rei",
+            "seu nome", "se apresenta",
+            "me apresenta",
+        ).any { it in q }
+        if (identidade) return true
+        val contextoApp =
+            perguntaSobreReiAnix(pergunta) ||
+                listOf(
+                    "reianix", "o app", "voce",
+                    "o rei",
+                ).any { it in q }
+        if (!contextoApp) return false
+        return listOf(
+            "idioma", "traducao", "gratis",
+            "gratuit", "compras", "streaming",
+            "catalogo online", "baixar",
+            "download", "biblioteca",
+            "player", "favoritos",
+            "minha lista", "historico",
+            "continuar assistindo", "legenda",
+            "tema claro", "tema escuro",
+            "temas", "transmitir", "pra tv",
+            "para tv", "velocidade",
+            "autoplay", "timer", "sono",
+            "anilist", "kitsu", "metadados",
+            "favoritar", "memoria",
+            "assiste junto", "voz alta",
+            "notifica", "sincroniza",
+            "jogos", "livros", "pedidos",
+            "o que voce faz",
+            "o que voce consegue",
+            "o que voce pode",
+            "o que voce sabe fazer",
+            "suas funcoes", "suas capacidades",
+            "pra que serve", "para que serve",
+            "como funciona o app",
+            "funcoes do app",
+        ).any { it in q }
+    }
+
+    /** Fuga da ficha (print 10971): modelo
+     * vencedor ignorou a ficha e respondeu
+     * "Nao sei se todos os papeis de
+     * parede sao gratis... nao menciona
+     * explicitamente... entre em contato
+     * com o suporte do ReiAnix". Gate
+     * antigo so conhecia substring colada
+     * ("nao sei se sao") e nenhum padrao
+     * de suporte/menciona: escapou por
+     * construcao. Agora evasao em
+     * pergunta da ficha descarta inteiro
+     * e o proximo modelo responde, em
+     * parcial/final/reserva/streaming/ask
+     * (tudo passa por capacidadeFalsa/
+     * textoFinalValido). Suporte inventado
+     * nunca: ficha nao tem suporte nem
+     * canal de contato. "Sao gratis, sim"
+     * e negacao verdadeira passam; fora
+     * da ficha, "nao sei" honesto passa. */
+    fun fugaDaFicha(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        )
+        if (t.isBlank()) return false
+        // Suporte/canal inventado: mandar
+        // procurar suporte e inventar
+        // funcao, em qualquer pergunta.
+        // Negacao honesta ("nao tenho canal
+        // de suporte") nao casa imperativo.
+        val suporte = listOf(
+            Regex(
+                "\\b(consulte|verifique|" +
+                    "confira|procure|acione|" +
+                    "fale|contate|busque|" +
+                    "entre em contato)\\b" +
+                    "[^.!?]{0,40}" +
+                    "\\b(suporte|atendimento)\\b",
+            ),
+            Regex(
+                "\\bsuporte (do|tecnico do|" +
+                    "tecnico) reianix\\b",
+            ),
+            Regex(
+                "\\bentre em contato\\b" +
+                    "[^.!?]{0,30}" +
+                    "\\b(equipe|suporte|" +
+                    "atendimento)\\b",
+            ),
+        )
+        if (suporte.any { padrao ->
+                padrao.findAll(t).any { m ->
+                    val antes = t.substring(
+                        maxOf(
+                            0, m.range.first - 24,
+                        ),
+                        m.range.first,
+                    )
+                    "nao " !in antes &&
+                        "nunca" !in antes
+                }
+            }
+        ) return true
+        // Negar existencia de fato da
+        // ficha (print 10971): "Nao, nao
+        // tem papel de parede no ReiAnix...
+        // sem loja ou catalogo de imagens".
+        // Papeis existem e sao gratis.
+        // Negacao verdadeira fora da lista
+        // (nao tem compras/jogos/streaming,
+        // sem catalogo online) nao casa:
+        // item negado aqui so fato que a
+        // ficha afirma existir.
+        if (perguntaDaFicha(pergunta)) {
+            val itemFicha =
+                "(pap(el|eis) de parede|" +
+                    "wallpapers?|avatares?|" +
+                    "itens exclusivos|traducao|" +
+                    "idiomas?|favoritos|" +
+                    "minha lista|historico|" +
+                    "continuar assistindo|" +
+                    "legendas?|temas?|" +
+                    "transmitir|autoplay|" +
+                    "timer de sono|velocidade|" +
+                    "memoria|biblioteca|" +
+                    "player local|" +
+                    "catalogo de imagens)"
+            val negaExistencia = listOf(
+                Regex(
+                    "\\bnao (tem(?!\\s+" +
+                        "(custo|preco|compras?|" +
+                        "pagamento|valor|taxa)" +
+                        "\\b)|possui|" +
+                        "oferece|existe|ha|" +
+                        "traz|inclui|suporta|" +
+                        "permite)\\b[^.!?,]{0,18}" +
+                        "\\b$itemFicha\\b",
+                ),
+                Regex(
+                    "\\b$itemFicha\\b" +
+                        "[^.!?]{0,24}" +
+                        "\\bnao (existe|" +
+                        "tem(?!\\s+(custo|preco|" +
+                        "compras?|pagamento|" +
+                        "valor|taxa)\\b)|" +
+                        "esta disponivel|" +
+                        "estao disponiveis)\\b",
+                ),
+                Regex(
+                    "\\bsem (loja|catalogo|" +
+                        "colecao) de imagens\\b",
+                ),
+            )
+            if (negaExistencia.any {
+                    it.containsMatchIn(t)
+                }
+            ) return true
+        }
+        if (!perguntaDaFicha(pergunta)) {
+            return false
+        }
+        // Print 10971: pergunta da ficha
+        // caiu em pesquisa com limite e o
+        // modelo respondeu "a pesquisa
+        // principal demorou demais e eu
+        // parei ela no limite... nao
+        // consegui confirmar... posso
+        // tentar de novo para verificar".
+        // Fato da ficha nao precisa
+        // pesquisa: desculpa de limite/
+        // demora/confirmar descarta e o
+        // proximo modelo responde direto.
+        if (Regex(
+                "\\b(pesquisa|busca)\\b" +
+                    "[^.!?]{0,40}\\b(demorou|" +
+                    "limite|parei|parou)\\b|" +
+                    "\\bparei\\b[^.!?]{0,30}" +
+                    "\\blimite\\b|" +
+                    "\\bnao consegui confirmar\\b|" +
+                    "\\btentar de novo\\b" +
+                    "[^.!?]{0,40}\\b(verificar|" +
+                    "confirmar)\\b",
+            ).containsMatchIn(t)
+        ) return true
+        // Fato ja afirmado: evasao sobre
+        // outro detalhe nao mata resposta
+        // certa ("Sao gratis, sim. Nao sei
+        // a quantidade."). Afirmacao colada
+        // em "nao sei se sao gratis" nao
+        // conta como afirmacao.
+        fun afirmado(padrao: Regex): Boolean =
+            padrao.findAll(t).any { m ->
+                val antes = t.substring(
+                    maxOf(0, m.range.first - 48),
+                    m.range.first,
+                )
+                "nao sei" !in antes &&
+                    "nao tenho" !in antes &&
+                    "nao posso" !in antes
+            }
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val gratisAfirmado = afirmado(
+            Regex(
+                "\\b(sao|e|eh) (todos )?" +
+                    "(gratis|gratuitos?)\\b",
+            ),
+        ) || afirmado(
+            Regex(
+                "\\btodos (sao )?" +
+                    "(gratis|gratuitos)\\b",
+            ),
+        )
+        val idiomasAfirmado = afirmado(
+            Regex(
+                "\\b(30|trinta)\\s+" +
+                    "(idiomas?|linguas?)\\b",
+            ),
+        )
+        if (gratisAfirmado &&
+            listOf(
+                "gratis", "gratuit", "papeis",
+                "avatares", "itens", "compr",
+            ).any { it in q }
+        ) return false
+        if (idiomasAfirmado &&
+            ("idioma" in q || "traducao" in q)
+        ) return false
+        val evasao = listOf(
+            Regex("\\bnao sei\\b"),
+            Regex(
+                "\\bnao (tenho|ha|posso|" +
+                    "consigo|da pra|" +
+                    "e possivel|tenho como)\\b" +
+                    "[^.!?]{0,30}" +
+                    "\\b(confirmacao|" +
+                    "informacoes?|mencao|" +
+                    "dados|afirmar|confirmar|" +
+                    "saber|dizer)\\b",
+            ),
+            Regex(
+                "\\bnao (menciona|mencionam|" +
+                    "informa|informam|" +
+                    "especifica|detalha|consta|" +
+                    "diz|dizem|indica|indicam)\\b",
+            ),
+            Regex(
+                "\\bnao (foi|esta|e|eh|foram|" +
+                    "estao) (mencionad\\w+|" +
+                    "informad\\w+|" +
+                    "especificad\\w+|" +
+                    "confirmad\\w+|detalhad\\w+)\\b",
+            ),
+            Regex(
+                "\\bsem (informacoes?|" +
+                    "confirmacao|mencao|dados)\\b",
+            ),
+            Regex(
+                "\\bprefiro nao " +
+                    "(inventar|afirmar|chutar)\\b",
+            ),
+            Regex("\\bnao disponho\\b"),
+            Regex("\\bnao tenho certeza\\b"),
+            Regex(
+                "\\b(consulte|verifique|" +
+                    "confira|olhe|veja|" +
+                    "procure)\\b[^.!?]{0,40}" +
+                    "\\b(configuracoes|" +
+                    "secao de|menu de|temas|" +
+                    "suporte|atendimento)\\b",
+            ),
+        )
+        val achados = evasao.flatMap {
+            it.findAll(t).toList()
+        }
+        if (achados.isEmpty()) return false
+        // Multi mista: evasao so mata se a
+        // clausula cita o assunto da ficha;
+        // "nao sei" da outra parte, fora da
+        // ficha, continua honesto.
+        val qCrua = pergunta?.let {
+            ReiRespostaCurta
+                .perguntaCruaDoPrompt(it)
+        }.orEmpty()
+        if (ReiRespostaCurta
+                .segmentarTodas(qCrua).size < 2
+        ) return true
+        return achados.any { m ->
+            val inicio = t.lastIndexOfAny(
+                charArrayOf('.', '!', '?', ';'),
+                m.range.first,
+            ) + 1
+            val fim = t.indexOfAny(
+                charArrayOf('.', '!', '?', ';'),
+                m.range.last,
+            ).let {
+                if (it < 0) t.length else it
+            }
+            val clausula = t.substring(
+                inicio, fim,
+            )
+            listOf(
+                "reianix", "idioma", "papeis",
+                "papel de parede", "avatares",
+                "itens", "gratis", "gratuit",
+                "app", "suporte",
+            ).any { it in clausula }
+        }
+    }
+
     fun capacidadeFalsaReiAnix(
         pergunta: String?,
         texto: String?,
@@ -3067,6 +4005,38 @@ object ReiKiloClient {
             texto.orEmpty(),
         )
         if (t.isBlank()) return false
+        // Fuga da ficha (print 10971, mesmo
+        // APK acertando e errando conforme o
+        // modelo vencedor): pergunta cuja
+        // resposta esta na ficha nao aceita
+        // nao sei/nao menciona/consulte
+        // suporte; descarta e o proximo
+        // modelo responde com o fato.
+        if (fugaDaFicha(pergunta, texto)) {
+            return true
+        }
+        // ReiAnix e app, nunca plataforma
+        // (Rei, print 11043): citar
+        // plataforma referindo ao ReiAnix
+        // descarta mesmo em negacao
+        // desnecessaria ("itens pagos na
+        // plataforma"). So vale responder
+        // disso se perguntarem plataforma/
+        // streaming ou o que e o ReiAnix.
+        val qPlataforma = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if ("plataforma" in t &&
+            perguntaSobreReiAnix(pergunta) &&
+            listOf(
+                "plataforma", "streaming",
+                "o que e o reianix",
+                "o que e esse app",
+            ).none { it in qPlataforma }
+        ) return true
         // Fato da ficha: traducao do app tem
         // 30 idiomas. Numero diferente, ou
         // "não tenho essa informacao" sobre
@@ -3113,6 +4083,197 @@ object ReiKiloClient {
                         "numero",
                 ).any { it in t }
             ) return true
+        }
+        // Fato da ficha (print 10971):
+        // sem compras, papeis de parede,
+        // avatares e itens exclusivos sao
+        // todos gratuitos. "Nao tenho
+        // confirmacao" sobre isso descarta
+        // e o proximo modelo responde.
+        val perguntaGratis =
+            (listOf(
+                "papeis de parede",
+                "papel de parede", "avatares",
+                "itens exclusivos",
+            ).any { it in qIdiomas } ||
+                // Correcao do usuario (print):
+                // "se nao tem compras entao sao
+                // gratuitos?" sem repetir item.
+                ("compr" in qIdiomas &&
+                    "gratuit" in qIdiomas)) &&
+                listOf(
+                    "gratis", "gratuit", "pago",
+                    "paga", "compr",
+                ).any { it in qIdiomas }
+        // Print 11043: acertou gratis mas
+        // acrescentou informacao
+        // desnecessaria ("nao ha colecao
+        // tematica de anime nem itens
+        // pagos na plataforma"). So o fato
+        // pedido; plataforma nunca (e
+        // app). Se a pessoa perguntou
+        // disso, responder vale.
+        if (perguntaGratis &&
+            listOf(
+                "colecao tematica",
+                "itens pagos", "plataforma",
+            ).any { it in t } &&
+            listOf(
+                "colecao", "tematica",
+                "plataforma",
+            ).none { it in qIdiomas }
+        ) return true
+        if (perguntaGratis && listOf(
+                "nao tenho confirmacao",
+                "nao ha confirmacao",
+                "sem confirmacao sobre",
+                "nao posso confirmar",
+                "nao posso afirmar",
+                "nao tenho essa informacao",
+                "nao tenho informacao",
+                "nao sei se sao",
+                "nao sei dizer",
+            ).any { it in t }
+        ) return true
+        // Detalhe inventado do app fora da
+        // ficha (print 10971): acertou gratis,
+        // mas inventou colecao de wallpapers
+        // inspirados em animes populares como
+        // Horimiya, puxando anime do contexto.
+        // Papeis/avatares/itens nao sao
+        // inspirados em anime; afirmar isso,
+        // colecao/tema de anime ou quantidade
+        // inventada descarta e o proximo
+        // modelo responde. Negacao verdadeira
+        // ("nao sao inspirados") passa.
+        val perguntaItens = listOf(
+            "papeis de parede",
+            "papel de parede", "avatar",
+            "itens exclusivos", "wallpaper",
+        ).any { it in qIdiomas }
+        val textoItens = listOf(
+            "papeis de parede",
+            "papel de parede", "avatar",
+            "itens exclusivos", "wallpaper",
+        ).any { it in t }
+        // Promessa de troca (print 11043):
+        // nao existe acao executavel de
+        // papel/avatar (ReiAcaoPreparada
+        // so favoritar/desfavoritar).
+        // "Posso sim... eu faco a troca"
+        // descarta e o proximo responde
+        // honesto; negacao verdadeira
+        // ("nao consigo trocar") passa.
+        if (perguntaItens || textoItens) {
+            val promessas = listOf(
+                "\\b(posso|consigo)( sim)?\\b" +
+                    "[^.!?]{0,30}\\b(trocar|" +
+                    "mudar|aplicar|colocar|" +
+                    "por)\\b[^.!?]{0,50}" +
+                    "\\b(papel de parede|" +
+                    "avatar|wallpaper|item)\\b",
+                "\\b(eu )?(faco|faria) a " +
+                    "troca\\b",
+                "\\b(troco|mudo|aplico|" +
+                    "coloco)\\b[^.!?]{0,40}" +
+                    "\\b(pra voce|para voce|" +
+                    "seu avatar|seu papel|" +
+                    "o avatar|o papel)\\b",
+                "\\bme (diz|diga|informa|" +
+                    "fala)\\b[^.!?]{0,90}" +
+                    "\\b(eu faco|faco a troca|" +
+                    "eu troco|troco pra voce)\\b",
+            )
+            val prometeu = promessas.any { d ->
+                Regex(d).findAll(t).any { m ->
+                    val antes = t.substring(
+                        maxOf(
+                            0,
+                            m.range.first - 16,
+                        ),
+                        m.range.first,
+                    )
+                    !Regex(
+                        "\\b(nao|nunca|nem)\\b" +
+                            "[^.!?]*$",
+                    ).containsMatchIn(antes)
+                }
+            }
+            if (prometeu) return true
+            if (perguntaItens &&
+                listOf(
+                    "troca", "trocar", "muda",
+                    "mudar", "aplica",
+                    "aplicar",
+                ).any { it in qIdiomas } &&
+                Regex(
+                    "^\\s*(posso|consigo) sim\\b",
+                ).containsMatchIn(t)
+            ) return true
+        }
+        if ((perguntaItens || textoItens) &&
+            (perguntaSobreReiAnix(pergunta) ||
+                "reianix" in t)
+        ) {
+            // Item do app (print 11043:
+            // "avatar fofinho" virou avatar
+            // de personagem do Horimiya):
+            // personagem so pune item do
+            // app, nao opiniao de anime.
+            val itemDoApp = perguntaItens ||
+                Regex(
+                    "\\b(avatares?|papeis de " +
+                        "parede|papel de parede|" +
+                        "wallpapers?) (no|do|da|" +
+                        "de) reianix\\b",
+                ).containsMatchIn(t)
+            val detalhes = listOf(
+                "inspirad\\w+ em animes?",
+                "basead\\w+ em animes?",
+                "colecao[^.!?]{0,40}animes?",
+                "tematic\\w+ de animes?",
+                "tema de animes?",
+                "animes populares",
+                "personagens de animes?",
+                "\\d+\\s+(papeis de parede|" +
+                    "wallpapers|avatares)",
+            ) + if (itemDoApp) {
+                listOf(
+                    "avatares?[^.!?]{0,60}" +
+                        "personagens?",
+                    "personagens?[^.!?]{0,60}" +
+                        "avatares?",
+                    "(papeis de parede|" +
+                        "wallpapers?)" +
+                        "[^.!?]{0,60}" +
+                        "personagens?",
+                    "personalizar[^.!?]{0,50}" +
+                        "personagens?",
+                )
+            } else {
+                emptyList()
+            }
+            val inventado = detalhes.any { d ->
+                Regex("\\b$d\\b")
+                    .findAll(t).any { m ->
+                        val antes = t.substring(
+                            maxOf(
+                                0,
+                                m.range.first - 32,
+                            ),
+                            m.range.first,
+                        )
+                        !Regex(
+                            "\\b(nao|nunca|nem|" +
+                                "sem)\\b[^.!?]*$",
+                        ).containsMatchIn(antes) &&
+                            !Regex(
+                                "\\b(nao|nunca|" +
+                                    "nem|sem)\\b",
+                            ).containsMatchIn(m.value)
+                    }
+            }
+            if (inventado) return true
         }
         val termos = listOf(
             "jogos?", "jogar", "games?",
@@ -3378,7 +4539,9 @@ object ReiKiloClient {
             return false
         }
         if (limpo.none { it.isLetter() }) return false
-        if (vazamentoMeta(limpo)) return false
+        if (vazamentoMeta(limpo, pergunta)) {
+            return false
+        }
         if (capacidadeFalsaReiAnix(
                 pergunta, limpo,
             )
@@ -3387,16 +4550,187 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (respostaLongaDemais(
+                pergunta, limpo,
+            )
+        ) return false
+        if (opiniaoSemVeredito(
+                pergunta, limpo,
+            )
+        ) return false
+        if (comparacaoReputacaoEscolheuLado(
+                pergunta, limpo,
+            )
+        ) return false
+        if (comparacaoReputacaoCurtaDemais(
+                pergunta, limpo,
+            )
+        ) return false
+        if (recomendacaoForaDoPedido(
+                pergunta, limpo,
+            )
+        ) return false
+        if (recomendacaoRepetiuMostrados(
+                pergunta, limpo,
+            )
+        ) return false
         return !inglesObvio(limpo)
     }
 
-    /** Identidade em 1 frase so (print
-     * 10961) nao e resposta final: descarta
-     * o candidato e o proximo modelo
-     * responde com 2 frases medias. Parcial
-     * em streaming ainda pode crescer ate a
-     * segunda frase e vencer. Multi com
-     * outro pedido junto nao e punida. */
+    /** Opiniao pedida sem veredito na
+     * primeira frase (print 11043: "e
+     * bom" virou sinopse "e um anime
+     * encantador... A historia segue...").
+     * Padrao 10971: veredito direto +
+     * frase media. Sem veredito descarta
+     * e o proximo modelo responde. Multi
+     * e factual nao sao punidos. */
+    fun opiniaoSemVeredito(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val pediuOpiniao = listOf(
+            "e bom", "e boa", "e ruim",
+            "vale a pena", "vale apena",
+            "compensa", "presta",
+            "e otimo", "e otima",
+            "acha bom", "acha boa",
+        ).any { it in q }
+        if (!pediuOpiniao) return false
+        val primeira = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).replace("**", "")
+            .split(Regex("[.!?]"))
+            .firstOrNull().orEmpty()
+        val veredito = Regex(
+            "\\b(e bom|e boa|muito bom|" +
+                "muito boa|e otimo|e otima|" +
+                "excelente|perfeito|perfeita|" +
+                "vale a pena|vale apena|" +
+                "compensa|presta|e ruim|" +
+                "nao e bom|nao e boa|fraco|" +
+                "fraca|mediocre|sim|nao)\\b",
+        )
+        return !veredito.containsMatchIn(primeira)
+    }
+
+    /** Resposta longa so quando pedirem
+     * explicar/detalhar (Rei, print 10971):
+     * padrao 2 frases medias, 2 a 3 no
+     * maximo. Textao sem pedido descarta
+     * e o proximo modelo responde. Multi
+     * e explicacao pedida nao sao punidas. */
+    fun respostaLongaDemais(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        if (ReiRespostaCurta.pedeDetalhe(q) ||
+            listOf(
+                "explica", "explicar",
+                "explicacao", "detalha",
+                "detalhar", "detalhes",
+                "aprofunda", "aprofundar",
+                "sinopse", "resumo", "resume",
+                "me conta sobre", "conta mais",
+                "como termina", "final de",
+                "final do", "final da",
+            ).any { it in q }
+        ) return false
+        val t = texto.orEmpty().trim()
+        val frases = t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).count { it.isNotBlank() }
+        // Print 11043: 3 frases longas de
+        // sinopse (383/472 chars) passavam
+        // no teto antigo. Padrao 10971 e
+        // veredito + frase media; 3 frases
+        // so curtas, comparacao/recomen-
+        // dacao em 2 frases nao sao punidas.
+        return (frases >= 3 && t.length > 360) ||
+            (frases >= 5 && t.length > 300) ||
+            (frases > 3 && t.length > 650) ||
+            t.length > 1100
+    }
+
+    /** Identidade aprovada pelo Rei
+     * (2026-12-29), redacao exata em 1
+     * frase longa: nunca descartada como
+     * curta demais, nem no parcial que ja
+     * chegou nela. Outra identidade em 1
+     * frase so (print 10961) continua
+     * descartada e o proximo modelo
+     * responde. Multi com outro pedido
+     * junto nao e punida. */
+    /** Identidade exata com continuacao
+     * inventada depois: nao encolhe no
+     * streaming, mata o candidato na
+     * hora. Prefixo ainda crescendo pra
+     * frase exata nao e punido aqui. */
+    fun identidadeContinuou(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val identidade = listOf(
+            "quem e voce", "quem voce e",
+            "quem criou voce", "quem te criou",
+            "quem fez voce", "seu nome",
+            "como voce se chama",
+        ).any { it in q }
+        if (!identidade) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        )
+        val exata = ReiRespostaCurta.norm(
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui.",
+        )
+        if (t.length <= exata.length ||
+            !t.startsWith(exata)
+        ) return false
+        val capacidade = listOf(
+            "consegue fazer", "pode fazer",
+            "sabe fazer", "o que voce faz",
+            "voce faz o que", "suas funcoes",
+            "suas capacidades",
+            "como voce pode me ajudar",
+            "voce consegue",
+        ).any { it in q }
+        if (!capacidade) return true
+        val resto = t.removePrefix(exata).trim()
+        return !Regex(
+            """^consigo,? sim\b""",
+        ).containsMatchIn(resto)
+    }
+
     fun identidadeCurtaDemais(
         pergunta: String?,
         texto: String?,
@@ -3421,10 +4755,554 @@ object ReiKiloClient {
                 "e bom",
             ).any { it in q }
         ) return false
-        val frases = texto.orEmpty().trim()
-            .split(Regex("(?<=[.!?])\\s+"))
-            .count { it.isNotBlank() }
-        return frases < 2
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        )
+        // Somente a frase exata aprovada,
+        // sem continuacao nenhuma (print
+        // 10971: continuou inventando papel
+        // e sentimento). Qualquer texto
+        // depois dela descarta o candidato
+        // e o proximo modelo responde.
+        val exata = ReiRespostaCurta.norm(
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui.",
+        )
+        val capacidade = listOf(
+            "consegue fazer", "pode fazer",
+            "sabe fazer", "o que voce faz",
+            "voce faz o que", "suas funcoes",
+            "suas capacidades",
+            "como voce pode me ajudar",
+            "voce consegue",
+        ).any { it in q }
+        if (!capacidade) return t != exata
+        val resto = t.removePrefix(exata).trim()
+        return !(
+            t.startsWith(exata) &&
+                Regex(
+                    """^consigo,? sim\b""",
+                ).containsMatchIn(resto) &&
+                "biblioteca local" in resto &&
+                "feed da comunidade do anilist" in
+                    resto &&
+                resto.count { it == '.' } == 1
+            )
+    }
+
+    /** Abertura fora do sentido da
+     * pergunta (Rei, print 10964):
+     * Vale a pena so se perguntaram;
+     * veredito de qualidade (bom, otimo,
+     * muito bom, perfeito, excelente) so
+     * se perguntaram qualidade, variando
+     * a abertura sem molde fixo;
+     * comparacao nunca abre assim sem
+     * perguntarem.
+     * Nao e descarte seco: vira reserva
+     * e o proximo modelo assume; sem
+     * nada melhor, a reserva sai.
+     * Multi fora (cada item tem seu
+     * sentido). */
+    fun aberturaForaDoSentido(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).removePrefix("**").trimStart()
+        val pediuVale = listOf(
+            "vale a pena", "vale apena",
+            "vale assistir", "vale ver",
+            "compensa", "vale meu tempo",
+            "vale o tempo",
+        ).any { it in q }
+        val pediuBom = listOf(
+            "e bom", "eh bom", "e boa",
+            "eh boa", "e muito bom",
+            "e muito boa", "e otimo",
+            "e otima", "eh otimo",
+            "eh otima", "e excelente",
+            "e perfeito", "e perfeita",
+        ).any { it in q }
+        val abreVale = listOf(
+            "vale a pena", "nao vale a pena",
+            "vale sim", "compensa, sim",
+            "compensa sim", "nao compensa",
+        ).any { t.startsWith(it) }
+        // Variacoes boas de abertura sao
+        // bem-vindas no sentido certo; fora
+        // dele, caem igual ao molde antigo.
+        val abreBom = listOf(
+            "e bom", "e boa", "nao e bom",
+            "nao e boa", "e muito bom",
+            "e muito boa", "e otimo",
+            "e otima", "e excelente",
+            "e perfeito", "e perfeita",
+            "ele e bom", "ele e muito bom",
+            "ele e otimo", "ele e excelente",
+            "ele e perfeito", "ela e boa",
+            "ela e muito boa", "ela e otima",
+            "ela e excelente", "ela e perfeita",
+            "acho otimo", "acho excelente",
+            "acho perfeito",
+        ).any { t.startsWith(it) }
+        // Molde de recomendacao fora de
+        // recomendacao tambem e abertura
+        // fora do sentido.
+        val pediuRecomendacao = listOf(
+            "recomenda", "indica", "sugere",
+            "algo pra assistir", "algo para assistir",
+            "quero um anime", "anime de",
+        ).any { it in q }
+        val abreMolde = listOf(
+            "que tal ", "eu sugiro", "eu indico",
+        ).any { t.startsWith(it) }
+        return (abreVale && !pediuVale) ||
+            (abreBom && !pediuBom) ||
+            (abreMolde && !pediuRecomendacao)
+    }
+
+    /** Comparacao de reputacao/
+     * popularidade/legado entre classicos
+     * (Rei, print 10971 x Nyx): resposta
+     * equilibrada, forca de cada um, sem
+     * declarar vencedor nem indicar lado.
+     * Candidato que escolhe lado descarta
+     * inteiro e o proximo modelo responde
+     * (parcial/final/reserva/streaming/ask
+     * passam por textoFinalValido). So
+     * escolhe lado se pedirem qual assistir
+     * primeiro/recomendacao ou criterio
+     * objetivo com dado (nota, episodios,
+     * duracao): esses nao sao punidos. */
+    fun comparacaoReputacaoEscolheuLado(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val reputacao = listOf(
+            "reputacao", "popularidade",
+            "mais popular", "legado",
+            "mais famoso", "fama",
+            "impacto historico",
+            "peso historico",
+        ).any { it in q }
+        if (!reputacao) return false
+        val comparando = listOf(
+            " entre ", " vs ", " versus ",
+            " ou ",
+        ).any { it in " $q " }
+        if (!comparando) return false
+        // Pedido de escolha ou criterio
+        // objetivo com dado: pode escolher.
+        val podeEscolher = listOf(
+            "assistir primeiro",
+            "ver primeiro",
+            "comecar por qual",
+            "qual comecar",
+            "pra comecar", "para comecar",
+            "recomenda", "indica",
+            "nota", "episodio", "duracao",
+            "mais curto", "mais longo",
+            "temporada", "quantos anos",
+            "lancou", "estreou",
+        ).any { it in q }
+        if (podeEscolher) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).replace("**", "")
+        val escolheu = listOf(
+            Regex(
+                "\\btem a melhor " +
+                    "(reputacao|popularidade|" +
+                    "fama|legado)\\b",
+            ),
+            Regex(
+                "\\btem maior " +
+                    "(reputacao|popularidade|" +
+                    "fama|legado)\\b",
+            ),
+            Regex(
+                "\\bmelhor " +
+                    "(reputacao|popularidade|" +
+                    "legado) (e|eh) " +
+                    "(de|do|da)\\b",
+            ),
+            Regex(
+                "\\be mais " +
+                    "(popular|famoso|conhecido|" +
+                    "lembrado)\\b",
+            ),
+            Regex("\\be o melhor\\b"),
+            Regex(
+                "\\b(vence|vencedor|ganha|" +
+                    "ganhou|leva essa)\\b",
+            ),
+            Regex(
+                "\\beu (indico|sugiro|" +
+                    "recomendo|iria de|" +
+                    "escolho|prefiro)\\b",
+            ),
+        )
+        return escolheu.any { padrao ->
+            padrao.findAll(t).any { achado ->
+                // Negacao verdadeira nao escolhe
+                // lado: "nenhum vence", "nao da
+                // pra dizer que um tem a melhor
+                // reputacao".
+                val antes = t.substring(
+                    maxOf(0, achado.range.first - 36),
+                    achado.range.first,
+                )
+                listOf(
+                    "nao ", "nenhum", "nenhuma",
+                    "sem declarar", "nem ",
+                ).none { it in antes }
+            }
+        }
+    }
+
+    /** Reputacao entre classicos curta/
+     * superficial (Rei, print 11023): 1
+     * frase so com a forca de cada um, sem
+     * dizer que os dois sao bons/classicos,
+     * nao vence nem aparece. Parcial de 1
+     * frase nao vence/exibe e pode crescer;
+     * final/reserva/stream/ask passam por
+     * textoFinalValido, entao o candidato
+     * superficial cai e o proximo modelo
+     * responde completo em 2 frases
+     * medias naturais, sem textao (longa
+     * continua barrada) nem template. */
+    fun comparacaoReputacaoCurtaDemais(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val reputacao = listOf(
+            "reputacao", "popularidade",
+            "mais popular", "legado",
+            "mais famoso", "fama",
+            "impacto historico",
+            "peso historico",
+        ).any { it in q }
+        if (!reputacao) return false
+        val comparando = listOf(
+            " entre ", " vs ", " versus ",
+            " ou ",
+        ).any { it in " $q " }
+        if (!comparando) return false
+        val podeEscolher = listOf(
+            "assistir primeiro",
+            "ver primeiro",
+            "comecar por qual",
+            "qual comecar",
+            "pra comecar", "para comecar",
+            "recomenda", "indica",
+            "nota", "episodio", "duracao",
+            "mais curto", "mais longo",
+            "temporada", "quantos anos",
+            "lancou", "estreou",
+        ).any { it in q }
+        if (podeEscolher) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).replace("**", "")
+        val frases = t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).count { it.isNotBlank() }
+        if (frases < 2) return true
+        val doisBons = listOf(
+            Regex(
+                "\\b(os dois|ambos|os 2)\\b" +
+                    "[^.!?]{0,45}\\b(bons|boas|" +
+                    "classicos|classicas|" +
+                    "gigantes|enormes|monstros|" +
+                    "marcantes|importantes|" +
+                    "fortes|lendarios|" +
+                    "lendarias)\\b",
+            ),
+            Regex(
+                "\\b(dois|duas) (classicos|" +
+                    "gigantes|monstros|" +
+                    "lendarios)\\b",
+            ),
+            Regex(
+                "\\bcomparacao de (gigantes|" +
+                    "classicos|monstros)\\b",
+            ),
+            Regex(
+                "\\bsao (dois )?(bons|boas|" +
+                    "classicos|classicas|" +
+                    "gigantes|enormes|" +
+                    "monstros|lendarios)\\b",
+            ),
+            Regex(
+                "\\b(os dois|ambos)\\b" +
+                    "[^.!?]{0,45}\\b(reputacao|" +
+                    "legado|impacto) (enorme|" +
+                    "gigante|forte|marcante)\\b",
+            ),
+            Regex(
+                "\\bnenhum dos dois\\b" +
+                    "[^.!?]{0,35}\\bfica " +
+                    "devendo\\b",
+            ),
+        ).any { it.containsMatchIn(t) }
+        return !doisBons
+    }
+
+    /** Recomendacao na quantidade pedida
+     * e curta tipo Nyx (Rei, print 10971
+     * x Nyx): pediu 4 de comedia
+     * romantica, texto explicou 3
+     * titulos em 3 frases longas ("esses
+     * tres") e os cards viraram 4 com
+     * intruso nao citado. Padrao: 2
+     * frases medias, motivo geral, sem
+     * explicar titulo a titulo; longa so
+     * se pedirem explicar. Candidato
+     * fora descarta inteiro e o proximo
+     * modelo responde (parcial/final/
+     * reserva/streaming/ask passam por
+     * textoFinalValido, com kill no
+     * streaming igual reputacao). So
+     * violacao ja provada no prefixo:
+     * contagem explicita divergente,
+     * negrito alem da quantidade, textao
+     * de recomendacao. Completude de
+     * cards e reconciliada no Brain.
+     * Sem quantidade, 2 a 3 curto vale;
+     * multi e explicacao pedida fora. */
+    fun recomendacaoForaDoPedido(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val crua = pergunta?.let {
+            ReiRespostaCurta
+                .perguntaCruaDoPrompt(it)
+        }.orEmpty()
+        // Instrucao do turno vem depois da
+        // pergunta e injeta "exatamente N"
+        // padrao: quantidade so da fala da
+        // pessoa, nao da instrucao.
+        val fala = crua
+            .substringBefore("\nResponda direto")
+            .substringBefore("\nIndique exatamente")
+            .substringBefore("\nDados de ferramenta")
+        val q = ReiRespostaCurta.norm(fala)
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val pediu = listOf(
+            "recomenda", "recomende",
+            "indica", "indique", "sugere",
+            "sugira", "algo pra assistir",
+            "algo para assistir",
+            "quero um anime", "anime de",
+            "animes de",
+        ).any { it in q } ||
+            ReiRespostaCurta.pedeLista(q)
+        if (!pediu) return false
+        if (ReiRespostaCurta.pedeDetalhe(q) ||
+            listOf(
+                "explica", "explicar",
+                "explicacao", "detalha",
+                "detalhar", "detalhes",
+                "aprofunda", "aprofundar",
+            ).any { it in q }
+        ) return false
+        val t = texto.orEmpty().trim()
+        if (t.isBlank()) return false
+        val quantidade =
+            ReiRespostaCurta.quantidadeLista(q)
+        if (quantidade != null) {
+            val extensos = mapOf(
+                "dois" to 2, "duas" to 2,
+                "tres" to 3, "quatro" to 4,
+                "cinco" to 5, "seis" to 6,
+                "sete" to 7, "oito" to 8,
+            )
+            val norm = ReiRespostaCurta.norm(t)
+                .replace("**", "")
+            // Contagem explicita divergente:
+            // "esses tres" pra pedido de 4.
+            val contagem = Regex(
+                "\\b(esses|essas|estes|estas|" +
+                    "os|as)\\s+" +
+                    "(dois|duas|tres|quatro|" +
+                    "cinco|seis|sete|oito|" +
+                    "[2-8])\\b",
+            ).findAll(norm).any { achado ->
+                val n = achado.groupValues[2]
+                    .toIntOrNull()
+                    ?: extensos[
+                        achado.groupValues[2]
+                    ]
+                n != null && n != quantidade
+            }
+            if (contagem) return true
+            // Negrito alem da quantidade ja
+            // prova excesso no prefixo.
+            val negritos = Regex(
+                "\\*\\*([^*\\n]{2,90})\\*\\*",
+            ).findAll(t)
+                .map {
+                    ReiRespostaCurta.norm(
+                        it.groupValues[1],
+                    )
+                }
+                .filter { it.isNotBlank() }
+                .distinct().count()
+            if (negritos > quantidade) {
+                return true
+            }
+        }
+        // Curta tipo Nyx: 2 frases medias.
+        // 3 frases explicando um por um ou
+        // textao descarta; titulo longo em
+        // 2 frases continua valendo.
+        val frases = t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).count { it.isNotBlank() }
+        return (frases > 2 && t.length > 380) ||
+            t.length > 560
+    }
+
+    /** Recomendacao repetida (Rei, print
+     * 10971 x Nyx): mesmo pedido de genero
+     * nao entrega o mesmo conjunto. A
+     * instrucao do turno lista os titulos
+     * ja mostrados; candidato com metade
+     * ou mais dos titulos em negrito
+     * repetidos descarta e o proximo
+     * modelo varia. Um repetido isolado
+     * no meio de conjunto novo passa. */
+    fun recomendacaoRepetiuMostrados(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val prompt = ReiRespostaCurta.norm(
+            pergunta.orEmpty(),
+        )
+        val inicio = "titulos ja mostrados nesta " +
+            "conversa, nao repita nenhum " +
+            "deles havendo outro bom do " +
+            "genero pedido: "
+        val fim = " fim dos ja mostrados."
+        val comeco = prompt.indexOf(inicio)
+        if (comeco < 0) return false
+        val resto = prompt.substring(
+            comeco + inicio.length,
+        )
+        val corte = resto.indexOf(fim)
+        if (corte < 0) return false
+        val evitados = resto.substring(0, corte)
+            .split("|")
+            .map { it.trim() }
+            .filter { it.length >= 3 }
+            .distinct()
+        if (evitados.isEmpty()) return false
+        val negritos = Regex(
+            "\\*\\*([^*\\n]{2,90})\\*\\*",
+        ).findAll(texto.orEmpty())
+            .map {
+                ReiRespostaCurta.norm(
+                    it.groupValues[1],
+                )
+            }
+            .filter { it.isNotBlank() }
+            .distinct().toList()
+        if (negritos.size < 2) return false
+        val repetidos = negritos.count { titulo ->
+            evitados.any { evitado ->
+                titulo == evitado ||
+                    (titulo.length >= 6 &&
+                        evitado.contains(titulo)) ||
+                    (evitado.length >= 6 &&
+                        titulo.contains(evitado))
+            }
+        }
+        return repetidos >= 2 &&
+            repetidos * 2 >= negritos.size
+    }
+
+    /** Parcial ainda e prefixo de
+     * abertura fora do sentido ("vale
+     * a pe..."): nao coroa vencedor
+     * antes de saber a abertura. */
+    private fun prefixoAberturaFora(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).removePrefix("**").trimStart()
+        if (t.isBlank() || t.length >= 18) {
+            return false
+        }
+        val pediuVale = listOf(
+            "vale a pena", "vale assistir",
+            "vale ver", "compensa",
+        ).any { it in q }
+        val pediuBom = listOf(
+            "e bom", "eh bom", "e boa",
+            "eh boa", "e muito bom",
+            "e muito boa", "e otimo",
+            "e otima", "e excelente",
+            "e perfeito", "e perfeita",
+        ).any { it in q }
+        val aberturasBom = listOf(
+            "e bom", "e boa", "e muito bom",
+            "e muito boa", "e otimo",
+            "e otima", "e excelente",
+            "e perfeito", "e perfeita",
+            "ele e otimo", "ele e excelente",
+            "ela e otima", "ela e excelente",
+        )
+        return (!pediuVale &&
+            "vale a pena".startsWith(t)) ||
+            (!pediuBom &&
+                aberturasBom.any { it.startsWith(t) })
     }
 
     /** Parcial que pode vencer a corrida de
@@ -3469,6 +5347,11 @@ object ReiKiloClient {
     ): String? {
         val limpo = texto?.trim().orEmpty()
         if (limpo.length < 40) return null
+        // Reserva nunca nasce de rascunho
+        // limpo pelo sanitize.
+        if (vazamentoMeta(limpo, pergunta)) {
+            return null
+        }
         val cortado = sanitize(
             limpo, truncado = true, teto = teto,
         )
@@ -3512,6 +5395,28 @@ object ReiKiloClient {
         semThink = semThink.replace(
             Regex("""\[\[retenir:[^\]]*]]"""), "",
         )
+        // Identidade aprovada canonizada:
+        // modelo mandou ela com negrito ou
+        // aspas, sai exatamente a redacao
+        // aprovada, sem negrito nem card.
+        val semNegrito = semThink.replace("**", "")
+            .trim().trim('"', '“', '”').trim()
+        if (ReiRespostaCurta.norm(semNegrito) ==
+            ReiRespostaCurta.norm(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix, fui criado pela " +
+                    "equipe do ReiAnix para " +
+                    "ajudar você com tudo o que " +
+                    "precisar por aqui.",
+            )
+        ) {
+            return "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui."
+        }
         // Rei/ReiAnix/Reinan nunca sao titulo
         // de anime: negrito deles sai, fala fica.
         semThink = semThink.replace(

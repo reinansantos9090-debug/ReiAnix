@@ -81,8 +81,28 @@ class ReiKiloClientTest {
         val prompt = ReiKiloClient.SYSTEM_PROMPT
         assertTrue(prompt.contains("é um app de biblioteca e player local"))
         assertTrue(prompt.contains("nunca o chame de plataforma"))
-        assertTrue(prompt.contains("“é bom?” → “É bom, sim...”"))
-        assertTrue(prompt.contains("“vale a pena?” → “Vale a pena, sim...”"))
+        // Rei: abertura variada pela
+        // qualidade, sem molde repetido.
+        assertTrue(
+            prompt.contains(
+                "varie a abertura pela qualidade",
+            ),
+        )
+        assertTrue(
+            prompt.contains("sem molde nem exagero"),
+        )
+        assertFalse(prompt.contains("É bom, sim"))
+        assertTrue(
+            prompt.contains(
+                "vale a pena só se perguntarem",
+            ),
+        )
+        assertTrue(
+            prompt.contains(
+                "sem declarar vencedor nem indicar um lado",
+            ),
+        )
+        assertFalse(prompt.contains("Vale a pena, sim"))
         assertTrue(prompt.contains("não é streaming"))
         assertTrue(
             prompt.contains(
@@ -110,13 +130,13 @@ class ReiKiloClientTest {
         assertTrue(prompt.contains("sem mostrar raciocínio, planejamento"))
         assertFalse(prompt.contains("Markdown suportado"))
         assertTrue(prompt.contains("geralmente 2 frases médias"))
-        assertTrue(prompt.contains("Veredito direto já na primeira frase"))
-        assertTrue(prompt.contains("se você gosta de..."))
-        assertTrue(prompt.contains("Negativo suavizado"))
-        assertTrue(prompt.contains("Factual: dado confirmado primeiro"))
-        assertTrue(prompt.contains("\"Que tal X, Y e Z?\""))
+        assertTrue(prompt.contains("Opinião: veredito na primeira frase"))
+        assertFalse(prompt.contains("se você gosta de..."))
+        assertTrue(prompt.contains("Negativo factual"))
+        assertTrue(prompt.contains("Factual: dado primeiro"))
+        assertFalse(prompt.contains("Que tal X, Y e Z"))
         assertTrue(prompt.contains("cumprindo restrições"))
-        assertTrue(prompt.contains("sem repetir cumprimentos nem card"))
+        assertTrue(prompt.contains("sem repetir card mostrado"))
         assertTrue(prompt.contains("correção leve, sem bronca"))
     }
 
@@ -218,11 +238,13 @@ class ReiKiloClientTest {
             ReiKiloClient.FIRST_RACE_MS <
                 ReiKiloClient.TOTAL_TIMEOUT_MS,
         )
-        // Ferramenta do turno simples tambem
-        // caiu (7s + extras curtos); multi
-        // mantem o deadline proprio de 9s.
+        // Ferramenta/pesquisa externa do
+        // turno simples: 10s por ordem do
+        // Rei (era 7s) + extras curtos;
+        // multi mantem o deadline proprio
+        // de 9s e ficha nao pesquisa.
         assertEquals(
-            7_000L,
+            10_000L,
             ReiIaBrain.FERRAMENTA_SIMPLES_MS,
         )
         assertTrue(
@@ -592,10 +614,7 @@ class ReiKiloClientTest {
         )
         // Identidade limpa segue valida e sem
         // negrito de Rei/ReiAnix.
-        val limpa = "Eu sou o Rei, o mascote e " +
-            "assistente virtual do ReiAnix! Fui " +
-            "criado pela equipe do Reinan pra te " +
-            "ajudar aqui no app."
+        val limpa = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."
         assertTrue(ReiKiloClient.parcialValido(limpa))
         assertTrue(ReiKiloClient.textoFinalValido(limpa))
         assertEquals(
@@ -603,9 +622,10 @@ class ReiKiloClientTest {
             ReiKiloClient.sanitize(
                 "Eu sou o **Rei**, o mascote e " +
                     "assistente virtual do " +
-                    "**ReiAnix**! Fui criado pela " +
-                    "equipe do **Reinan** pra te " +
-                    "ajudar aqui no app.",
+                    "**ReiAnix**, fui criado pela " +
+                    "equipe do **ReiAnix** para ajudar " +
+                    "você com tudo o que precisar " +
+                    "por aqui.",
             ),
         )
         // Titulo em ingles em frase PT nao reprova.
@@ -630,11 +650,7 @@ class ReiKiloClientTest {
                 Thread.sleep(50L)
                 ReiKiloClient.RespostaTransporteTeste(
                     code = 200,
-                    texto = "Eu sou o Rei, o mascote " +
-                        "e assistente virtual do " +
-                        "ReiAnix! Fui criado pela " +
-                        "equipe do Reinan pra te " +
-                        "ajudar aqui no app.",
+                    texto = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
                 )
             } else {
                 ReiKiloClient.RespostaTransporteTeste(
@@ -713,12 +729,7 @@ class ReiKiloClientTest {
             ),
         )
         // Identidade limpa, so anime, aceita.
-        val limpa = "Eu sou o Rei, o mascote e " +
-            "assistente virtual do ReiAnix! " +
-            "Fui criado pela equipe do Reinan " +
-            "pra te ajudar com anime na " +
-            "biblioteca, no player local e " +
-            "nas recomendações."
+        val limpa = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."
         assertFalse(
             ReiKiloClient.capacidadeFalsaReiAnix(
                 pergunta, limpa,
@@ -794,7 +805,7 @@ class ReiKiloClientTest {
         // Prompt obriga so verdade confirmada
         // e identidade so com anime.
         val prompt = ReiKiloClient.SYSTEM_PROMPT
-        assertTrue(prompt.contains("ajuda só com anime"))
+        assertFalse(prompt.contains("ajuda só com anime"))
         assertTrue(
             prompt.contains(
                 "Sobre Rei/ReiAnix, só verdade " +
@@ -802,7 +813,7 @@ class ReiKiloClientTest {
             ),
         )
         assertTrue(
-            prompt.contains("nunca invente função"),
+            prompt.contains("sem inventar função"),
         )
         assertTrue(
             prompt.contains(
@@ -827,13 +838,7 @@ class ReiKiloClientTest {
                 Thread.sleep(50L)
                 ReiKiloClient.RespostaTransporteTeste(
                     code = 200,
-                    texto = "Eu sou o Rei, o " +
-                        "mascote e assistente " +
-                        "virtual do ReiAnix! Fui " +
-                        "criado pela equipe do " +
-                        "Reinan pra te ajudar " +
-                        "com anime na biblioteca " +
-                        "e no player local.",
+                    texto = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
                 )
             } else {
                 ReiKiloClient.RespostaTransporteTeste(
@@ -974,12 +979,7 @@ class ReiKiloClientTest {
             ),
         )
         // Identidade limpa segue valida.
-        val limpa = "Eu sou o Rei, o mascote " +
-            "e assistente virtual do " +
-            "ReiAnix! Fui criado pela equipe " +
-            "do Reinan pra te ajudar com " +
-            "anime na biblioteca e no player " +
-            "local."
+        val limpa = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."
         assertTrue(
             ReiKiloClient.textoFinalValido(
                 limpa,
@@ -1209,13 +1209,15 @@ class ReiKiloClientTest {
             "criado pela equipe do Reinan " +
             "para ajudar com anime, " +
             "biblioteca e player local."
-        val completa = "Sou o Rei, mascote " +
-            "e assistente virtual do " +
-            "ReiAnix, criado pela equipe " +
-            "do Reinan. Eu te ajudo com " +
-            "anime, catálogo, " +
-            "recomendações, biblioteca e " +
-            "player local."
+        // Identidade exata aprovada pelo
+        // Rei (2026-12-29): 1 frase longa,
+        // equipe do ReiAnix.
+        val completa = "Eu sou o Rei, o " +
+            "mascote e assistente virtual " +
+            "do ReiAnix, fui criado pela " +
+            "equipe do ReiAnix para ajudar " +
+            "você com tudo o que precisar " +
+            "por aqui."
         assertTrue(
             ReiKiloClient.identidadeCurtaDemais(
                 "quem é você quem criou voce?",
@@ -1232,6 +1234,37 @@ class ReiKiloClientTest {
             ReiKiloClient.textoFinalValido(
                 completa,
                 "quem é você quem criou voce?",
+            ),
+        )
+        // Multi identidade+capacidade: frase
+        // exata + capacidade verdadeira passa;
+        // exata sozinha nao responde a
+        // capacidade e continuacao inventada
+        // continua descartada.
+        val multiCapacidade = completa +
+            " Consigo sim: eu acho e recomendo " +
+            "anime da sua biblioteca local e " +
+            "leio nota, reviews, fórum e feed " +
+            "da comunidade do AniList."
+        val perguntaMulti =
+            "voce consegue fazer mesmo? quais " +
+                "seu nome? e quem te criou?"
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                multiCapacidade, perguntaMulti,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa, perguntaMulti,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa +
+                    " Sinto que fui feito pra ser " +
+                    "seu companheiro.",
+                perguntaMulti,
             ),
         )
         ReiKiloClient.transporteTeste = {
@@ -1456,6 +1489,461 @@ class ReiKiloClientTest {
         )
     }
 
+    // Sentido exato (Rei, print 10964):
+    // vale a pena so se perguntaram,
+    // e bom so se perguntaram, comparacao
+    // nunca abre vale a pena nem e bom.
+    @Test
+    fun aberturaSentidoExatoTresCasos() {
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Frieren vale a pena?",
+                "Vale a pena, sim, mesmo lento.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Horimiya é bom?",
+                "É bom, sim, romance leve.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Horimiya é bom?",
+                "Vale a pena, sim, romance leve.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Frieren vale a pena?",
+                "É bom, sim, fantasia calma.",
+            ),
+        )
+        val comparacao =
+            "entre Naruto e dragon ball z " +
+                "qual tem a melhor reputação?"
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "Vale a pena, sim. Naruto tem " +
+                    "reputação mais consolidada.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "É bom, sim. Naruto tem " +
+                    "reputação mais consolidada.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "**Naruto** tem a melhor " +
+                    "reputação entre os dois.",
+            ),
+        )
+        // Vale a pena no meio nao e abertura.
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "**Naruto** tem a melhor " +
+                    "reputação. Vale a pena ver " +
+                    "os dois com calma.",
+            ),
+        )
+    }
+
+    // Abertura variada (Rei): mesmo
+    // sentido sem repetir sempre o molde;
+    // vale a pena fora do sentido cai.
+    @Test
+    fun aberturaVariadaMesmoSentido() {
+        for (resposta in listOf(
+            "É ótimo, romance leve e direto.",
+            "Ele é muito bom, romance leve.",
+            "É perfeita pra quem curte romance.",
+            "É excelente, comédia romântica afiada.",
+            "É bom, sim, romance leve.",
+        )) {
+            assertFalse(
+                resposta,
+                ReiKiloClient.aberturaForaDoSentido(
+                    "Horimiya é bom?",
+                    resposta,
+                ),
+            )
+        }
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Horimiya é bom?",
+                "Vale a pena, sim, romance leve.",
+            ),
+        )
+        // Variacao tambem e abertura fora do
+        // sentido em comparacao/reputacao.
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "entre Naruto e dragon ball z " +
+                    "qual tem a melhor reputação?",
+                "É excelente. Naruto tem " +
+                    "reputação mais consolidada.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Frieren vale a pena?",
+                "Vale muito a pena, mesmo lento.",
+            ),
+        )
+    }
+
+    // Recomendacao repetida varia o
+    // conjunto (print 10971 x Nyx):
+    // mesmo pedido, mesmos 4 cai e o
+    // proximo modelo responde diferente.
+    @Test
+    fun recomendacaoRepetidaVariaConjunto() {
+        val pergunta = "Pergunta atual: me " +
+            "recomenda 4 animes de comédia " +
+            "romântica que eu possa gostar\n\n" +
+            "Responda direto como Rei. " +
+            "Titulos ja mostrados nesta " +
+            "conversa, nao repita nenhum " +
+            "deles havendo outro bom do " +
+            "genero pedido: " +
+            "Kaguya-sama: Love is War? | " +
+            "Gurren Lagann | DAN DA DAN | " +
+            "My Dress-Up Darling " +
+            "fim dos ja mostrados."
+        val repetida = "Separei quatro comédias " +
+            "românticas pra você: " +
+            "**Kaguya-sama: Love is War?**, " +
+            "**Gurren Lagann**, " +
+            "**DAN DA DAN** e " +
+            "**My Dress-Up Darling**. " +
+            "Todas misturam romance e humor."
+        val variada = "Separei quatro comédias " +
+            "românticas pra você: " +
+            "**Horimiya**, **Toradora!**, " +
+            "**Lovely Complex** e " +
+            "**Monthly Girls' Nozaki-kun**. " +
+            "Todas misturam romance e humor."
+        assertTrue(
+            ReiKiloClient
+                .recomendacaoRepetiuMostrados(
+                    pergunta, repetida,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient
+                .recomendacaoRepetiuMostrados(
+                    pergunta, variada,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                repetida, pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                variada, pergunta,
+            ),
+        )
+    }
+
+    // Comparacao: abertura errada nao
+    // vence nem aparece; proximo modelo
+    // com veredito ganha, streaming e ask.
+    @Test
+    fun comparacaoAberturaErradaProximoGanha() {
+        val errada = "Vale a pena, sim. " +
+            "Os dois são clássicos enormes, " +
+            "cada um com sua força. " +
+            "Dragon Ball Z abriu caminho pro " +
+            "anime no mundo, enquanto Naruto " +
+            "marcou uma geração com " +
+            "personagens e superação."
+        val certa = "Os dois são clássicos " +
+            "enormes e a reputação de cada " +
+            "um vem de um lugar diferente. " +
+            "**Dragon Ball Z** abriu caminho " +
+            "pro anime no mundo com ação e " +
+            "batalhas icônicas, enquanto " +
+            "**Naruto** marcou uma geração " +
+            "com personagens, laços e " +
+            "superação."
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200, texto = certa,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200, texto = errada,
+                    )
+            }
+        }
+        val pergunta =
+            "entre Naruto e dragon ball z " +
+                "qual tem a melhor reputação?"
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(certa, resposta)
+        assertFalse(
+            parciais.any {
+                it.contains("Vale a pena")
+            },
+        )
+        ReiKiloClient.limparCooldowns()
+        val respostaAsk = runBlocking {
+            ReiKiloClient.ask(pergunta)
+        }
+        assertEquals(certa, respostaAsk)
+    }
+
+    // Todos abrem fora do sentido:
+    // reserva sai, nunca null tendo
+    // resposta substantiva na mao.
+    @Test
+    fun comparacaoTodosAberturaErradaReservaSai() {
+        val errada = "Vale a pena, sim. " +
+            "Os dois são clássicos enormes, " +
+            "cada um com sua força. " +
+            "Dragon Ball Z abriu caminho pro " +
+            "anime no mundo, enquanto Naruto " +
+            "marcou uma geração com " +
+            "personagens e superação."
+        ReiKiloClient.transporteTeste = {
+                _, _ ->
+            ReiKiloClient.RespostaTransporteTeste(
+                code = 200, texto = errada,
+            )
+        }
+        val resposta = runBlocking {
+            ReiKiloClient.ask(
+                "entre Naruto e dragon ball z " +
+                    "qual tem a melhor " +
+                    "reputação?",
+            )
+        }
+        assertEquals(errada, resposta)
+    }
+
+    // Reputacao entre classicos (Rei,
+    // print 10971 x Nyx): equilibrada,
+    // sem declarar vencedor nem indicar
+    // lado. Texto exato do print cai e
+    // o proximo modelo responde; pedir
+    // qual assistir primeiro ou criterio
+    // objetivo pode escolher.
+    @Test
+    fun reputacaoEquilibradaSemVencedor() {
+        val pergunta =
+            "entre Naruto e dragon ball z " +
+                "qual tem a melhor reputação?"
+        val print10971 =
+            "Naruto tem a melhor reputação " +
+                "entre os dois, pois costuma " +
+                "ser mais lembrado pela " +
+                "construção de personagens e " +
+                "pela jornada emocional ao " +
+                "longo dos anos. Dragon Ball Z " +
+                "é um marco clássico de ação e " +
+                "batalhas icônicas, ideal se " +
+                "você gosta de confrontos " +
+                "diretos e poder crescente. Se " +
+                "o critério é impacto narrativo " +
+                "e vínculo com o elenco, eu " +
+                "indico Naruto."
+        assertTrue(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    pergunta, print10971,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print10971, pergunta,
+            ),
+        )
+        val equilibrada =
+            "Os dois são clássicos enormes " +
+                "e a reputação de cada um vem " +
+                "de um lugar diferente. " +
+                "Dragon Ball Z abriu caminho " +
+                "pro anime no mundo com ação " +
+                "e batalhas icônicas, enquanto " +
+                "Naruto marcou uma geração com " +
+                "personagens, laços e " +
+                "superação."
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    pergunta, equilibrada,
+                ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                equilibrada, pergunta,
+            ),
+        )
+        // Print 11023: 1 frase superficial,
+        // sem dizer que os dois sao bons,
+        // cai; equilibrada completa passa.
+        val print11023 =
+            "**Naruto** marcou gerações com " +
+                "sua jornada de superação e " +
+                "universo ninja detalhado, " +
+                "enquanto **Dragon Ball Z** se " +
+                "consolidou como referência " +
+                "global de batalhas e " +
+                "personagens icônicos."
+        assertTrue(
+            ReiKiloClient
+                .comparacaoReputacaoCurtaDemais(
+                    pergunta, print11023,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print11023, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                print11023, pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                print11023, pergunta = pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoCurtaDemais(
+                    pergunta, equilibrada,
+                ),
+        )
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = equilibrada,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = print11023,
+                    )
+            }
+        }
+        val parciais11023 =
+            ConcurrentLinkedQueue<String>()
+        val resposta11023 = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = {
+                    parciais11023.add(it)
+                },
+            )
+        }
+        assertEquals(equilibrada, resposta11023)
+        assertFalse(
+            parciais11023.any {
+                it.contains("referência global")
+            },
+        )
+        ReiKiloClient.limparCooldowns()
+        val respostaAsk11023 = runBlocking {
+            ReiKiloClient.ask(pergunta)
+        }
+        assertEquals(equilibrada, respostaAsk11023)
+        ReiKiloClient.limparCooldowns()
+        // Qual assistir primeiro: pode
+        // escolher lado.
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    "entre Naruto e Dragon " +
+                        "Ball Z, qual assistir " +
+                        "primeiro pela reputação?",
+                    "Eu indico Naruto primeiro, " +
+                        "pela jornada dos " +
+                        "personagens.",
+                ),
+        )
+        // Criterio objetivo com dado: pode
+        // declarar o maior.
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    "entre Naruto e Dragon " +
+                        "Ball Z, qual tem a maior " +
+                        "nota e melhor reputação?",
+                    "Dragon Ball Z tem a melhor " +
+                        "reputação no card, com " +
+                        "nota maior que Naruto.",
+                ),
+        )
+        // Streaming: quem escolheu lado nao
+        // vence nem aparece; equilibrada
+        // do proximo modelo ganha.
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = equilibrada,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = print10971,
+                    )
+            }
+        }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(equilibrada, resposta)
+        assertFalse(
+            parciais.any {
+                it.contains("eu indico Naruto")
+            },
+        )
+    }
+
     // B8/QA B3: cooldown max(atual, novo), curto
     // em 400/404/vazio/erro, cancelado nao
     // registra e 402/429 nunca furados. Grupo 1:
@@ -1482,18 +1970,16 @@ class ReiKiloClientTest {
                 c[0], agora + 61_000L,
             ),
         )
-        // 402 num modelo pausa os irmaos do MESMO
-        // provedor so pela pausa curta de 3min:
-        // depois dela o irmao volta, enquanto o
-        // modelo que deu 402 segue fora por 30min.
-        // Os outros provedores nao sao afetados.
+        // 402 pausa SO o modelo que falhou por
+        // 30min; irmao do mesmo provedor segue
+        // livre na corrida.
         val outroKilo = c.first {
             it.provedor == "Kilo" && it != c[0]
         }
-        assertTrue(
+        assertFalse(
             ReiKiloClient.emCooldown(outroKilo, agora + 1),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.emCooldown(
                 outroKilo, agora + 2 * 60_000L,
             ),
@@ -1706,7 +2192,7 @@ class ReiKiloClientTest {
             """{"choices":[{"message":{"content":["oi"]}}]}""",
         )
         assertNull(array.texto)
-        assertTrue(array.motivo.contains("nao textual"))
+        assertTrue(array.motivo.contains("não textual"))
         val length = ReiKiloClient.parseContentDetalhado(
             """{"choices":[{"finish_reason":"length","message":{"content":"Frase cortada no meio da explicacao longa"}}]}""",
         )
@@ -1743,7 +2229,7 @@ class ReiKiloClientTest {
         assertTrue(curto.contains("Fonte: Consulta"))
         assertTrue(curto.contains("Anime do Kitsu"))
         val sistema = ReiKiloClient.SYSTEM_PROMPT_CURTO
-        assertTrue(sistema.contains("equipe do Reinan"))
+        assertTrue(sistema.contains("equipe do ReiAnix"))
         assertTrue(sistema.contains("não é streaming"))
         assertTrue(
             sistema.contains("AniList e Kitsu são complementares"),
@@ -2370,15 +2856,35 @@ class ReiKiloClientTest {
                     ReiKiloClient.PROVEDOR_KILO
             } > 1,
         )
-        // BlockRun: 429 e so do modelo chamado, a
-        // reserva minimax continua livre.
+        // BlockRun: 429 e so do modelo chamado.
+        // Deterministico: registra 429 num modelo
+        // e a reserva minimax continua livre.
+        val agoraMistura = System.currentTimeMillis()
+        val blockChamado = ReiKiloClient.Candidato(
+            ReiKiloClient.PROVEDOR_BLOCKRUN,
+            ReiKiloClient.ENDPOINT_BLOCKRUN,
+            ReiKiloClient.BLOCKRUN_MODELS[0], 0L,
+        )
         val blockReserva = ReiKiloClient.Candidato(
             ReiKiloClient.PROVEDOR_BLOCKRUN,
             ReiKiloClient.ENDPOINT_BLOCKRUN,
             ReiKiloClient.BLOCKRUN_MODELS[3], 0L,
         )
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.registrarCooldown(
+            blockChamado,
+            ReiKiloClient.TipoFalha.HTTP_429,
+            agoraMistura,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                blockChamado, agoraMistura + 1,
+            ),
+        )
         assertFalse(
-            ReiKiloClient.emCooldown(blockReserva),
+            ReiKiloClient.emCooldown(
+                blockReserva, agoraMistura + 1,
+            ),
         )
     }
 
@@ -2646,5 +3152,1153 @@ class ReiKiloClientTest {
                 agora + 29 * 60_000L,
             ),
         )
+    }
+
+    @Test
+    fun vazamentoParcialPrintIdiomas10971() {
+        val pergunta = "o ReiAnix tem tradução " +
+            "pra quantos idiomas no total?"
+        val vazado = "ção. Use \"É 30 idiomas.\" " +
+            "Good. É 30 idiomas. A tradução " +
+            "está disponível em 30 idiomas " +
+            "diferentes no aplicativo."
+        assertTrue(ReiKiloClient.vazamentoMeta(vazado))
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "ção. Use \"É 30 idiomas.\" Good.",
+                pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(vazado),
+                pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                vazado, pergunta = pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "É 30 idiomas no aplicativo.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Use \"good morning\" para " +
+                    "cumprimentar de manhã.",
+            ),
+        )
+    }
+
+    // Print 10971 (2 vazamentos): Witch
+    // terminando "We need 2 sentences?" e
+    // papeis de parede com planejamento
+    // inteiro em ingles. Descarta inteiro,
+    // nunca limpa rascunho, proximo modelo
+    // limpo ganha e parcial vazado nao
+    // aparece.
+    @Test
+    fun vazamentoPlanejamentoPrint10971() {
+        val witch = "É bom, sim. Ele combina " +
+            "um clima acolhedor e encantador " +
+            "com uma história de crescimento " +
+            "e magia que agrada quem curte " +
+            "slice of life e fantasia leve, " +
+            "especialmente se você gosta de " +
+            "atmosferas fofas e personagens " +
+            "carismáticos. We need 2 " +
+            "sentences?"
+        val papeis = ": first phrase " +
+            "verdict: \"Não sei.\" Then " +
+            "justification: mention that the " +
+            "app oferece temas claros e " +
+            "escuros, mas não há confirmação " +
+            "sobre a gratuidade dos papéis " +
+            "de parede. Keep it to 2–3 " +
+            "sentences. Must be one " +
+            "paragraph only. No extra. Must " +
+            "be friendly, warm, patient."
+        val perguntaPapeis = "os papéis de " +
+            "parede no ReiAnix são todos " +
+            "grátis?"
+        assertTrue(ReiKiloClient.vazamentoMeta(witch))
+        assertTrue(
+            ReiKiloClient.vazamentoMeta(
+                papeis, perguntaPapeis,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(witch),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(witch),
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(papeis),
+                perguntaPapeis,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                papeis, pergunta = perguntaPapeis,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.parseContent(
+                "{\"choices\":[{\"message\":" +
+                    "{\"content\":\"" +
+                    papeis.replace("\"", "\\\"") +
+                    "\"}}]}",
+                perguntaPapeis,
+            ),
+        )
+        // Limpo segue valido: titulo em
+        // ingles, ensinar traducao e fala
+        // certa dos papeis.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "**The Apothecary Diaries** é " +
+                    "bom, sim: mistura mistério " +
+                    "e humor.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Use \"good morning\" para " +
+                    "cumprimentar de manhã.",
+                "como se diz bom dia em inglês?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim: o ReiAnix " +
+                    "não tem compras.",
+                perguntaPapeis,
+            ),
+        )
+        // Corrida: vazado perde, limpo do
+        // proximo modelo ganha sem vazar
+        // parcial.
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "São grátis, sim: o " +
+                        "ReiAnix não tem compras.",
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200, texto = papeis,
+                )
+            }
+        }
+        val parciais = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                perguntaPapeis,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("São grátis") ==
+                true,
+        )
+        assertFalse(
+            parciais.any {
+                "first phrase" in it ||
+                    "Keep it" in it
+            },
+        )
+    }
+
+    @Test
+    fun identidadeSomenteFraseExataPrint10971() {
+        val pergunta = "quem é você quem criou voce?"
+        val exata = "Eu sou o Rei, o mascote e " +
+            "assistente virtual do ReiAnix, " +
+            "fui criado pela equipe do " +
+            "ReiAnix para ajudar você com " +
+            "tudo o que precisar por aqui."
+        val continuou = exata + " Sinto que fui " +
+            "feito pra ser seu companheiro " +
+            "paciente e acolhedor, porque meus " +
+            "papéis incluem recomendar animes, " +
+            "consultar a biblioteca e guiar " +
+            "suas escolhas, sem correr para " +
+            "telas externas. É isso mesmo, " +
+            "Rei – sempre pronto quando você " +
+            "pedir."
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                exata, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                continuou, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                continuou, pergunta,
+            ),
+        )
+    }
+
+    @Test
+    fun longaSoQuandoPedirExplicar() {
+        val longa = "Frase um com bastante " +
+            "conteudo pra encher a resposta " +
+            "sem necessidade nenhuma aqui. " +
+            "Frase dois continua enrolando " +
+            "com mais detalhe que ninguem " +
+            "pediu nesta conversa agora. " +
+            "Frase tres segue no mesmo ritmo " +
+            "longo e cansativo pra leitura. " +
+            "Frase quatro fecha o textao sem " +
+            "ter sido pedida por ninguem. " +
+            "Frase cinco ainda insiste em " +
+            "continuar falando sem parar."
+        assertTrue(
+            ReiKiloClient.respostaLongaDemais(
+                "Horimiya é bom?", longa,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.respostaLongaDemais(
+                "explica detalhado Horimiya",
+                longa,
+            ),
+        )
+    }
+
+    // Rei, print 11043 x 10971 perfeita:
+    // opiniao virou 3 frases de sinopse
+    // sem veredito; padrao e veredito
+    // direto + frase media + card.
+    @Test
+    fun padraoCurtoDireto10971Print11043() {
+        val witch11043 = "Witch Hat Atelier é " +
+            "um anime encantador que mistura " +
+            "magia e aventura de maneira " +
+            "criativa. A história segue Coco, " +
+            "uma jovem que descobre seu " +
+            "talento para a magia e se junta " +
+            "a um atelier de chapéus mágicos, " +
+            "explorando um mundo repleto de " +
+            "mistérios e desafios. Com sua " +
+            "arte detalhada e narrativa " +
+            "envolvente, o anime consegue " +
+            "cativar tanto os fãs de fantasia " +
+            "quanto os de slices of life."
+        assertTrue(
+            ReiKiloClient.opiniaoSemVeredito(
+                "Witch Hat Atelier é bom",
+                witch11043,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                witch11043,
+                "Witch Hat Atelier é bom",
+            ),
+        )
+        val horimiya11043 = "Horimiya é um " +
+            "anime que apresenta uma " +
+            "abordagem muito interessante ao " +
+            "gênero de romance, mostrando " +
+            "como as relações entre os " +
+            "personagens se desenvolvem de " +
+            "maneira natural e autêntica. A " +
+            "história segue a vida de Hori e " +
+            "Miyamura, dois estudantes do " +
+            "ensino médio que, apesar de suas " +
+            "aparências iniciais, têm " +
+            "personalidades e vidas mais " +
+            "complexas do que aparentam, o " +
+            "que torna o anime muito " +
+            "atraente para os fãs de " +
+            "histórias de relacionamento e " +
+            "desenvolvimento de personagens."
+        assertTrue(
+            ReiKiloClient.respostaLongaDemais(
+                "e horimiya?", horimiya11043,
+            ),
+        )
+        val perfeita10971 = "É bom, sim. " +
+            "Witch Hat Atelier traz um clima " +
+            "delicado de magia e descoberta, " +
+            "com traços detalhados e foco no " +
+            "aprendizado da protagonista, o " +
+            "que agrada quem gosta de " +
+            "fantasia mais calma e criativa."
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                perfeita10971,
+                "Witch Hat Atelier é bom " +
+                    "mesmo ou é ruim?",
+            ),
+        )
+        // Factual com instrucao do turno
+        // colada: "vale a pena" da
+        // instrucao nao vira pedido de
+        // opiniao nem exige veredito.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Horimiya tem 13 episódios.",
+                "Pergunta atual: quantos " +
+                    "episódios tem Horimiya?\n\n" +
+                    "Responda direto como Rei. " +
+                    "Opiniao: veredito direto; " +
+                    "vale a pena so se " +
+                    "perguntarem isso.",
+            ),
+        )
+        // Sinopse pedida pode ter 3 frases.
+        assertFalse(
+            ReiKiloClient.respostaLongaDemais(
+                "me conta a sinopse de Horimiya",
+                horimiya11043,
+            ),
+        )
+        // Papeis gratis: so o fato, sem
+        // info desnecessaria nem plataforma.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Sim, todos os papéis de " +
+                    "parede, avatares e itens " +
+                    "exclusivos do ReiAnix são " +
+                    "gratuitos. Não há coleção " +
+                    "temática de anime nem itens " +
+                    "pagos na plataforma.",
+                "todos os papéis de parede e " +
+                    "avatares no ReiAnix são " +
+                    "grátis?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim: papéis de " +
+                    "parede, avatares e itens " +
+                    "exclusivos do ReiAnix são " +
+                    "todos gratuitos.",
+                "todos os papéis de parede e " +
+                    "avatares no ReiAnix são " +
+                    "grátis?",
+            ),
+        )
+    }
+
+    // Rei, print 10971 x Nyx: pediu 4 de
+    // comedia romantica, texto explicou 3
+    // em 3 frases longas ("esses tres") e
+    // cards viraram 4 com intruso. Nyx:
+    // 2 frases curtas, 4 cards, sem
+    // explicar um por um.
+    @Test
+    fun recomendacaoQuantidadeCurtaPrint10971() {
+        val pergunta = "me recomenda 4 animes " +
+            "de comédia romântica que eu " +
+            "possa gostar"
+        val print10971 = "Que tal " +
+            "**Kaguya-sama: Love is War**, " +
+            "**DAN DA DAN** e " +
+            "**My Dress-Up Darling**? Eu " +
+            "sugiro esses três porque eles " +
+            "misturam comédia romântica com " +
+            "personagens cativantes e " +
+            "situações engraçadas, perfeitos " +
+            "se você gostou do clima leve " +
+            "de Horimiya. Kaguya-sama traz " +
+            "uma disputa psicológica " +
+            "divertida entre dois " +
+            "estudantes inteligentes, DAN " +
+            "DA DAN une ação, comédia e " +
+            "romance com muita energia, e " +
+            "My Dress-Up Darling foca em um " +
+            "romance delicado entre um " +
+            "garoto que faz bonecas e uma " +
+            "garota apaixonada por cosplay, " +
+            "ambos com animação colorida e " +
+            "momentos adoráveis."
+        assertTrue(
+            ReiKiloClient
+                .recomendacaoForaDoPedido(
+                    pergunta, print10971,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print10971, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                print10971, pergunta,
+            ),
+        )
+        // Curta 4/4 tipo Nyx: aceita.
+        val boa = "Separei quatro comédias " +
+            "românticas leves e divertidas " +
+            "pra você: **Kaguya-sama: " +
+            "Love is War**, **Horimiya**, " +
+            "**Toradora!** e **My " +
+            "Dress-Up Darling**. Todas " +
+            "misturam romance fofo e humor " +
+            "sem pesar, perfeitas pra " +
+            "maratonar sem compromisso."
+        assertFalse(
+            ReiKiloClient
+                .recomendacaoForaDoPedido(
+                    pergunta, boa,
+                ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                boa, pergunta,
+            ),
+        )
+        // Sem quantidade: 2 a 3 curto vale.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Que tal **Horimiya**, " +
+                    "**Toradora!** e " +
+                    "**Kaguya-sama: Love is " +
+                    "War**? São comédias " +
+                    "românticas leves, com " +
+                    "personagens cativantes e " +
+                    "humor sem pesar.",
+                "me recomenda comédia " +
+                    "romântica",
+            ),
+        )
+        // Explicacao pedida: longa vale.
+        assertFalse(
+            ReiKiloClient
+                .recomendacaoForaDoPedido(
+                    "explica detalhado por " +
+                        "que esses 4 de " +
+                        "comédia romântica " +
+                        "valem a pena",
+                    print10971,
+                ),
+        )
+        // Corrida: fora do pedido nao vence
+        // nem aparece; curta do proximo
+        // modelo ganha, streaming e ask.
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200, texto = boa,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = print10971,
+                    )
+            }
+        }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(boa, resposta)
+        assertFalse(
+            parciais.any {
+                it.contains("esses três")
+            },
+        )
+        ReiKiloClient.limparCooldowns()
+        val respostaAsk = runBlocking {
+            ReiKiloClient.ask(pergunta)
+        }
+        assertEquals(boa, respostaAsk)
+    }
+
+    @Test
+    fun fichaPrecisaSemIndicarAnime() {
+        assertFalse(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "você pode me indicar um anime?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "o ReiAnix tem quantos idiomas?",
+            ),
+        )
+    }
+
+    @Test
+    fun papeisAvataresGratisPrint10971() {
+        val pergunta = "sobre os papéis de " +
+            "parede avatares e outros itens " +
+            "exclusivos do ReiAnix são todos " +
+            "grátis?"
+        assertTrue(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains("todos gratuitos"),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não tenho confirmação sobre " +
+                    "isso e não posso afirmar " +
+                    "se são todos gratuitos.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. O ReiAnix " +
+                    "não tem compras, então " +
+                    "papéis de parede, avatares " +
+                    "e itens exclusivos são " +
+                    "todos gratuitos.",
+                pergunta,
+            ),
+        )
+    }
+
+    @Test
+    fun correcaoGratisAceitaPrint10971() {
+        val pergunta = "mais se não tem compras " +
+            "então são gratuitos?"
+        assertTrue(
+            ReiKiloClient.SYSTEM_PROMPT.contains(
+                "aceite na hora com desculpa leve",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não tenho confirmação e não " +
+                    "posso afirmar se são todos " +
+                    "gratuitos.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Foi mal, você tem razão: são " +
+                    "gratuitos, sim, porque o " +
+                    "ReiAnix não tem compras.",
+                pergunta,
+            ),
+        )
+    }
+
+    @Test
+    fun papeisSemDetalheInventadoPrint10971() {
+        // Sequencia Witch -> Horimiya -> papeis:
+        // acertou gratis, inventou colecao
+        // inspirada em anime do contexto.
+        val pergunta = "os papéis de parede " +
+            "no ReiAnix são todos grátis?"
+        assertTrue(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains(
+                    "só afirme que são " +
+                        "gratuitos",
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains("coleção temática"),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Sim, os papéis de parede no " +
+                    "ReiAnix são gratuitos — " +
+                    "o app oferece uma coleção " +
+                    "de wallpapers inspirados " +
+                    "em animes populares, como " +
+                    "Horimiya, para você " +
+                    "personalizar a tela do " +
+                    "seu dispositivo sem custo " +
+                    "adicional.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. O ReiAnix " +
+                    "não tem compras, então " +
+                    "os papéis de parede são " +
+                    "todos gratuitos.",
+                pergunta,
+            ),
+        )
+        // Negacao verdadeira passa.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. Os papéis " +
+                    "de parede não são " +
+                    "inspirados em animes.",
+                pergunta,
+            ),
+        )
+    }
+
+    // Print 11043: prometeu trocar
+    // papel/avatar (nao existe acao
+    // executavel disso) e "avatar
+    // fofinho" (item do app) virou
+    // avatar de personagem do Horimiya.
+    @Test
+    fun trocaAvatarFofinhoPrint11043() {
+        val perguntaTroca = "você consegue " +
+            "mudar um papel de parede pra " +
+            "mim ou avatar?"
+        assertTrue(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains(
+                    "não troca papel de " +
+                        "parede nem avatar " +
+                        "por você",
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Posso sim, mas preciso que " +
+                    "você me diga qual papel " +
+                    "de parede ou avatar " +
+                    "específico você quer " +
+                    "trocar no seu app " +
+                    "ReiAnix! É só me " +
+                    "informar o nome ou a " +
+                    "descrição do novo item " +
+                    "que quiser, e eu faço " +
+                    "a troca por você.",
+                perguntaTroca,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Não consigo trocar papel " +
+                    "de parede nem avatar " +
+                    "por você. A troca você " +
+                    "faz no seu perfil, " +
+                    "escolhendo o item que " +
+                    "quiser.",
+                perguntaTroca,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "avatar fofinho",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "Avatar é bom?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Claro! Horimiya tem uns " +
+                    "avatares super fofinhos " +
+                    "no ReiAnix, tipo o de " +
+                    "Hori com o cabelo liso " +
+                    "ou o do Miyamura com " +
+                    "aquele sorriso tímido. " +
+                    "Se quiser, posso te " +
+                    "ajudar a encontrar um " +
+                    "específico ou até " +
+                    "sugerir personalizar o " +
+                    "seu com base nos " +
+                    "personagens!",
+                "avatar fofinho",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "O avatar fofinho é um " +
+                    "item do ReiAnix e é " +
+                    "grátis, mas eu não " +
+                    "consigo trocar ele " +
+                    "por você.",
+                "avatar fofinho",
+            ),
+        )
+        // Negacao verdadeira passa.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. Os " +
+                    "avatares não são de " +
+                    "personagens de anime.",
+                "os avatares no ReiAnix " +
+                    "são grátis?",
+            ),
+        )
+    }
+
+    // Print 10971, mesmo APK acertando e
+    // errando conforme o modelo vencedor:
+    // papéis grátis respondido com "não
+    // sei se todos... não menciona...
+    // entre em contato com o suporte do
+    // ReiAnix". Fuga da ficha descarta e
+    // o próximo modelo responde o fato.
+    @Test
+    fun fugaDaFichaSuportePrint10971() {
+        val pergunta = "os papéis de parede " +
+            "são todos grátis no ReiAnix?"
+        val fuga = "Não sei se todos os " +
+            "papéis de parede são grátis no " +
+            "ReiAnix, pois o app destaca o " +
+            "suporte a 30 idiomas e recursos " +
+            "de player, mas não menciona " +
+            "explicitamente a disponibilidade " +
+            "ou custo dos wallpapers. Se " +
+            "quiser confirmar, consulte a " +
+            "seção de temas ou entre em " +
+            "contato com o suporte do ReiAnix."
+        assertTrue(
+            ReiKiloClient.fugaDaFicha(
+                pergunta, fuga,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                fuga, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "Não sei se todos os papéis " +
+                    "de parede são grátis no " +
+                    "ReiAnix.",
+                pergunta,
+            ),
+        )
+        // Negar existencia de fato da
+        // ficha tambem descarta (print
+        // 10971): papeis existem e sao
+        // gratis.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não, não tem papel de " +
+                    "parede no ReiAnix. O app " +
+                    "é um player e biblioteca " +
+                    "local para organizar e " +
+                    "reproduzir vídeos de anime " +
+                    "que já estão no seu " +
+                    "aparelho, sem loja ou " +
+                    "catálogo de imagens para " +
+                    "download.",
+                pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não, o ReiAnix não tem " +
+                    "tradução para outros " +
+                    "idiomas.",
+                "o ReiAnix tem suporte a " +
+                    "quantos idiomas?",
+            ),
+        )
+        // Idiomas: fuga igual descarta.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não sei quantos idiomas o " +
+                    "ReiAnix tem, verifique " +
+                    "nas configurações.",
+                "o ReiAnix tem suporte a " +
+                    "quantos idiomas?",
+            ),
+        )
+        // Fato afirmado e negação
+        // verdadeira passam.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. O ReiAnix " +
+                    "não tem compras, então os " +
+                    "papéis de parede são todos " +
+                    "gratuitos.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Não são pagos: papéis de " +
+                    "parede e avatares são " +
+                    "todos gratuitos.",
+                pergunta,
+            ),
+        )
+        // Fora da ficha, "não sei"
+        // honesto continua válido.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Não sei se o ReiAnix tem " +
+                    "modo offline, isso eu não " +
+                    "tenho confirmado por aqui.",
+                "o ReiAnix tem modo offline?",
+            ),
+        )
+        // Corrida: quem foge da ficha não
+        // vence nem aparece; próximo limpo
+        // entrega o fato.
+        ReiKiloClient.transporteTeste =
+            { candidato, _ ->
+                if (candidato.provedor ==
+                    ReiKiloClient.PROVEDOR_OVH
+                ) {
+                    Thread.sleep(50L)
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "São grátis, " +
+                                "sim. O ReiAnix " +
+                                "não tem compras, " +
+                                "então os papéis " +
+                                "de parede são " +
+                                "todos gratuitos.",
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200, texto = fuga,
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith(
+                "São grátis, sim",
+            ) == true,
+        )
+        assertFalse(
+            parciais.any {
+                "suporte do ReiAnix" in it ||
+                    "Não sei" in it
+            },
+        )
+    }
+
+    // Rei 2026-12-29: parcial exibido
+    // sumia e virava "nao consegui".
+    // Vencedor contamina depois do parcial
+    // limpo, retry esgota nao tentados e o
+    // proximo modelo entrega resposta real.
+    @Test
+    fun parcialExibidoNaoSomeProximoModeloGanha() {
+        val parcialLimpo =
+            "É bom, sim. Romance leve e direto."
+        val vazado = parcialLimpo +
+            " We need 2 sentences?"
+        val chamadasRetry =
+            java.util.concurrent.atomic
+                .AtomicInteger(0)
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = vazado,
+                            parciais = listOf(
+                                parcialLimpo,
+                            ),
+                        )
+                } else if (
+                    chamadasRetry
+                        .incrementAndGet() <= 12
+                ) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 500,
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "É bom, sim. " +
+                                "Romance leve, " +
+                                "direto e com " +
+                                "personagens " +
+                                "carismáticos.",
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "Horimiya é bom?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "parcial exibido: $parciais",
+            parciais.contains(parcialLimpo),
+        )
+        assertFalse(
+            parciais.any {
+                "We need" in it
+            },
+        )
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.contains(
+                "carismáticos",
+            ) == true,
+        )
+    }
+
+    // Video 10971: "e horimiya?" apos
+    // Witch, planejamento em ingles na
+    // tela e depois "nao consegui
+    // responder". Rascunho nunca aparece,
+    // candidato morre e o proximo modelo
+    // responde limpo na mesma pergunta.
+    @Test
+    fun vazamentoVideoHorimiyaProximoModeloGanha() {
+        val video = "Wait need to keep " +
+            "paragraph, no line breaks. " +
+            "So: ‘É bom, sim, Horimiya é " +
+            "um romance escolar leve e " +
+            "doce.’ That's one sentence. " +
+            "Need second sentence " +
+            "justification: the chemistry " +
+            "is natural. That's maybe " +
+            "enough."
+        assertTrue(
+            ReiKiloClient.vazamentoMeta(
+                video, "e horimiya?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                video, "e horimiya?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                video, "e horimiya?",
+            ),
+        )
+        // Variacoes de planejamento, nao
+        // so a frase do video.
+        listOf(
+            "Hmm, should start with the " +
+                "verdict. É bom, sim.",
+            "Ok, need a closing sentence " +
+                "now. Romance leve e doce.",
+            "So: \"É ótimo.\" That is " +
+                "the first sentence.",
+            "Draft the answer first. " +
+                "Horimiya é leve e doce.",
+            "É bom, sim. Keep it in one " +
+                "paragraph please.",
+        ).forEach { rascunho ->
+            assertTrue(
+                rascunho,
+                ReiKiloClient.vazamentoMeta(
+                    rascunho, "Horimiya é bom?",
+                ),
+            )
+        }
+        // Limpo segue valido.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "**The Apothecary Diaries** " +
+                    "é ótimo: mistura mistério " +
+                    "e humor com calma.",
+                "The Apothecary Diaries é bom?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Use \"good morning\" para " +
+                    "cumprimentar de manhã.",
+                "como se diz bom dia em inglês?",
+            ),
+        )
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = video,
+                            parciais = listOf(video),
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "É ótimo, sim. " +
+                                "Horimiya é um " +
+                                "romance escolar " +
+                                "leve e doce, com " +
+                                "química natural " +
+                                "entre os " +
+                                "protagonistas.",
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "Horimiya é bom?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("É ótimo") ==
+                true,
+        )
+        assertFalse(
+            parciais.any {
+                "Wait" in it ||
+                    "sentence" in it ||
+                    "line breaks" in it
+            },
+        )
+    }
+
+    // Print 10971: papeis/avatares gratis
+    // caiu em "pesquisa principal
+    // demorou... parei no limite... nao
+    // consegui confirmar... tentar de
+    // novo para verificar". Fato da
+    // ficha: descarta e o proximo
+    // responde "Sao gratis, sim".
+    @Test
+    fun fichaSemDesculpaPesquisaLimitePrint10971() {
+        val pergunta = "os papéis de parede " +
+            "e avatares do ReiAnix são " +
+            "grátis?"
+        val print = "A pesquisa principal " +
+            "demorou demais e eu parei ela " +
+            "no limite para não travar, " +
+            "então não consegui confirmar " +
+            "isso agora. Se você quiser, " +
+            "posso tentar de novo para " +
+            "verificar se os papéis de " +
+            "parede e avatares do ReiAnix " +
+            "são gratuitos."
+        assertTrue(
+            ReiKiloClient.perguntaDaFicha(
+                pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print, pergunta,
+            ),
+        )
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = print,
+                            parciais = listOf(print),
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "São grátis, " +
+                                "sim: papéis de " +
+                                "parede e avatares " +
+                                "do ReiAnix não " +
+                                "têm custo, porque " +
+                                "o app não tem " +
+                                "compras.",
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("São grátis") ==
+                true,
+        )
+        assertFalse(
+            parciais.any {
+                "pesquisa principal" in it ||
+                    "limite" in it
+            },
+        )
+    }
+
+    // Falha total real depois do parcial:
+    // parcial limpo ja exibido nao some,
+    // sem ressuscitar vazado.
+    @Test
+    fun parcialExibidoFalhaTotalNaoSome() {
+        val parcialLimpo =
+            "É bom, sim. Romance leve e direto."
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = parcialLimpo +
+                                " We need 2 " +
+                                "sentences?",
+                            parciais = listOf(
+                                parcialLimpo,
+                            ),
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 500,
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "Horimiya é bom?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(parcialLimpo, resposta)
     }
 }

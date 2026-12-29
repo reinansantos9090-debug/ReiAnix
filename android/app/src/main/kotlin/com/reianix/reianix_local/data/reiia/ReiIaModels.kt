@@ -33,6 +33,11 @@ data class ReiConversationContext(
     val pendingQuantity: Int? = null,
     val shownAniListIds: List<Int> = emptyList(),
     val shownLocalIds: List<Long> = emptyList(),
+    /** Titulos ja mostrados em recomendacao
+     * (caminho direto nao tem id antes do
+     * enrich): pedido repetido varia o
+     * conjunto em vez de repetir os mesmos. */
+    val shownTitles: List<String> = emptyList(),
     val excludeShownNext: Boolean = false,
     val avoidGenres: List<String> = emptyList(),
     /** Comunidade AniList: subtipo (nota/review/forum/feed/episodio),
@@ -113,9 +118,9 @@ data class ReiConversationContext(
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
     AMIGAVEL("amigavel", "Amigável", "caloroso e paciente"),
-    DIRETO("direto", "Direto", "curto e objetivo"),
-    CRIATIVO("criativo", "Criativo", "leve e imaginativo"),
-    TECNICO("tecnico", "Técnico", "preciso e detalhado");
+    DIRETO("direto", "Direto", "direto e objetivo, no tamanho medio de sempre"),
+    CRIATIVO("criativo", "Criativo", "leve, sem inventar fato"),
+    TECNICO("tecnico", "Técnico", "preciso, detalhe so se pedirem");
 
     companion object {
         fun fromId(id: String?): ReiIaPersonality =

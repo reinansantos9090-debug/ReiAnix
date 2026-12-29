@@ -119,8 +119,11 @@ import com.reianix.reianix_local.data.reiia.ReiAcaoPreparada
 import com.reianix.reianix_local.ui.model.ReiAnixLibraryPresentationUiState
 import com.reianix.reianix_local.ui.navigation.ReiAnixRoutes
 import com.reianix.reianix_local.data.reiia.AiLibraryGateway
+import com.reianix.reianix_local.data.reiia.ReiIaGatewaySomenteLocal
 import com.reianix.reianix_local.data.reiia.ReiIaBrain
 import com.reianix.reianix_local.data.reiia.ReiKiloClient
+import com.reianix.reianix_local.data.reiia.ReiOnlineConsent
+import com.reianix.reianix_local.ui.privacy.ReiOnlineConsentDialog
 import com.reianix.reianix_local.data.reiia.ReiWikipediaClient
 import com.reianix.reianix_local.data.reiia.ReiIaKnowledge
 import com.reianix.reianix_local.data.reiia.ReiIntentClassifier
@@ -328,11 +331,21 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         scope.async(Dispatchers.Default) {
         val deps = ReiAnixAppDependencies.from(context)
         ReiIaBrain(
-            AiLibraryGateway(
-                deps,
-                presentation = { viewModel.libraryPresentationState.value },
-                continueWatching = { viewModel.continueWatching.value },
-            ),
+            // Desligado/recusado: Rei local de
+            // verdade, gateway externo nem chama
+            // (nada sai do aparelho). Ligado e
+            // consentido, delega tudo igual.
+            ReiIaGatewaySomenteLocal(
+                AiLibraryGateway(
+                    deps,
+                    presentation = { viewModel.libraryPresentationState.value },
+                    continueWatching = { viewModel.continueWatching.value },
+                ),
+            ) {
+                ReiOnlineConsent.podeEnviar(
+                    context.applicationContext,
+                )
+            },
             ReiIaKnowledge(context.applicationContext),
             // Kilo (Reinan 2026-12-27): online responde
             // tudo como Rei, direto do celular, sem
@@ -340,51 +353,81 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
             // de dado/card. Offline o Rei local so faz
             // o simples/biblioteca ou pede internet.
             kiloAsk = { pergunta ->
-                ReiKiloClient.ask(pergunta)
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.ask(pergunta)
+                else null
             },
             kiloStreamAsk = { pergunta, parcial ->
-                ReiKiloClient.askStreaming(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.askStreaming(
                     pergunta, parcial,
-                )
+                ) else null
             },
             // O Brain compartilha o mesmo deadline
             // com o cliente para evitar cancelar uma
             // corrida de 12s por fora aos 7s.
             kiloAskComOrcamento = { pergunta, orcamentoMs ->
-                ReiKiloClient.ask(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.ask(
                     pergunta,
                     orcamentoMs = orcamentoMs,
-                )
+                ) else null
             },
             kiloStreamAskComOrcamento = {
                 pergunta, parcial, orcamentoMs ->
-                ReiKiloClient.askStreaming(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.askStreaming(
                     pergunta, parcial,
                     orcamentoMs = orcamentoMs,
-                )
+                ) else null
             },
             // Multi-numerada: teto total 16s e
             // sistema curto (print 10840 >1min;
             // Nyx responde em segundos).
             kiloAskRapido = { pergunta ->
-                ReiKiloClient.ask(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.ask(
                     pergunta,
                     orcamentoMs = 16_000L,
                     sistemaCurto = true,
-                )
+                ) else null
             },
             kiloStreamAskRapido = { pergunta, parcial ->
-                ReiKiloClient.askStreaming(
+                if (ReiOnlineConsent.podeEnviar(
+                        context.applicationContext,
+                    )
+                ) ReiKiloClient.askStreaming(
                     pergunta, parcial,
                     orcamentoMs = 16_000L,
                     sistemaCurto = true,
-                )
+                ) else null
             },
             kiloOnline = {
-                reiEstaOnline(context.applicationContext)
+                reiEstaOnline(
+                    context.applicationContext,
+                ) && ReiOnlineConsent.podeEnviar(
+                    context.applicationContext,
+                )
+            },
+            reiOnlineDesligado = {
+                !ReiOnlineConsent.podeEnviar(
+                    context.applicationContext,
+                )
             },
             wikiAsk = { termo, fonte ->
                 if (reiEstaOnline(
+                        context.applicationContext,
+                    ) && ReiOnlineConsent.podeEnviar(
                         context.applicationContext,
                     )
                 ) {
@@ -446,6 +489,9 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
     var job by remember { mutableStateOf<Job?>(null) }
     var turnId by remember { mutableStateOf(0) }
     var showMenu by remember { mutableStateOf(false) }
+    var consentPendente by remember {
+        mutableStateOf<String?>(null)
+    }
     var showHistory by remember { mutableStateOf(false) }
     var confirmClearMemories by remember { mutableStateOf(false) }
     var confirmDeleteConversation by remember { mutableStateOf(false) }
@@ -496,6 +542,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         conversationId: String,
         messages: List<ReiIaMessage>,
     ) {
+        // Sem consentimento/desligado: nem enrich
+        // de historico sai para fonte externa.
+        if (!ReiOnlineConsent.podeEnviar(
+                context.applicationContext,
+            )
+        ) return
         // So a janela visivel inicial: checar 200 mensagens
         // de cards na abertura somava com load+capas no A15.
         val windowCards = messages
@@ -820,6 +872,16 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         val current = state ?: return
         val question = text.trim()
         if (question.isBlank() || busy) return
+        // Consentimento primeiro uso (opcao 3
+        // Ram): sem decidir, nada sai; a pergunta
+        // fica guardada e segue apos a escolha.
+        if (!ReiOnlineConsent.decidido(
+                context.applicationContext,
+            )
+        ) {
+            consentPendente = question
+            return
+        }
 draft = ""
         val sensitive = ReiIaStore.looksSensitive(question)
         val userMessage = ReiIaMessage(
@@ -945,9 +1007,20 @@ draft = ""
                             // Parcial menor corrigido
                             // tambem entra (Grupo 3
                             // E): guarda e !=, nao
-                            // so maior.
+                            // so maior. Rascunho/
+                            // planejamento nunca
+                            // aparece, nem por um
+                            // instante (video
+                            // 10971): ultima trava
+                            // na tela, mantendo o
+                            // snapshot limpo anterior.
                             if (myTurn == turnId &&
-                                parcial != parcialRei
+                                parcial != parcialRei &&
+                                !ReiKiloClient
+                                    .vazamentoMeta(
+                                        parcial,
+                                        question,
+                                    )
                             ) {
                                 parcialRei = parcial
                             }
@@ -1062,17 +1135,14 @@ draft = ""
                     reiDedupCards(reply.cards)
                 }.take(REI_MAX_CARDS)
                 // Sem fallback generico na tela.
-                val chipsMensagem = reiApoioSeguro(
-                    reply.chips,
-                ) {
-                    ReiRespostaCurta
-                        .sugestoesContextuais(
-                            question,
-                            withUser.messages.takeLast(24),
-                            cardsMensagem,
-                            reply.chips,
-                        )
-                }.take(ReiIaHistoryWindow.MAX_CHIPS)
+                // Uma maquina de sugestao so:
+                // chips do Brain, da ultima
+                // mensagem. Tela nao regenera
+                // nem ressuscita anime antigo;
+                // Tenta de novo preservado.
+                val chipsMensagem = reply.chips
+                    .distinct()
+                    .take(ReiIaHistoryWindow.MAX_CHIPS)
                     .map {
                         it.take(
                             ReiIaHistoryWindow.MAX_CHIP,
@@ -1160,15 +1230,22 @@ draft = ""
                     // depois), nunca derruba a
                     // resposta nem consulta fonte
                     // excluida por tras.
+                    val reiOnlinePermitido =
+                        ReiOnlineConsent.podeEnviar(
+                            context.applicationContext,
+                        )
                     val permitirShikimori =
+                        reiOnlinePermitido &&
                         reiApoioSeguro(false) {
                             ReiFontes.shikimoriPermitido(perguntaNormEnrich)
                         }
                     val permitirAniListEnrich =
+                        reiOnlinePermitido &&
                         reiApoioSeguro(false) {
                             ReiFontes.fallbackAniListPermitido(perguntaNormEnrich)
                         }
                     val permitirKitsuEnrich =
+                        reiOnlinePermitido &&
                         reiApoioSeguro(false) {
                             ReiFontes.fallbackKitsuPermitido(perguntaNormEnrich)
                         }
@@ -1195,7 +1272,11 @@ draft = ""
                             // cancelamento (QA B3).
                             try {
                                 // Patch em duas etapas
-                                // dentro do teto de 4s
+                                // dentro do teto de 10s
+                                // (mesmo limite da
+                                // pesquisa externa;
+                                // texto ja publicado,
+                                // capa nao segura nada)
                                 // (QA/Juiz item 4):
                                 // etapa 1 pode vestir
                                 // capa com rating
@@ -1210,7 +1291,7 @@ draft = ""
                                 val deadlineEnrichMs =
                                     System
                                         .currentTimeMillis() +
-                                        4_000L
+                                        10_000L
                                 var originalEtapa =
                                     cardOriginal
                                 for (etapa in 1..2) {
@@ -1238,10 +1319,30 @@ draft = ""
                                             )
                                     }?.firstOrNull()
                                         ?: break
+                                if (enriched.gone) {
+                                    break
+                                }
                                 if (enriched ==
-                                    originalEtapa ||
-                                    enriched.gone
+                                    originalEtapa
                                 ) {
+                                    // Placeholder sem
+                                    // capa nao encerra
+                                    // na etapa 1: tenta
+                                    // de novo na etapa
+                                    // 2 dentro da
+                                    // janela (print
+                                    // 11043 Witch sem
+                                    // capa).
+                                    if (etapa == 1 &&
+                                        enriched.coverUrl ==
+                                        null &&
+                                        enriched.coverUrls
+                                            .isEmpty() &&
+                                        enriched.coverPath
+                                            .isNullOrBlank()
+                                    ) {
+                                        continue
+                                    }
                                     break
                                 }
                                 // Patch sem guarda de
@@ -1574,6 +1675,25 @@ draft = ""
                 }
             },
             onSend = { send(draft) },
+        )
+    }
+
+    consentPendente?.let { pendente ->
+        ReiOnlineConsentDialog(
+            onAuthorized = {
+                ReiOnlineConsent.aceitar(
+                    context.applicationContext,
+                )
+                consentPendente = null
+                send(pendente)
+            },
+            onDismiss = {
+                ReiOnlineConsent.recusar(
+                    context.applicationContext,
+                )
+                consentPendente = null
+                send(pendente)
+            },
         )
     }
 
@@ -2063,12 +2183,9 @@ private fun ReiIaHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                // Marcador discreto de build (run do CI =
-                // versionCode): prova qual APK foi testado.
-                (if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
+                if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
                 else if (busy) stringResource(R.string.reiia_consulting)
-                else stringResource(R.string.reiia_subtitle)) +
-                    " · build " + BuildConfig.VERSION_CODE,
+                else stringResource(R.string.reiia_subtitle),
                 style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

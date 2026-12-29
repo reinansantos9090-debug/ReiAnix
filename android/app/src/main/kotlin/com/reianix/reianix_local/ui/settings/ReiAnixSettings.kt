@@ -5,6 +5,7 @@ import com.reianix.reianix_local.ui.diagnostics.ReiAnixRenderPerformanceSetting
 
 import com.reianix.reianix_local.ui.shell.LocalFloatingNavClearance
 import com.reianix.reianix_local.ui.privacy.TraceMoeConsentDialog
+import com.reianix.reianix_local.ui.privacy.ReiOnlineConsentDialog
 
 import com.reianix.reianix_local.ui.motion.reiAnixScreenFade
 import com.reianix.reianix_local.ui.theme.reiAnixScreenBackground
@@ -775,6 +776,9 @@ private fun ReiAnixComposeSettingsCategoryScreen(
                     }
                     item(key = "privacy:trace_moe") {
                         TraceMoeConsentSetting()
+                    }
+                    item(key = "privacy:rei_online") {
+                        ReiOnlineSetting()
                     }
                     item(key = "setting:artwork.enabled") {
                         BooleanSettingRow(
@@ -2059,6 +2063,38 @@ private fun TraceMoeConsentSetting() {
     if (confirm) TraceMoeConsentDialog(
         onAuthorized = {
             allowed = true
+            confirm = false
+        },
+        onDismiss = { confirm = false },
+    )
+}
+
+@Composable
+private fun ReiOnlineSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val consent = com.reianix.reianix_local.data.reiia.ReiOnlineConsent
+    var allowed by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(consent.podeEnviar(context))
+    }
+    var confirm by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    BooleanSettingRow(
+        keyName = "privacy:rei_online",
+        title = stringResource(R.string.pref_rei_online),
+        description = stringResource(R.string.pref_rei_online_desc),
+        checked = allowed,
+        onCheckedChange = { next ->
+            if (next) {
+                if (consent.consentido(context)) {
+                    if (consent.definirLigado(context, true)) allowed = true
+                } else confirm = true
+            } else if (consent.definirLigado(context, false)) allowed = false
+        },
+    )
+    if (confirm) ReiOnlineConsentDialog(
+        onAuthorized = {
+            if (consent.aceitar(context)) allowed = true
             confirm = false
         },
         onDismiss = { confirm = false },

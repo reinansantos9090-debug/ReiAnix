@@ -104,6 +104,12 @@ class ReiIaBrain(
     private val kiloStreamAskComOrcamento:
         (suspend (String, (String) -> Unit, Long) ->
             String?)? = null,
+    /** Rei online desligado/sem consentimento
+     * (Rei 2026-12-29): quem responde e o Rei
+     * local, sem aviso repetido de desligado e
+     * sem nada sair do aparelho. */
+    private val reiOnlineDesligado:
+        (() -> Boolean)? = null,
 ) {
     /**
      * Entrada única: despacha e garante a regra do dono de nunca repetir a
@@ -162,10 +168,22 @@ class ReiIaBrain(
     // externo atual (tela mostra escrevendo).
     private var onKiloPartialAtual:
         ((String) -> Unit)? = null
+    // Ultimo parcial que a tela ja viu no
+    // turno: parcial exibido nunca some
+    // pra virar "nao consegui" (Rei
+    // 2026-12-29). So snapshot limpo do
+    // cliente chega aqui.
+    private var ultimoParcialTurno: String = ""
     // Cards finais conhecidos antes do provedor
     // responder: a tela pre-carrega as capas
     // enquanto o texto ainda nao chegou, pra
     // mensagem e card aparecerem juntos.
+    // Pergunta do turno atual pra borda
+    // final decidir chips pelo assunto
+    // da ultima mensagem, nao pelo foco
+    // antigo (build 10964).
+    private var perguntaTurnoAtual: String = ""
+
     private var onCardsReadyAtual:
         ((List<AiAnimeCard>) -> Unit)? = null
     // Personalidade escolhida chega ao prompt
@@ -196,9 +214,45 @@ class ReiIaBrain(
         onKiloPartial: ((String) -> Unit)? = null,
         onCardsReady: ((List<AiAnimeCard>) -> Unit)? = null,
     ): ReiIaReply {
+        perguntaTurnoAtual = rawQuestion
         personalidadeAtual = personality
+        if (pAYDepth == 0) {
+            ultimoParcialTurno = ""
+        }
         if (onKiloPartial != null) {
-            onKiloPartialAtual = onKiloPartial
+            if (pAYDepth == 0) {
+                ultimoParcialTurno = ""
+            }
+            onKiloPartialAtual = { parcial ->
+                // Portao unico do parcial:
+                // so snapshot limpo validado
+                // e guardado E repassado pra
+                // tela (video 10971:
+                // planejamento nao aparece
+                // nem sobrescreve o limpo
+                // anterior; parcial vazio ou
+                // invalido nao apaga o que a
+                // tela ja viu). Melhor
+                // parcial do turno fica: o
+                // mais longo valido.
+                if (parcial.isNotBlank() &&
+                    ReiKiloClient.textoFinalValido(
+                        parcial, rawQuestion,
+                    ) &&
+                    !ReiKiloClient
+                        .aberturaForaDoSentido(
+                            rawQuestion, parcial,
+                        )
+                ) {
+                    if (parcial.length >=
+                        ultimoParcialTurno.length
+                    ) {
+                        ultimoParcialTurno =
+                            parcial
+                    }
+                    onKiloPartial(parcial)
+                }
+            }
         }
         if (onCardsReady != null) {
             onCardsReadyAtual = onCardsReady
@@ -789,19 +843,246 @@ class ReiIaBrain(
         // resposta errada: pede internet. Vale no app
         // (kiloAsk injetado); harness local sem Kilo
         // segue provando o cerebro offline isolado.
+        // Capacidade falsa no local (print build
+        // 11023): desligado, "voce consegue ligar
+        // pra mim?" e resposta local honesta e
+        // curta, nunca aviso repetido de desligado
+        // nem capacidade inventada.
+        if (pR6Outer && !kiloToolMode &&
+            !kiloEstaOnline()
+        ) {
+            val qLigacao =
+                normalizeInformal(rawQuestion)
+            if (Regex(
+                    "\\b(ligar|telefonar|fazer " +
+                        "(uma )?ligacao)\\b",
+                ).containsMatchIn(qLigacao) &&
+                containsAny(
+                    qLigacao, "voce", "consegue",
+                    "pode", "faz", "pra mim",
+                    "para mim",
+                ) && !containsAny(
+                    qLigacao, "rei online", "online",
+                    "no app", "reianix", "tv",
+                    "televisao",
+                )
+            ) {
+                return bordaFinal(
+                    ReiIaReply(
+                        text = "Não consigo fazer " +
+                            "ligação não. Eu ajudo " +
+                            "aqui no ReiAnix com " +
+                            "sua biblioteca e com " +
+                            "anime, mas ligar pra " +
+                            "alguém eu não faço.",
+                        chips = listOf(
+                            "Quantos animes eu tenho?",
+                            "O que eu estava assistindo?",
+                        ),
+                        context = sessionPt.context.copy(
+                            fallbackStreak = 0,
+                            pendingRequest = null,
+                        ),
+                    ),
+                )
+            }
+        }
+        // Opiniao/recomendacao no local desligado
+        // (print 11023): so dado da biblioteca, sem
+        // AniList/Kitsu e sem inventar qualidade.
+        if (pR6Outer && !kiloToolMode &&
+            reiOnlineDesligado?.invoke() == true
+        ) {
+            val qLocal = normalizeInformal(rawQuestion)
+            val opiniaoLocal = Regex(
+                """^(.+?)\s+(?:e|é)\s+(ruim|bom|boa)\??$""",
+            ).find(rawQuestion.trim())
+            if (opiniaoLocal != null) {
+                val tituloLocal =
+                    opiniaoLocal.groupValues[1].trim()
+                val sentidoLocal =
+                    opiniaoLocal.groupValues[2]
+                if (tituloLocal.length >= 3 &&
+                    !containsAny(
+                        normalizeInformal(tituloLocal),
+                        "reianix", "voce", "isso",
+                    )
+                ) {
+                    val achados = (
+                        gateway.buscar(tituloLocal, 4)
+                            as? AiResult.Ok
+                        )?.value.orEmpty()
+                    val cardLocal = achados.firstOrNull {
+                        normalizeInformal(it.title) ==
+                            normalizeInformal(tituloLocal)
+                    }
+                    val notaLocal = cardLocal?.scoreLabel
+                        ?.replace(",", ".")
+                        ?.filter {
+                            it.isDigit() || it == '.'
+                        }?.toDoubleOrNull()
+                    val textoLocal = when {
+                        cardLocal != null &&
+                            notaLocal != null &&
+                            notaLocal >= 7.0 ->
+                            if (sentidoLocal == "ruim") {
+                                "Ruim não é não: " +
+                                    "${cardLocal.title} " +
+                                    "tá com nota " +
+                                    "${cardLocal.scoreLabel} " +
+                                    "no cadastro da tua " +
+                                    "biblioteca."
+                            } else {
+                                "É bom, sim: " +
+                                    "${cardLocal.title} " +
+                                    "tá com nota " +
+                                    "${cardLocal.scoreLabel} " +
+                                    "no cadastro da tua " +
+                                    "biblioteca."
+                            }
+                        cardLocal != null &&
+                            notaLocal != null ->
+                            "Pelo cadastro da tua " +
+                                "biblioteca, " +
+                                "${cardLocal.title} é " +
+                                "mais fraco sim, com " +
+                                "nota " +
+                                "${cardLocal.scoreLabel}."
+                        cardLocal != null ->
+                            "${cardLocal.title} tá na " +
+                                "tua biblioteca, mas sem " +
+                                "nota salva eu não vou " +
+                                "cravar se é " +
+                                "$sentidoLocal."
+                        else ->
+                            if (sentidoLocal == "ruim") {
+                                "Ruim eu não vou " +
+                                    "afirmar sem dado " +
+                                    "aqui: $tituloLocal " +
+                                    "não tá na tua " +
+                                    "biblioteca e eu não " +
+                                    "tenho nota dele " +
+                                    "salva no aparelho. " +
+                                    "Se quiser, eu separo " +
+                                    "um da tua biblioteca " +
+                                    "pra você."
+                            } else {
+                                "Bom eu não vou cravar " +
+                                    "sem dado aqui: " +
+                                    "$tituloLocal não tá " +
+                                    "na tua biblioteca e " +
+                                    "eu não tenho nota " +
+                                    "dele salva no " +
+                                    "aparelho. Se quiser, " +
+                                    "eu separo um da tua " +
+                                    "biblioteca pra você."
+                            }
+                    }
+                    return bordaFinal(
+                        ReiIaReply(
+                            text = textoLocal,
+                            cards = listOfNotNull(cardLocal),
+                            chips = listOf(
+                                "Recomenda um anime da " +
+                                    "minha biblioteca",
+                                "Quantos animes eu tenho?",
+                            ),
+                            context = sessionPt.context.copy(
+                                fallbackStreak = 0,
+                                pendingRequest = null,
+                            ),
+                        ),
+                    )
+                }
+            }
+            if (containsAny(
+                    qLocal, "recomenda", "recomendacao",
+                    "indica", "sugere",
+                )
+            ) {
+                if (containsAny(
+                        qLocal, "anilist", "kitsu",
+                        "de fora", "wikipedia",
+                    )
+                ) {
+                    return bordaFinal(
+                        ReiIaReply(
+                            text = "De fora eu não vou " +
+                                "consultar agora. Da " +
+                                "tua biblioteca eu " +
+                                "separo na hora, quer?",
+                            chips = listOf(
+                                "Recomenda um anime da " +
+                                    "minha biblioteca",
+                                "Quantos animes eu tenho?",
+                            ),
+                            context = sessionPt.context.copy(
+                                fallbackStreak = 0,
+                                pendingRequest = null,
+                            ),
+                        ),
+                    )
+                }
+                val qtdLocal = parseQuantity(qLocal)
+                    ?: REI_DEFAULT_CARDS
+                val resultadoLocal = gateway.recomendar(
+                    null, genreOf(qLocal), false,
+                    qtdLocal,
+                )
+                val cardsLocais = (
+                    resultadoLocal as? AiResult.Ok
+                    )?.value.orEmpty().take(qtdLocal)
+                return bordaFinal(
+                    ReiIaReply(
+                        text = if (cardsLocais.isNotEmpty()) {
+                            "Da tua biblioteca, eu " +
+                                "separei estes pra você."
+                        } else {
+                            "Sua biblioteca ainda está " +
+                                "vazia pra eu recomendar " +
+                                "daqui. Quer que eu te " +
+                                "mostre como adicionar " +
+                                "seus animes?"
+                        },
+                        cards = cardsLocais,
+                        chips = if (cardsLocais.isNotEmpty()) {
+                            listOf("Mais")
+                        } else {
+                            listOf(
+                                "Como adiciono meus animes?",
+                                "Quantos animes eu tenho?",
+                            )
+                        },
+                        context = sessionPt.context.copy(
+                            fallbackStreak = 0,
+                            pendingRequest = null,
+                        ),
+                    ),
+                )
+            }
+        }
+        // Desligado/recusado nao cai aqui: segue
+        // pro Rei local completo abaixo (biblioteca,
+        // favoritos, recomendacao da biblioteca e
+        // o que o local sabe; o que nao sabe, ele
+        // admite local, sem fingir online). So
+        // falta de internet de verdade pede internet.
         if (pR6Outer && !kiloToolMode &&
             kiloAsk != null &&
             !kiloEstaOnline() &&
+            reiOnlineDesligado?.invoke() != true &&
             offlinePrecisaInternet(rawQuestion, sessionPt)
         ) {
             return bordaFinal(
                 ReiIaReply(
                     text = "Não consigo acessar a " +
-                        "internet para responder isso " +
-                        "agora. Quando você estiver " +
-                        "online eu respondo; offline " +
-                        "eu só consigo ajudar com " +
-                        "coisas simples daqui, tipo " +
+                        "internet para " +
+                        "responder isso agora. " +
+                        "Quando você estiver " +
+                        "online eu respondo; " +
+                        "offline eu só consigo " +
+                        "ajudar com coisas " +
+                        "simples daqui, tipo " +
                         "tua biblioteca.",
                     chips = listOf(
                         "Quantos animes eu tenho?",
@@ -842,7 +1123,9 @@ class ReiIaBrain(
         // Fonte pronta pedida pelo nome: Wikipedia/
         // Wikidata responde com fonte nomeada, Kilo
         // nao inventa fato enciclopedico.
-        if (pR6Outer) {
+        if (pR6Outer &&
+            reiOnlineDesligado?.invoke() != true
+        ) {
             wikipediaReply(rawQuestion, sessionPt)
                 ?.let { return bordaFinal(it) }
         }
@@ -1678,12 +1961,16 @@ class ReiIaBrain(
                 containsAny(
                     n, "nao vale", "acho que nao",
                     "nao recomendo", "nao presta",
-                    "eu passaria",
+                    "eu passaria", "e ruim",
+                    "e fraco", "nao e bom",
                 ) -> r.copy(text = "Não.")
                 containsAny(
                     n, "vale sim", "acho que sim",
                     "recomendo sim", "vale a pena sim",
                     "vale a pena dar uma olhada",
+                    "e excelente", "e otimo",
+                    "e muito bom", "e bom sim",
+                    "presta demais", "vale muito a pena",
                 ) -> r.copy(text = "Sim.")
                 else -> r.copy(
                     text = t.split(
@@ -1840,7 +2127,7 @@ class ReiIaBrain(
                     "anime específico?",
                 chips = listOf(
                     "Recomenda um anime pra hoje",
-                    "Qual a nota de Frieren?",
+                    "Recomenda um anime pra hoje",
                 ),
             )
         }
@@ -1915,13 +2202,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                text = "Não sou a Nyx não — eu sou o Rei, " +
-                    "mascote e " +
-                    "assistente virtual do ReiAnix, " +
-                    "criado pela equipe do Reinan. " +
-                    "Meu forte é sua biblioteca local e a " +
-                    "comunidade do AniList — quer uma " +
-                    "recomendação pra hoje?",
+                text = IDENTIDADE_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -1954,17 +2235,9 @@ class ReiIaBrain(
                 "criador", "foi criado",
             )
             return ReiIaReply(
-                text = if (criador) CRIADOR_REI else when {
-                    q.contains("ia") ||
-                        q.contains("robo") ->
-                        "Sou uma IA sim — eu sou o Rei, " +
-                            "o mascote e assistente " +
-                            "virtual do ReiAnix, criado " +
-                            "pela equipe do Reinan."
-                    else -> IDENTIDADE_REI
-                } + " Leio sua biblioteca local e vejo " +
-                    "nota, reviews, fórum e feed da " +
-                    "comunidade do AniList.",
+                // Somente a frase exata, sem
+                // continuacao nenhuma.
+                text = IDENTIDADE_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -1998,7 +2271,7 @@ class ReiIaBrain(
                     "comunidade do AniList eu manjo " +
                     "bem — me testa com um título.",
                 chips = listOf(
-                    "Qual a nota de Frieren?",
+                    "Recomenda um anime pra hoje",
                 ),
             )
         }
@@ -3191,7 +3464,7 @@ class ReiIaBrain(
                     "fallback. Wikipedia e Wikidata " +
                     "também funcionam pra fato geral."
             "kitsu" in q && !pedidoKitsu(q) ->
-                "Consigo pesquisar no Kitsu sim. " +
+                "Kitsu disponivel. " +
                     "Quer que eu recomende um " +
                     "anime de lá?"
             containsAny(
@@ -3629,7 +3902,7 @@ class ReiIaBrain(
                     "digo que não tenho. Me testa " +
                     "com um título que eu mostro a " +
                     "fonte.",
-                chips = listOf("Qual a nota de Frieren?"),
+                chips = listOf("Recomenda um anime pra hoje"),
             )
         }
         if (containsAny(
@@ -5122,6 +5395,15 @@ class ReiIaBrain(
                     """(?:[?.! ]+.*)?$""",
             ),
             Regex(
+                """^(.+?) e (?:pesado|pesada|""" +
+                    """leve|triste|violento|""" +
+                    """violenta|sombrio|sombria|""" +
+                    """assustador|assustadora|""" +
+                    """engracado|engracada|""" +
+                    """romantico|romantica)""" +
+                    """(?:[?.! ]+.*)?$""",
+            ),
+            Regex(
                 """^(.+?)\s+(?:tem\s+)?""" +
                     """(?:quantos?|quantas?|qnt|""" +
                     """qtos)\s+(?:episodios?|""" +
@@ -5147,6 +5429,13 @@ class ReiIaBrain(
             ),
             Regex(
                 """o que (?:voce )?acha (?:de|do|da) """ +
+                    """(?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """^(?:qual (?:e )?a ordem """ +
+                    """(?:pra|para) (?:assistir|ver)|""" +
+                    """ordem (?:pra|para) """ +
+                    """(?:assistir|ver)) """ +
                     """(?:o |a )?(.+)$""",
             ),
         )
@@ -5184,6 +5473,9 @@ class ReiIaBrain(
                 titulo in setOf(
                     "esse", "essa", "isso", "ele",
                     "ela", "voce", "que", "o que",
+                    "final", "historia", "comeco",
+                    "inicio", "desenho", "visual",
+                    "anime",
                 ) ||
                 containsAny(
                     titulo,
@@ -5200,6 +5492,199 @@ class ReiIaBrain(
             return titulo
         }
         return null
+    }
+
+    /** Continuacao eliptica (build 10964:
+     * "e Horimiya?" apos Witch Hat Atelier
+     * respondia bem, mas sem card do
+     * Horimiya e com sugestao do Witch):
+     * herda a pergunta anterior, mas o
+     * titulo novo vira foco/card/chips.
+     * Sem foco anterior ou sem marcador
+     * de continuacao, nao inventa titulo;
+     * pronome/genero/saudacao nao e titulo. */
+    private fun tituloContinuacaoCurta(
+        q: String,
+        session: ReiIaSession,
+    ): String? {
+        if (tituloVivoConversa(session) == null) {
+            return null
+        }
+        val bruto = Regex(
+            """^e (?:quanto a |sobre )?""" +
+                """(?:o |a )?(.+?)[?.!]*$""",
+        ).find(q)?.groupValues?.get(1)?.trim()
+            ?: return null
+        if (bruto.length < 3 ||
+            bruto.split(" ").size > 6 ||
+            generosPedidos(bruto).isNotEmpty() ||
+            bruto in setOf(
+                "ele", "ela", "esse", "essa",
+                "isso", "aquele", "aquela",
+                "outro", "outra", "mais", "voce",
+            ) || containsAny(
+                bruto,
+                "quem", "qual", "quando", "onde",
+                "porque", "por que", "como",
+                "bom dia", "boa noite",
+                "boa tarde", "obrigado",
+                "obrigada", "vale a pena",
+                "e bom", "recomenda", "indica",
+                "um anime", "esse anime",
+                "reianix", "episodios",
+                "temporada",
+            )
+        ) return null
+        return bruto
+    }
+
+    /** Comparacao de 2 titulos (print
+     * 10964: "entre Naruto e dragon
+     * ball z qual tem a melhor
+     * reputacao?" respondia sem nenhum
+     * card e com sugestao do anime
+     * anterior): extrai os dois titulos
+     * da pergunta, cortando o rabo de
+     * criterio do lado B. Genero,
+     * pronome, conceito e ReiAnix nao
+     * sao titulo. Modelo continua
+     * respondendo primeiro; os dois
+     * cards nascem junto do texto. */
+    private fun titulosComparacao(
+        q: String,
+    ): List<String> {
+        fun limpar(bruto: String): String =
+            bruto.trim().trim('?', '.', '!', ',')
+                .replace(
+                    Regex(
+                        """\s+(qual|quem)\b.*$""",
+                    ), "",
+                )
+                .replace(
+                    Regex(
+                        """\s+(pra|para)\s+""" +
+                            """(comecar|assistir|ver)""" +
+                            """\b.*$""",
+                    ), "",
+                )
+                .replace(
+                    Regex("^(o|a|os|as)\\s+"), "",
+                )
+                .trim()
+        fun valido(t: String): Boolean =
+            t.length >= 3 &&
+                t.split(" ").size <= 6 &&
+                generosPedidos(t).isEmpty() &&
+                t !in setOf(
+                    "esse", "essa", "isso", "ele",
+                    "ela", "voce", "outro", "outra",
+                    "anime", "filme",
+                ) && !containsAny(
+                    t,
+                    "qual", "quem", "recomenda",
+                    "indica", "sugere", "reianix",
+                    "um anime", "esse anime",
+                    "melhor", "reputacao", "nota",
+                    "vale a pena", "e bom",
+                    "diferenca", "compara",
+                    "versus", "contra", "episodios",
+                    "temporada", "onde assistir",
+                )
+        val criterio = containsAny(
+            q,
+            "qual", "melhor", "reputacao",
+            "presta", "vale", "comecar",
+            "diferenca", "compara", " vs ",
+            "versus", "contra", "vejo",
+            "assisto",
+        )
+        if (!criterio) return emptyList()
+        val padroes = listOf(
+            Regex(
+                """^(?:vejo|assisto|comeco """ +
+                    """(?:pelo|por|com)) (.+?) ou """ +
+                    """(?:o |a )?(.+)$""",
+            ),
+            Regex(
+                """^(?:qual (?:e )?(?:a )?""" +
+                    """diferenca entre|diferenca """ +
+                    """entre) (.+?) e (.+)$""",
+            ),
+            Regex(
+                """^entre (.+?) e (.+?)""" +
+                    """(?: qual| quem| pra |""" +
+                    """ para | em termos|""" +
+                    """ no quesito|$).*""",
+            ),
+            Regex(
+                """^compara(?:r)? (.+?) """ +
+                    """(?:e|com|vs|versus|contra) """ +
+                    """(.+)$""",
+            ),
+            Regex(
+                """^qual (?:e )?(?:o |a )?""" +
+                    """(?:melhor|pior|mais """ +
+                    """\w+)(?: pra comecar|""" +
+                    """ para comecar)?\s*[:,]?\s*""" +
+                    """(.+?) ou (.+)$""",
+            ),
+            Regex(
+                """^(.+?) (?:ou|vs|versus|contra) """ +
+                    """(.+?)(?:,? qual| quem|""" +
+                    """ pra comecar| para comecar|""" +
+                    """$).*""",
+            ),
+            Regex(
+                """^(.+?) e (.+?),? qual """ +
+                    """(?:tem|e)\b.*$""",
+            ),
+        )
+        for (padrao in padroes) {
+            val m = padrao.find(q) ?: continue
+            val a = limpar(m.groupValues[1])
+            val b = limpar(m.groupValues[2])
+            if (valido(a) && valido(b) &&
+                normalizeInformal(a) !=
+                normalizeInformal(b)
+            ) {
+                return listOf(a, b)
+            }
+        }
+        return emptyList()
+    }
+
+    /** Completa os cards da comparacao:
+     * lado sem card correspondente ganha
+     * placeholder (capa resolve depois
+     * no enrich, sem segurar o texto);
+     * ordem A, B; dedup nunca funde
+     * A != B. */
+    private fun completarCardsComparacao(
+        existentes: List<AiAnimeCard>,
+        titulos: List<String>,
+    ): List<AiAnimeCard> {
+        if (titulos.size != 2) return existentes
+        val resultado = mutableListOf<AiAnimeCard>()
+        for (titulo in titulos) {
+            val achado = existentes.firstOrNull {
+                cardDoTituloCitado(it, titulo)
+            }
+            resultado += achado ?: AiAnimeCard(
+                animeId = 0, title = titulo,
+            )
+        }
+        for (card in existentes) {
+            if (resultado.none {
+                    normalizeInformal(it.title) ==
+                        normalizeInformal(card.title)
+                }
+            ) {
+                resultado += card
+            }
+        }
+        return resultado.distinctBy {
+            it.aniListId ?: it.title.lowercase()
+        }
     }
 
     /** Card e o titulo citado (nao alternativa):
@@ -5228,37 +5713,6 @@ class ReiIaBrain(
      * titulo citado casa com outro card, o foco
      * nao responde por ele. Genero/nota seguem
      * vindo so do card publico, sem inventar. */
-    private fun opiniaoLocalConfirmada(
-        pergunta: String,
-        cards: List<AiAnimeCard>,
-        focusTitle: String?,
-    ): String? {
-        ReiRespostaCurta.respostaOpiniaoConfirmada(
-            pergunta, cards,
-        )?.let { return it }
-        val foco = focusTitle
-            ?.takeIf { it.isNotBlank() }
-            ?: return null
-        val focoNorm = normalizeInformal(foco)
-        val doFoco = cards.filter {
-            normalizeInformal(it.title) == focoNorm
-        }
-        if (doFoco.isEmpty()) return null
-        val citado = tituloCitadoOpiniao(
-            normalizeInformal(pergunta),
-        )
-        if (citado != null && cards.any {
-                normalizeInformal(it.title) !=
-                    focoNorm &&
-                    cardDoTituloCitado(it, citado)
-            }
-        ) return null
-        return ReiRespostaCurta
-            .respostaOpiniaoConfirmada(
-                pergunta, doFoco,
-            )
-    }
-
     /** Recomendacao simples do ramo direto
      * modelo-primeiro: mesma familia de
      * gatilhos ja reconhecida na repesquisa/
@@ -5999,7 +6453,7 @@ class ReiIaBrain(
         if (cardsResumo.isNotEmpty()) {
             appendLine(
                 "Cards que ja serao anexados " +
-                    "(use so estes titulos e fatos):",
+                    "(cite todos estes titulos, so estes, em 2 frases medias sem explicar um por um):",
             )
             cardsResumo.take(REI_MAX_CARDS)
                 .forEachIndexed { index, card ->
@@ -7355,11 +7809,1617 @@ class ReiIaBrain(
         )
     }
 
+    // Quebra anti-DEX (gate 240 registradores):
+    // comAcaoMulti era local de
+    // kiloRespondeTudoOnline (266 no DEX) e
+    // virou membro, corpo verbatim.
+    private fun comAcaoMultiTurno(
+        acaoMultiClausula: ReiIaReply?,
+        reply: ReiIaReply,
+    ): ReiIaReply {
+        val local = acaoMultiClausula
+        if (local == null) {
+            // QA 10837 B3: turno simples
+            // sem acao local tambem limpa
+            // alegacao sempre. Alegacao so
+            // fica com acaoPreparada real
+            // anexada a propria resposta.
+            if (reply.acaoPreparada !=
+                null
+            ) return reply
+            val limpo = ReiAcao
+                .semAlegacaoAcao(reply.text)
+            return reply.copy(
+                text = limpo.ifBlank {
+                    if (reply.text
+                            .isBlank()
+                    ) {
+                        reply.text
+                    } else {
+                        "Ainda não mexi " +
+                            "nos seus " +
+                            "favoritos nem " +
+                            "preparei ação " +
+                            "nenhuma."
+                    }
+                },
+                acaoPreparada = null,
+            )
+        }
+        val textoProvedor = ReiAcao
+            .semAlegacaoAcao(reply.text)
+        return reply.copy(
+            text = listOf(
+                textoProvedor,
+                local.text.trim(),
+            ).filter { it.isNotBlank() }
+                .joinToString("\n\n"),
+            cards = (
+                local.cards + reply.cards
+                ).distinctBy {
+                    it.aniListId
+                        ?: it.title.lowercase()
+                }.take(REI_MAX_CARDS),
+            acaoPreparada =
+                local.acaoPreparada,
+        )
+    }
+
+    // Quebra anti-DEX (gate 240 registradores):
+    // ferramentaPrincipal era local suspend de
+    // kiloRespondeTudoOnline (266 no DEX) e
+    // virou membro com parametros explicitos,
+    // corpo verbatim, sem mudar comportamento.
+    private suspend fun ferramentaPrincipalTurno(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        perguntaFicha: Boolean,
+        reusoCards: List<AiAnimeCard>?,
+        privadaTurno: Boolean,
+        semAmbasFontes: Boolean,
+        soWikipedia: Boolean,
+        soWikidata: Boolean,
+        soKitsu: Boolean,
+        soAniList: Boolean,
+        semAniList: Boolean,
+        semKitsu: Boolean,
+        pesquisaExterna: Boolean,
+        precisaWiki: Boolean,
+        qNormFontes: String,
+        tituloDireto: String?,
+        fonteUnicaNula: Boolean,
+    ): ReiIaReply? =
+        if (perguntaFicha) {
+            // Sem ferramenta, sem pesquisa,
+            // sem limite: modelo + ficha.
+            null
+        } else if (reusoCards != null) {
+            ReiIaReply(
+                text = "Resultados: " +
+                    reusoCards.joinToString(", ") {
+                        it.title
+                    } + ".",
+                chips = defaultChips(),
+                cards = reusoCards,
+            )
+        } else if (privadaTurno) {
+            kiloToolMode = true
+            try {
+                reply(
+                    rawQuestion, personality,
+                    session, memories,
+                    memoryEnabled,
+                )
+            } finally {
+                kiloToolMode = false
+            }
+        } else if (semAmbasFontes &&
+            !soWikipedia && !soWikidata
+        ) {
+            // Texto honesto (rodada 4): nao
+            // afirma fonte excluida, sem card
+            // nem originLabel de AniList/Kitsu.
+            // Wiki pedida sozinha segue no ramo
+            // dela abaixo, tambem sem as duas.
+            ReiIaReply(
+                text = "Voce pediu sem AniList " +
+                    "e sem Kitsu, entao nao " +
+                    "consultei nenhuma das duas " +
+                    "fontes e nao tenho cards " +
+                    "delas neste turno. " +
+                    "Responda em tamanho médio, completo e natural " +
+                    "com essa honestidade, sem " +
+                    "afirmar que pesquisou no " +
+                    "AniList ou no Kitsu, sem " +
+                    "inventar nota, episodios " +
+                    "ou titulos de la, e " +
+                    "ofereca pesquisar se eu " +
+                    "liberar uma das fontes.",
+                chips = defaultChips(),
+            )
+        } else if (
+        soKitsu || pedidoKitsu(qNormFontes) ||
+        (semAniList && pesquisaExterna)
+    ) {
+        kitsuToolReply(rawQuestion)
+    } else if (soAniList ||
+        (semKitsu && pesquisaExterna)
+    ) {
+        anilistToolReply(rawQuestion)
+    } else if (soWikipedia) {
+        wikiToolReply(
+            rawQuestion, session, "wikipedia",
+        )
+    } else if (soWikidata) {
+        wikiToolReply(
+            rawQuestion, session, "wikidata",
+        )
+    } else if (precisaWiki && !pesquisaExterna) {
+        // Definicao/autor/data puros (B3): a
+        // wiki extra e a fonte; principal nao
+        // busca AniList/Kitsu no escuro.
+        null
+    } else if (
+        "kitsu" in qNormFontes &&
+        containsAny(
+            qNormFontes,
+            "consegue", "pode", "da pra",
+            "funcao", "diferenca",
+        )
+    ) {
+        ReiIaReply(
+            text = "Consigo pesquisar no Kitsu " +
+                "sim. AniList e Kitsu sao " +
+                "complementares: o AniList e " +
+                "minha fonte principal e o " +
+                "Kitsu completa quando ele " +
+                "falha, vem vazio ou falta " +
+                "vaga, e o contrario quando " +
+                "fizer sentido; se voce mandar " +
+                "so um deles, respeito so a " +
+                "fonte pedida, sem fallback. " +
+                "Responda em tamanho médio, completo e natural, " +
+                "sem explicar demais.",
+            chips = defaultChips(),
+            originLabel = "Consulta ao Kitsu",
+        )
+    } else if (
+        tituloDireto != null &&
+        !privadaTurno && !semAniList &&
+        !pedidoKitsu(qNormFontes) &&
+        fonteUnicaNula
+    ) {
+        // Titulo citado: card AniList dele
+        // junto da resposta, sem alternativa.
+        tituloCitadoToolReply(
+            tituloDireto!!,
+            permitirFallbackKitsu =
+                ReiFontes.fallbackKitsuPermitido(
+                    qNormFontes,
+                ),
+        )
+    } else if (
+        kiloPrecisaFerramenta(rawQuestion, session) ||
+        privadaTurno
+    ) {
+        kiloToolMode = true
+        try {
+            reply(
+                rawQuestion, personality, session,
+                memories, memoryEnabled,
+            )
+        } finally {
+            kiloToolMode = false
+        }
+    } else {
+        null
+    }
+
+
     /** Voz unica online: Kilo como Rei. A ferramenta
      * local/AniList/Kitsu pode buscar dado e card,
      * mas quem escreve a resposta e sempre o Kilo.
      * Se o Kilo falhar, nao finge com template
      * local: avisa a falha e arma o retry. */
+    private data class KiloDiretoResultado(
+        val reply: ReiIaReply?,
+        val falhouEmMs: Long?,
+        val pausaTotal: Boolean,
+    )
+
+    // Quebra anti-DEX (gate 240): ramo direto
+    // modelo-primeiro extraido verbatim de
+    // kiloRespondeTudoOnline.
+    private suspend fun kiloTurnoDireto(
+        rawQuestion: String,
+        session: ReiIaSession,
+        reusoCards: List<AiAnimeCard>?,
+        tituloDireto: String?,
+        recomendacaoDireta: Boolean,
+        comparacaoDireta: Boolean,
+        titulosCompOriginais: List<String>,
+        privadaTurno: Boolean,
+        fonteUnica: ReiFontes.FonteUnica?,
+        semKitsu: Boolean,
+        semAniList: Boolean,
+        precisaWiki: Boolean,
+        qNormFontes: String,
+        acaoMultiClausula: ReiIaReply?,
+        acaoNegadaMulti: Boolean,
+        qNormMulti: String,
+        inicioTurnoMs: Long,
+    ): KiloDiretoResultado {
+        var diretoFalhouEmMs: Long? = null
+        var diretoPausaTotal = false
+        if (reusoCards == null &&
+            (tituloDireto != null ||
+                recomendacaoDireta ||
+                comparacaoDireta) &&
+            !privadaTurno &&
+            fonteUnica == null &&
+            !semKitsu && !semAniList &&
+            !precisaWiki &&
+            !pedidoKitsu(qNormFontes) &&
+            "anilist" !in qNormFontes &&
+            "kitsu" !in qNormFontes &&
+            "wikipedia" !in qNormFontes &&
+            "wikidata" !in qNormFontes &&
+            "shikimori" !in qNormFontes &&
+            ReiFontes.shikimoriPermitido(
+                qNormFontes,
+            ) &&
+            !ReiFontes.excluida(
+                qNormFontes,
+                ReiFontes.FonteUnica.WIKIPEDIA,
+            ) &&
+            !ReiFontes.excluida(
+                qNormFontes,
+                ReiFontes.FonteUnica.WIKIDATA,
+            ) &&
+            acaoMultiClausula == null &&
+            !acaoNegadaMulti &&
+            (comparacaoDireta ||
+                !ReiAcao.ehMultiPedido(qNormMulti)) &&
+            ReiAcao.pedido(qNormFontes) == null &&
+            session.pendingCandidates.isEmpty() &&
+            session.context.pendingSlot == null &&
+            session.context.pendingRequest ==
+                null &&
+            session.context.pendingSlotRequest ==
+                null &&
+            session.context.suspendedRequest ==
+                null &&
+            guardaSeguranca(
+                rawQuestion, session,
+            ) == null &&
+            !pedidoFactualOuComunidade(
+                qNormFontes,
+            ) &&
+            !diretoBloqueado(
+                qNormFontes,
+                recomendacao = recomendacaoDireta,
+            )
+        ) {
+            val quantidadeDireta =
+                parseQuantity(qNormFontes)
+                    ?.coerceIn(1, REI_MAX_CARDS)
+                    ?: 3
+            val semViolencia =
+                if (ReiRespostaCurta
+                        .pedeSemViolencia(
+                            rawQuestion,
+                        )
+                ) {
+                    " A pessoa pediu sem " +
+                        "violencia: nao indique " +
+                        "titulo violento nem com " +
+                        "gore/sangue; se o titulo " +
+                        "citado tem violencia, " +
+                        "diga nao direto e " +
+                        "explique o motivo, sem " +
+                        "oferecer alternativa nao " +
+                        "pedida."
+                } else {
+                    ""
+                }
+            // Recomendacao repetida varia o
+            // conjunto (print 10971 x Nyx):
+            // titulos ja mostrados vao nomeados
+            // na instrucao, nao so "nao repita"
+            // generico que o modelo ignorava.
+            val titulosJaMostrados = (
+                session.context.shownTitles +
+                    session.history
+                        .filter { !it.fromUser }
+                        .flatMap { it.cards }
+                        .map { it.title }
+                ).map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinctBy { normalizeInformal(it) }
+                .takeLast(24)
+            val evitarRepetidos = if (
+                recomendacaoDireta &&
+                titulosJaMostrados.isNotEmpty()
+            ) {
+                " Titulos ja mostrados nesta " +
+                    "conversa, nao repita nenhum " +
+                    "deles havendo outro bom do " +
+                    "genero pedido: " +
+                    titulosJaMostrados
+                        .joinToString(" | ") +
+                    " fim dos ja mostrados. " +
+                    "Varie o conjunto com outros " +
+                    "titulos bons do mesmo genero."
+            } else {
+                ""
+            }
+            val instrucaoDireta = when {
+                comparacaoDireta ->
+                    "Responda direto como Rei, " +
+                        "geralmente 2 frases " +
+                        "médias, um paragrafo sem " +
+                        "lista ou emoji. " +
+                        "Comparacao entre " +
+                        titulosCompOriginais
+                            .joinToString(" e ") +
+                        ": se for reputacao, " +
+                        "popularidade ou legado, " +
+                        "2 frases médias naturais, " +
+                        "dizendo que os dois são " +
+                        "bons/clássicos/gigantes, " +
+                        "força de cada um, sem " +
+                        "declarar vencedor nem " +
+                        "indicar um lado. So " +
+                        "escolha lado se pedirem " +
+                        "qual assistir primeiro " +
+                        "ou criterio objetivo " +
+                        "com dado, com resultado " +
+                        "pelo criterio. Nao " +
+                        "responda como se " +
+                        "tivessem perguntado " +
+                        "qualidade ou " +
+                        "custo-beneficio. " +
+                        "Nunca invente nota, " +
+                        "episodios, data ou " +
+                        "status e nao afirme que " +
+                        "pesquisou em fonte " +
+                        "nenhuma." + semViolencia
+                tituloDireto != null -> {
+                    "Responda direto como Rei, " +
+                        "geralmente 2 frases " +
+                        "médias; 3 so pedindo " +
+                        "sinopse, final ou " +
+                        "explicar, um paragrafo " +
+                        "sem lista ou emoji. " +
+                        "Opiniao: veredito direto " +
+                        "na primeira frase, " +
+                        "abertura natural e " +
+                        "variada pela qualidade, " +
+                        "sem repetir molde nem " +
+                        "exagerar, justificativa " +
+                        "curta na segunda, sem " +
+                        "virar sinopse; " +
+                        "vale a pena so se " +
+                        "perguntarem isso; " +
+                        "factual: dado primeiro, " +
+                        "sem veredito. Titulo " +
+                        "citado, no sentido da " +
+                        "pergunta, sem oferecer " +
+                        "alternativa que nao foi " +
+                        "pedida. Nunca invente " +
+                        "personagens, nota, " +
+                        "episodios, data ou status " +
+                        "e nao afirme " +
+                        "que pesquisou em fonte " +
+                        "nenhuma." + semViolencia
+                }
+                else -> {
+                    // Curta tipo Nyx em qualquer
+                    // quantidade (Rei, print
+                    // 10971 x Nyx): 2 frases
+                    // medias no total, motivo
+                    // geral, sem explicar
+                    // titulo a titulo nem lista
+                    // de 1 frase por titulo.
+                    val tamanho = when {
+                        quantidadeDireta <= 1 ->
+                            "resposta direta em " +
+                                "2 frases médias, " +
+                                "titulo e motivo ligado " +
+                                "ao criterio, sem " +
+                                "veredito forcado"
+                        else ->
+                            "um paragrafo so, sem " +
+                                "lista, em 2 frases " +
+                                "médias no total: " +
+                                "abertura livre no " +
+                                "sentido do pedido, " +
+                                "titulos reais e " +
+                                "motivo geral curto " +
+                                "sem explicar titulo " +
+                                "a titulo, cumprindo " +
+                                "as restricoes pedidas"
+                    }
+                    "Responda direto como Rei " +
+                        "escolhendo voce os " +
+                        "titulos, " + tamanho +
+                        ". Indique exatamente " +
+                        "$quantidadeDireta " +
+                        "titulo(s), cada titulo " +
+                        "recomendado em " +
+                        "**negrito** uma unica " +
+                        "vez, motivo ligado ao " +
+                        "pedido, sem repetir " +
+                        "titulo ja mostrado " +
+                        "nesta conversa. Nunca " +
+                        "invente personagens, " +
+                        "nota, episodios, data " +
+                        "ou status e nao " +
+                        "afirme que pesquisou em " +
+                        "fonte nenhuma." +
+                        semViolencia + evitarRepetidos
+                }
+            }
+            val respostaDireta = withTimeoutOrNull(
+                orcamentoDiretoMs,
+            ) {
+                kiloPerguntar(
+                    rawQuestion, session,
+                    focoTurno = if (
+                        comparacaoDireta
+                    ) {
+                        titulosCompOriginais
+                            .joinToString(" e ")
+                    } else {
+                        tituloDireto?.let {
+                            tituloDaPerguntaOriginal(
+                                rawQuestion, it,
+                            )
+                        }
+                    },
+                    instrucaoTurno = instrucaoDireta,
+                    // Pequena margem para o cliente encerrar a
+                    // propria corrida e devolver o resultado antes
+                    // do limite externo cancelar a coroutine.
+                    orcamentoMs =
+                        (orcamentoDiretoMs - 150L)
+                            .coerceAtLeast(1L),
+                )
+            }?.let {
+                ReiRespostaCurta
+                    .limparFonteNaoPedida(
+                        it, rawQuestion,
+                    )
+            }
+            if (respostaDireta != null) {
+                val placeholders =
+                    if (comparacaoDireta) {
+                        titulosCompOriginais.map {
+                            AiAnimeCard(
+                                animeId = 0,
+                                title = it,
+                            )
+                        }
+                    } else if (
+                        tituloDireto != null
+                    ) {
+                        listOf(
+                            AiAnimeCard(
+                                animeId = 0,
+                                title =
+                                    tituloDaPerguntaOriginal(
+                                        rawQuestion,
+                                        tituloDireto,
+                                    ),
+                            ),
+                        )
+                    } else {
+                        titulosNegritoResposta(
+                            respostaDireta,
+                            quantidadeDireta,
+                        )
+                    }
+                val focoDireto =
+                    placeholders.firstOrNull()
+                        ?.title
+                Log.i(
+                    "ReiTurno",
+                    "turnoMs=" +
+                        (System
+                            .currentTimeMillis() -
+                            inicioTurnoMs) +
+                        " modeloPrimeiro=true" +
+                        " cards=" +
+                        placeholders.size,
+                )
+                // comAcaoMulti continua
+                // limpando alegacao de acao
+                // sem botao real tambem aqui.
+                return KiloDiretoResultado(
+                    comAcaoMultiTurno(
+                        acaoMultiClausula,
+                    ReiIaReply(
+                        text = respostaDireta,
+                        originLabel =
+                            "Consulta aos " +
+                                "provedores " +
+                                "gratuitos",
+                        cards = placeholders,
+                        chips = chipsContextuais(
+                            rawQuestion,
+                            placeholders,
+                            focoDireto,
+                        ),
+                        focusTitle = focoDireto,
+                        context = session.context
+                            .copy(
+                                intent = if (
+                                    recomendacaoDireta
+                                ) {
+                                    "recommend"
+                                } else {
+                                    session.context.intent
+                                },
+                                genre = if (
+                                    recomendacaoDireta
+                                ) {
+                                    genreOf(qNormFontes)
+                                        ?: session.context.genre
+                                } else {
+                                    session.context.genre
+                                },
+                                lastQuantity = if (
+                                    recomendacaoDireta
+                                ) {
+                                    quantidadeDireta
+                                } else {
+                                    session.context
+                                        .lastQuantity
+                                },
+                                shownTitles = (
+                                    session.context
+                                        .shownTitles +
+                                        placeholders.map {
+                                            it.title
+                                        }
+                                    ).map { it.trim() }
+                                    .filter {
+                                        it.isNotBlank()
+                                    }
+                                    .distinctBy {
+                                        normalizeInformal(it)
+                                    }
+                                    .takeLast(32),
+                                excludeShownNext =
+                                    recomendacaoDireta ||
+                                        session.context
+                                            .excludeShownNext,
+                                pendingSlot = null,
+                                fallbackStreak = 0,
+                                pendingRequest =
+                                    null,
+                                focusTitle =
+                                    focoDireto
+                                        ?: session
+                                            .context
+                                            .focusTitle,
+                                seedTitle =
+                                    focoDireto
+                                        ?: session
+                                            .context
+                                            .seedTitle,
+                            ),
+                    ),
+                    ),
+                    null, false,
+                )
+            }
+            // Provedor falhou no direto: cai
+            // no caminho ferramenta completo
+            // abaixo, sem perder cards nem o
+            // fallback honesto existente.
+            // Orcamento unico (item 9):
+            // falhou dentro do orcamento,
+            // kiloTentado volta a false e a
+            // segunda chamada cabe; falhou
+            // tarde, kiloTentado fica true,
+            // ferramenta roda dentro do teto
+            // do turno e a resposta e o aviso
+            // honesto com os cards dela, sem
+            // somar outra espera de provedor.
+            diretoFalhouEmMs =
+                System.currentTimeMillis()
+            // Grupo 2: pausa total e fato do
+            // cliente (whitelist inteira sem
+            // candidato livre), nao substring do
+            // motivo da falha. Havendo candidato
+            // livre, a 2a chamada/retry dentro
+            // do orcamento atual continua
+            // permitida; motivo/codigo nunca
+            // vai pra tela.
+            diretoPausaTotal =
+                !ReiKiloClient.temCandidatoLivre()
+            // A segunda chamada nao comeca aqui:
+            // primeiro a ferramenta aproveita a
+            // janela compartilhada para preparar
+            // dados/cards. No fim, o orcamento que
+            // realmente sobrar decide se a
+            // recuperacao rapida ainda cabe.
+        }
+        return KiloDiretoResultado(
+            null, diretoFalhouEmMs, diretoPausaTotal,
+        )
+    }
+
+    // Quebra anti-DEX (gate 240): repesquisa,
+    // filtros de card e rotacao extraidos
+    // verbatim de kiloRespondeTudoOnline.
+    private suspend fun kiloTurnoFiltrosCards(
+        toolInicial: ReiIaReply?,
+        rawQuestion: String,
+        session: ReiIaSession,
+        privadaTurno: Boolean,
+        diretoFalhouEmMs: Long?,
+        semAniList: Boolean,
+        tituloDireto: String?,
+        qNormFontes: String,
+        fonteUnica: ReiFontes.FonteUnica?,
+        soAniList: Boolean,
+        extrasFontes: String,
+        semKitsu: Boolean,
+        reusoCards: List<AiAnimeCard>?,
+        deadlinePesquisaMs: Long,
+    ): ReiIaReply? {
+        var tool = toolInicial
+        // Print 10779: ferramenta devolveu card
+        // incompativel com o pedido. Repesquisa uma
+        // vez com o pedido canonico filtrado e, se
+        // ainda vier incompativel, tira o card em
+        // vez de mostrar recomendacao errada. Quem
+        // escreve continua sendo o Kilo.
+        // Print 10795 (demora >1min): repesquisa e
+        // segunda pesquisa completa; so vale quando
+        // NENHUM card compativel sobrou. Havendo card
+        // bom, o incompativel simplesmente sai no
+        // filtro abaixo, sem pesquisar tudo de novo.
+        if (tool != null && !privadaTurno &&
+            diretoFalhouEmMs == null &&
+            !semAniList &&
+            tituloDireto == null &&
+            !pedidoKitsu(qNormFontes) &&
+            (fonteUnica == null || soAniList) &&
+            tool.cards.none {
+                cardCompativelPedido(it, rawQuestion)
+            } &&
+            pedidoCanonicoRepesquisa(rawQuestion) != null &&
+            containsAny(
+                normalizeInformal(rawQuestion),
+                "recomenda", "indica", "sugere",
+                "quero um anime", "quero uma anime",
+                "anime de",
+            )
+        ) {
+            val canonico = pedidoCanonicoRepesquisa(
+                rawQuestion,
+            )
+            if (canonico != null) {
+                // Repesquisa direta no gateway com
+                // TODOS os filtros (generos, formato,
+                // episodios, ano, nota, status): a
+                // rota de conversa perdia filtro no
+                // caminho e devolvia incompatível.
+                val q = normalizeInformal(rawQuestion)
+                val c = recConstraints(q)
+                val generos = generosPedidos(q).toList()
+                val quantidade = parseQuantity(q)
+                    ?.coerceIn(1, REI_MAX_CARDS) ?: 3
+                val retryCards = when (
+                    val r = withTimeoutOrNull(
+                        minOf(
+                            REPESQUISA_EXTRA_MS,
+                            (deadlinePesquisaMs +
+                                REPESQUISA_EXTRA_MS -
+                                System
+                                    .currentTimeMillis())
+                                .coerceAtLeast(1L),
+                        ),
+                    ) {
+                        gateway.recomendarAniList(
+                        genre = generos.firstOrNull(),
+                        limit = quantidade,
+                        avoidGenres = avoidedGenres(q),
+                        extraGenres = generos.drop(1),
+                        yearFrom = c.yearFrom,
+                        yearTo = c.yearTo,
+                        minScore = c.minScore,
+                        maxScore = c.maxScore,
+                        minEpisodes = c.minEpisodes,
+                        maxEpisodes = c.maxEpisodes,
+                        movieOnly = c.movieOnly,
+                        noMovies = c.noMovies,
+                        finishedOnly = c.finishedOnly,
+                        releasingOnly = c.releasingOnly,
+                            poucoConhecido =
+                                c.poucoConhecido,
+                            permitirFallbackKitsu =
+                                ReiFontes.fallbackKitsuPermitido(q),
+                        )
+                    }
+                ) {
+                    is AiResult.Ok -> r.value
+                    else -> emptyList()
+                }
+                val bons = retryCards.filter {
+                    cardCompativelPedido(it, rawQuestion)
+                }
+                tool = if (bons.isNotEmpty()) {
+                    tool.copy(
+                        cards = bons,
+                        text = "Resultados: " +
+                            bons.joinToString(", ") {
+                                it.title
+                            } + ".",
+                    )
+                } else {
+                    val bons2 = tool.cards.filter {
+                        cardCompativelPedido(
+                            it, rawQuestion,
+                        )
+                    }
+                    tool.copy(
+                        cards = bons2,
+                        text = if (bons2.isEmpty()) {
+                            "Nao achei anime que " +
+                                "caiba exatamente " +
+                                "nesses filtros. " +
+                                "Responda em tamanho médio, completo e natural."
+                        } else {
+                            "Resultados: " +
+                                bons2.joinToString(", ") {
+                                    it.title
+                                } + "."
+                        },
+                    )
+                }
+            } else {
+                tool = tool.copy(
+                    cards = tool.cards.filter {
+                        cardCompativelPedido(it, rawQuestion)
+                    },
+                )
+            }
+        }
+        // Card incompatível sai e o texto da
+        // ferramenta e regenerado sem o titulo
+        // removido (Kilo nao cita o errado).
+        // Excecao: card do titulo citado fica
+        // junto da resposta mesmo se o veredito
+        // for nao (ex.: sem violencia), sem
+        // alternativa no lugar dele.
+        val tituloCitadoTurno = tituloDireto
+        fun cardFica(card: AiAnimeCard): Boolean =
+            cardCompativelPedido(card, rawQuestion) ||
+                (tituloCitadoTurno != null &&
+                    cardDoTituloCitado(
+                        card, tituloCitadoTurno,
+                    ))
+        if (tool != null && !privadaTurno &&
+            tool.cards.any { !cardFica(it) }
+        ) {
+            val bons = tool.cards.filter {
+                cardFica(it)
+            }
+            tool = tool.copy(
+                cards = bons,
+                text = if (bons.isEmpty()) {
+                    "Nao achei anime que caiba " +
+                        "exatamente nesses filtros " +
+                        "na fonte pesquisada. " +
+                        "Responda em tamanho médio, completo e natural."
+                } else {
+                    "Resultados: " +
+                        bons.joinToString(", ") {
+                            it.title
+                        } + "."
+                },
+            )
+        }
+        // "So AniList, sem Kitsu": card do Kitsu
+        // nao entra nem pelo fallback do gateway.
+        if (tool != null && (soAniList || semKitsu)) {
+            val semCardsKitsu = tool.cards.filter {
+                !ReiFontes.cardEhKitsu(it)
+            }
+            if (semCardsKitsu.size != tool.cards.size) {
+                tool = tool.copy(
+                    cards = semCardsKitsu,
+                    text = if (semCardsKitsu.isEmpty()) {
+                        "Pesquisei no AniList e não " +
+                            "achei anime que caiba " +
+                            "nesses filtros. " +
+                            "Responda em tamanho médio, completo e natural."
+                    } else {
+                        "Resultados: " +
+                            semCardsKitsu.joinToString(
+                                ", ",
+                            ) {
+                                it.title
+                            } + "."
+                    },
+                )
+            }
+        }
+        // Sem AniList: card do AniList nao entra
+        // nem por reuso/fallback (rodada 3).
+        if (tool != null && semAniList) {
+            val semCardsAni = tool.cards.filter {
+                !ReiFontes.cardEhAniList(it)
+            }
+            if (semCardsAni.size != tool.cards.size) {
+                tool = tool.copy(
+                    cards = semCardsAni,
+                    text = if (semCardsAni.isEmpty()) {
+                        "Pesquisei no Kitsu e não " +
+                            "achei anime que caiba " +
+                            "nesses filtros. " +
+                            "Responda em tamanho médio, completo e natural."
+                    } else {
+                        "Resultados: " +
+                            semCardsAni.joinToString(
+                                ", ",
+                            ) { it.title } + "."
+                    },
+                )
+            }
+        }
+        // Wikipedia/Wikidata (so quando precisar
+        // ou pedidas) entram no dado do Kilo
+        // depois dos filtros; Kitsu nao entra
+        // como extra automatico.
+        if (!privadaTurno &&
+            extrasFontes.isNotBlank()
+        ) {
+            tool = when {
+                tool == null -> ReiIaReply(
+                    text = extrasFontes,
+                    chips = defaultChips(),
+                )
+                else -> tool.copy(
+                    text = extrasFontes +
+                        "\n" + tool.text.trim(),
+                )
+            }
+        }
+        // Rotacao de recomendacao (Reinan
+        // 2026-12-27, comparando com a Nyx): mesma
+        // pergunta nao devolve os mesmos titulos.
+        // Se algum card ja foi mostrado nesta
+        // conversa, busca pool compativel excluindo
+        // os ja mostrados (mesmos filtros: genero,
+        // episodios, formato, ano, nota) e troca
+        // pelos novos; sem pool novo, mantem.
+        if (tool != null && tool.cards.isNotEmpty() &&
+            diretoFalhouEmMs == null &&
+            !privadaTurno && !semAniList &&
+            tituloDireto == null &&
+            reusoCards == null &&
+            !pedidoKitsu(qNormFontes) &&
+            (fonteUnica == null || soAniList) &&
+            containsAny(
+                qNormFontes,
+                "recomenda", "indica", "sugere",
+                "quero um anime", "quero uma anime",
+                "anime de", "animes de",
+                "me manda", "manda", "me fala",
+            )
+        ) {
+            val mostrados = session.history
+                .filter { !it.fromUser }
+                .flatMap { it.cards }
+            val titulosJaVistos = (
+                mostrados.map { it.title } +
+                    session.context.shownTitles
+                )
+            val titulosMostrados = titulosJaVistos
+                .map { normalizeInformal(it) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            val franquiasMostradas = titulosJaVistos
+                .map { reiFranchiseKey(it) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            fun jaMostrado(card: AiAnimeCard): Boolean =
+                normalizeInformal(card.title) in
+                    titulosMostrados ||
+                    reiFranchiseKey(card.title) in
+                        franquiasMostradas
+            if (tool.cards.any { jaMostrado(it) }) {
+                val cRot = recConstraints(qNormFontes)
+                val generosRot =
+                    generosPedidos(qNormFontes).toList()
+                val quantidadeRot =
+                    parseQuantity(qNormFontes)
+                        ?.coerceIn(1, REI_MAX_CARDS)
+                        ?: tool.cards.size
+                val excluirIds = (
+                    session.context.shownAniListIds +
+                    mostrados.mapNotNull { it.aniListId } +
+                        tool.cards.mapNotNull {
+                            it.aniListId
+                        }
+                    ).toSet()
+                val pool = when (
+                    val r = withTimeoutOrNull(
+                        minOf(
+                            ROTACAO_EXTRA_MS,
+                            (deadlinePesquisaMs +
+                                ROTACAO_EXTRA_MS -
+                                System
+                                    .currentTimeMillis())
+                                .coerceAtLeast(1L),
+                        ),
+                    ) {
+                        gateway.recomendarAniList(
+                            genre =
+                                generosRot.firstOrNull(),
+                            limit = 30,
+                            excludeAniListIds =
+                                excluirIds,
+                            avoidGenres =
+                                avoidedGenres(
+                                    qNormFontes,
+                                ),
+                            extraGenres =
+                                generosRot.drop(1),
+                            yearFrom = cRot.yearFrom,
+                            yearTo = cRot.yearTo,
+                            minScore = cRot.minScore,
+                            maxScore = cRot.maxScore,
+                            minEpisodes =
+                                cRot.minEpisodes,
+                            maxEpisodes =
+                                cRot.maxEpisodes,
+                            movieOnly = cRot.movieOnly,
+                            noMovies = cRot.noMovies,
+                            finishedOnly =
+                                cRot.finishedOnly,
+                            releasingOnly =
+                                cRot.releasingOnly,
+                            poucoConhecido =
+                                cRot.poucoConhecido,
+                            permitirFallbackKitsu =
+                                ReiFontes.fallbackKitsuPermitido(qNormFontes),
+                        )
+                    }
+                ) {
+                    is AiResult.Ok -> r.value
+                    else -> emptyList()
+                }
+                val compativeis = pool.filter {
+                    cardCompativelPedido(
+                        it, rawQuestion,
+                    ) && !jaMostrado(it)
+                }
+                // Diversidade local (MMR simples):
+                // pool grande, escolha variando
+                // genero/ano em vez de tres clones
+                // do topo da lista.
+                val novos = mutableListOf<AiAnimeCard>()
+                val restantesPool =
+                    compativeis.toMutableList()
+                while (novos.size < quantidadeRot &&
+                    restantesPool.isNotEmpty()
+                ) {
+                    val escolhido = restantesPool
+                        .maxByOrNull { card ->
+                            val nota = card.scoreLabel
+                                ?.replace(",", ".")
+                                ?.filter {
+                                    it.isDigit() ||
+                                        it == '.'
+                                }
+                                ?.toDoubleOrNull()
+                                ?: 7.0
+                            val repetido = novos.count {
+                                it.genres.intersect(
+                                    card.genres.toSet(),
+                                ).size >= 2 &&
+                                    it.year == card.year
+                            }
+                            nota - repetido * 0.5
+                        } ?: break
+                    novos += escolhido
+                    restantesPool.remove(escolhido)
+                }
+                if (novos.isNotEmpty()) {
+                    val naoMostrados = tool.cards
+                        .filter { !jaMostrado(it) }
+                    val trocados = (
+                        novos + naoMostrados
+                        ).distinctBy {
+                        it.aniListId
+                            ?: normalizeInformal(it.title)
+                    }.take(quantidadeRot)
+                    tool = tool.copy(
+                        cards = trocados,
+                        text = (if (
+                            extrasFontes.isBlank()
+                        ) {
+                            ""
+                        } else {
+                            extrasFontes + "\n"
+                        }) + "Resultados: " +
+                            trocados.joinToString(
+                                ", ",
+                            ) { it.title } + ".",
+                    )
+                }
+            }
+        }
+        return tool
+    }
+
+    // Quebra anti-DEX (gate 240): cauda do turno
+    // (rota privada/wiki/provedor/montagem final)
+    // extraida verbatim de kiloRespondeTudoOnline.
+    private suspend fun kiloTurnoCauda(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        tool: ReiIaReply?,
+        privadaTurno: Boolean,
+        precisaWiki: Boolean,
+        pesquisaExterna: Boolean,
+        fonteUnica: ReiFontes.FonteUnica?,
+        soWikipedia: Boolean,
+        soWikidata: Boolean,
+        inicioTurnoMs: Long,
+        diretoPausaTotal: Boolean,
+        diretoFalhouEmMs: Long?,
+        comparacaoDireta: Boolean,
+        titulosCompOriginais: List<String>,
+        acaoMultiClausula: ReiIaReply?,
+        extrasFontes: String,
+        tituloDireto: String?,
+        qNormFontes: String,
+        tituloCitadoTurno: String?,
+    ): ReiIaReply {
+        // Rota privada responde LOCAL (rodada 3,
+        // juiz 4/Rei): contagem/memoria/favoritos/
+        // historico completos da ferramenta, sem
+        // provedor, sem pergunta crua e sem texto
+        // generico substituindo o dado. Proposta
+        // de guardar tambem e local.
+        val acaoMemoria = tool?.memoryProposal != null ||
+            tool?.memorySave != null ||
+            tool?.memoryDismiss != null ||
+            tool?.memoryForget != null
+        // Acao de memoria anexada a turno com
+        // pesquisa externa/wiki nao sequestra a
+        // resposta do provedor (build 10811: wiki
+        // lenta entrou mas prompt nunca saiu).
+        // Proposta continua no tool final p/ Guardar.
+        val privadaEfetiva = privadaTurno ||
+            (acaoMemoria && !precisaWiki &&
+                !pesquisaExterna &&
+                fonteUnica == null)
+        if (privadaEfetiva) {
+            val local = tool ?: run {
+                kiloToolMode = true
+                try {
+                    reply(
+                        rawQuestion, personality,
+                        session, memories,
+                        memoryEnabled,
+                    )
+                } finally {
+                    kiloToolMode = false
+                }
+            }
+            Log.i(
+                "ReiTurno",
+                "turnoMs=" +
+                    (System.currentTimeMillis() -
+                        inicioTurnoMs) +
+                    " rotaPrivadaLocal=true",
+            )
+            return comAcaoMultiTurno(
+                acaoMultiClausula, local.copy(
+                chips = local.chips.ifEmpty {
+                    defaultChips()
+                },
+                context = local.context
+                    ?: session.context,
+            ))
+        }
+        // Sem fallback generico: quem opina e
+        // responde fato e o modelo da corrida.
+        // Fonte wiki exclusiva sem resultado
+        // (Grupo 3 F): retorno final local
+        // antes do kiloPerguntar, sem chamar
+        // provedor nem inventar. Padrao dos
+        // retornos antecipados acima.
+        if ((soWikipedia || soWikidata) &&
+            tool != null &&
+            tool.text.startsWith("Pesquisei ") &&
+            "não achei nada confirmado lá" in
+            tool.text
+        ) {
+            Log.i(
+                "ReiTurno",
+                "turnoMs=" +
+                    (System.currentTimeMillis() -
+                        inicioTurnoMs) +
+                    " wikiExclusivaSemResultado=true",
+            )
+            return comAcaoMultiTurno(
+                acaoMultiClausula, 
+                tool.copy(
+                    chips = tool.chips.ifEmpty {
+                        defaultChips()
+                    },
+                    context = (
+                        tool.context
+                            ?: session.context
+                        ).copy(
+                        fallbackStreak = 0,
+                        pendingRequest = null,
+                    ),
+                ),
+            )
+        }
+        // Cards finais ja conhecidos: capas
+        // pre-carregam enquanto o provedor
+        // responde, mensagem e card juntos.
+        notificarCardsProntos(
+            tool?.cards.orEmpty(),
+        )
+        var resposta = (
+            if (diretoPausaTotal &&
+                !ReiKiloClient.temCandidatoLivre()
+            ) {
+                // Todos pausados de verdade (sem
+                // candidato livre na whitelist):
+                // sem 2a chamada, cai no fallback
+                // local/mensagem abaixo.
+                null
+            } else if (diretoFalhouEmMs != null) {
+                // Orcamento unico (QA B2): segunda
+                // chamada so dentro do restante
+                // ate inicio+18s do turno.
+                // Havendo candidato livre, a
+                // recuperacao tem janela minima:
+                // mensagem humana nunca sai com
+                // modelo livre sem tentativa.
+                val restanteTurnoMs = maxOf(
+                    inicioTurnoMs + 18_000L -
+                        System.currentTimeMillis(),
+                    if (ReiKiloClient
+                            .temCandidatoLivre()
+                    ) {
+                        6_000L
+                    } else {
+                        0L
+                    },
+                )
+                if (restanteTurnoMs < 2_500L) {
+                    null
+                } else {
+                    // Uma unica recuperacao controlada:
+                    // libera a trava da primeira tentativa
+                    // somente depois da pesquisa e passa
+                    // o restante real ao cliente. Respostas
+                    // que venceram antes continuam sem
+                    // qualquer espera adicional.
+                    kiloTentado = false
+                    withTimeoutOrNull(
+                        restanteTurnoMs,
+                    ) {
+                        kiloPerguntar(
+                            rawQuestion, session,
+                            tool,
+                            focoTurno = if (
+                                comparacaoDireta
+                            ) {
+                                titulosCompOriginais
+                                    .joinToString(
+                                        " e ",
+                                    )
+                            } else {
+                                null
+                            },
+                            orcamentoMs =
+                                (restanteTurnoMs - 150L)
+                                    .coerceAtLeast(1L),
+                        )
+                    }
+                }
+            } else {
+                kiloPerguntar(
+                    rawQuestion, session, tool,
+                    focoTurno = if (
+                        comparacaoDireta
+                    ) {
+                        titulosCompOriginais
+                            .joinToString(" e ")
+                    } else {
+                        null
+                    },
+                )
+            }
+            )?.let {
+            ReiRespostaCurta.limparFonteNaoPedida(
+                it, rawQuestion,
+            )
+        }
+        // Todos falharam de verdade, mas a
+        // tela ja viu parcial limpo do
+        // modelo: ele nao some. Revalida
+        // vazamento, capacidade falsa,
+        // reputacao e sentido; invalido
+        // nunca ressuscita e a mensagem
+        // humana segue como antes.
+        if (resposta == null &&
+            ultimoParcialTurno.isNotBlank() &&
+            ReiKiloClient.textoFinalValido(
+                ultimoParcialTurno, rawQuestion,
+            ) &&
+            !ReiKiloClient
+                .aberturaForaDoSentido(
+                    rawQuestion,
+                    ultimoParcialTurno,
+                )
+        ) {
+            resposta = ReiRespostaCurta
+                .limparFonteNaoPedida(
+                    ultimoParcialTurno.trim(),
+                    rawQuestion,
+                )
+        }
+        Log.i(
+            "ReiTurno",
+            "turnoMs=" +
+                (System.currentTimeMillis() -
+                    inicioTurnoMs) +
+                " kiloOk=" + (resposta != null),
+        )
+        // Print 10795: sem teto de 420 cortando o
+        // porque da recomendacao, e Kilo falhando
+        // nunca vira template local ("Achei esses:")
+        // como fala final online. Cai no aviso
+        // honesto com retry abaixo, cards preservados.
+        // Titulo novo do turno vence foco
+        // velho/ausente, sem sobrescrever
+        // titulo canonico resolvido pela
+        // ferramenta (ex. romaji do card).
+        val tituloNovoTurno =
+            if (comparacaoDireta) {
+                titulosCompOriginais.first()
+            } else {
+                tituloDireto?.let {
+            tituloDaPerguntaOriginal(
+                rawQuestion, it,
+            )
+        }?.takeIf { novo ->
+            val focoTool = tool?.focusTitle
+            focoTool.isNullOrBlank() ||
+                (normalizeInformal(focoTool) !=
+                    normalizeInformal(novo) &&
+                    normalizeInformal(focoTool) ==
+                    normalizeInformal(
+                        tituloVivoConversa(session)
+                            .orEmpty(),
+                    ))
+                }
+            }
+        val titulo = tituloNovoTurno
+            ?: tool?.focusTitle
+            ?: tituloVivoConversa(session)
+        val placeholderNovo =
+            if (comparacaoDireta) {
+                titulosCompOriginais.map {
+                    AiAnimeCard(
+                        animeId = 0, title = it,
+                    )
+                }
+            } else if (tituloNovoTurno != null) {
+                listOf(
+                    AiAnimeCard(
+                        animeId = 0,
+                        title = tituloNovoTurno,
+                    ),
+                )
+            } else {
+                emptyList()
+            }
+        if (resposta == null) {
+            val base = tool ?: ReiIaReply(
+                text = "",
+                chips = defaultChips(),
+                context = session.context,
+            )
+            // Todos falharam: sem template generico.
+            // Identidade/criador sem modelo:
+            // apresentacao completa em tamanho
+            // medio, nunca erro pelado nem frase
+            // seca. Quem criou entra sem apagar
+            // quem o Rei e nem pra que ele ajuda.
+            val qIdentidade = qNormFontes
+            if (containsAny(
+                    qIdentidade,
+                    "quem e voce", "quem voce e",
+                    "quem criou voce",
+                    "quem te criou", "seu nome",
+                    "como voce se chama",
+                ) && !containsAny(
+                    qIdentidade,
+                    "recomenda", "indica",
+                    "episodio", "nota de",
+                    "sinopse", "biblioteca",
+                )
+            ) {
+                return comAcaoMultiTurno(
+                acaoMultiClausula, base.copy(
+                    // Identidade exata aprovada
+                    // pelo Rei (2026-12-29).
+                    text = "Eu sou o Rei, o " +
+                        "mascote e assistente " +
+                        "virtual do ReiAnix, fui " +
+                        "criado pela equipe do " +
+                        "ReiAnix para ajudar você " +
+                        "com tudo o que precisar " +
+                        "por aqui.",
+                    chips = defaultChips(),
+                    context = (
+                        base.context
+                            ?: session.context
+                        ).copy(
+                        pendingRequest = null,
+                        fallbackStreak = 0,
+                    ),
+                ))
+            }
+            val fatoWiki = extrasFontes
+                .lineSequence()
+                .filter {
+                    "wikipedia" in it.lowercase() ||
+                        "wikidata" in it.lowercase()
+                }
+                .joinToString("\n")
+            // Falha total com titulo provavel:
+            // nunca erro pelado. Resolve o card
+            // se ele veio; se nao veio, o
+            // placeholder do titulo citado
+            // acompanha a mensagem media e o
+            // enrich da tela resolve depois,
+            // igual ao card preto do direto.
+            val tituloCitadoFallback =
+                tituloCitadoTurno
+                    ?: tituloDireto
+            val placeholderFallback =
+                if (base.cards.isEmpty() &&
+                    tituloCitadoFallback != null
+                ) {
+                    listOf(
+                        AiAnimeCard(
+                            animeId = 0,
+                            title =
+                                tituloDaPerguntaOriginal(
+                                    rawQuestion,
+                                    tituloCitadoFallback,
+                                ),
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+            val cardsFalha =
+                if (comparacaoDireta) {
+                    completarCardsComparacao(
+                        base.cards,
+                        titulosCompOriginais,
+                    )
+                } else {
+                    base.cards.ifEmpty {
+                        placeholderFallback
+                    }
+                }
+            val tituloFalha = titulo
+                ?: cardsFalha.firstOrNull()?.title
+            // Mensagem humana media: sem motivo
+            // tecnico, sem codigo e sem rotulo de
+            // provedor na tela. Cards/placeholder
+            // e retry guardados do mesmo jeito.
+            return comAcaoMultiTurno(
+                acaoMultiClausula, base.copy(
+                text = (if (fatoWiki.isBlank()) {
+                    ""
+                } else {
+                    fatoWiki + "\n"
+                }) + if (cardsFalha.isNotEmpty()) {
+                    "Não consegui responder agora, " +
+                        "mas guardei os cards aqui. " +
+                        "Tenta de novo daqui a " +
+                        "pouquinho que eu respondo " +
+                        "com eles."
+                } else {
+                    "Não consegui responder agora. " +
+                        "Tenta de novo daqui a " +
+                        "pouquinho que eu respondo."
+                },
+                cards = cardsFalha,
+                // Sugestao da ultima
+                // mensagem: nunca chip do
+                // anime anterior guardado.
+                chips = (
+                    listOf("Tenta de novo") +
+                        chipsContextuais(
+                            rawQuestion, cardsFalha,
+                            tituloFalha,
+                        )
+                    ).distinct().take(3),
+                focusTitle = tituloFalha,
+                context = (
+                    base.context ?: session.context
+                    ).copy(
+                    pendingRequest =
+                        rawQuestion.trim().take(300),
+                    fallbackStreak = 0,
+                    focusTitle = tituloFalha
+                        ?: session.context.focusTitle,
+                    seedTitle = tituloFalha
+                        ?: session.context.seedTitle,
+                ),
+            ))
+        }
+        if (tool != null) {
+            val cardsFinais =
+                if (comparacaoDireta) {
+                    completarCardsComparacao(
+                        tool.cards,
+                        titulosCompOriginais,
+                    )
+                } else {
+                    // Texto e cards batendo
+                    // (Rei, print 10971):
+                    // pediu 4, texto citou 3
+                    // e card intruso nao
+                    // citado entrou. Em
+                    // recomendacao, card so
+                    // fica se citado no texto
+                    // e no teto da quantidade
+                    // pedida; nenhum citado
+                    // (texto curto tipo Nyx
+                    // sem nomear) mantem
+                    // todos, nunca zera.
+                    val distintos = tool.cards
+                        .distinctBy {
+                            it.aniListId
+                                ?: it.title.lowercase()
+                        }
+                    val recomendacaoTurno =
+                        tituloDireto == null &&
+                            containsAny(
+                                qNormFontes,
+                                "recomenda", "indica",
+                                "sugere",
+                                "quero um anime",
+                                "algo pra assistir",
+                                "algo para assistir",
+                                "anime de",
+                                "animes de",
+                            )
+                    if (recomendacaoTurno &&
+                        distintos.size > 1
+                    ) {
+                        val textoNorm =
+                            normalizeInformal(
+                                resposta,
+                            )
+                        val citados =
+                            distintos.filter { card ->
+                                val tituloNorm =
+                                    normalizeInformal(
+                                        card.title,
+                                    )
+                                val cabeca =
+                                    normalizeInformal(
+                                        card.title
+                                            .substringBefore(
+                                                ":",
+                                            )
+                                            .substringBefore(
+                                                " - ",
+                                            ),
+                                    )
+                                tituloNorm in
+                                    textoNorm ||
+                                    (cabeca.length >= 4 &&
+                                        cabeca in
+                                            textoNorm)
+                            }
+                        val baseCards =
+                            citados.ifEmpty {
+                                distintos
+                            }
+                        baseCards.take(
+                            parseQuantity(
+                                qNormFontes,
+                            )?.coerceIn(
+                                1, REI_MAX_CARDS,
+                            ) ?: baseCards.size,
+                        ).ifEmpty {
+                            placeholderNovo
+                        }
+                    } else {
+                        distintos.ifEmpty {
+                            placeholderNovo
+                        }
+                    }
+                }
+            return comAcaoMultiTurno(
+                acaoMultiClausula, tool.copy(
+                text = resposta,
+                originLabel = tool.originLabel
+                    ?.takeIf {
+                        it.contains("Kitsu") ||
+                            it.contains("Wikipedia") ||
+                            it.contains("Wikidata")
+                    } ?: "Consulta aos provedores gratuitos",
+                cards = cardsFinais,
+                // Titulo novo: chips do anime
+                // novo, nunca sugestao do
+                // anterior guardada no tool.
+                // Sugestao sempre da ultima
+                // mensagem: chip guardado da
+                // ferramenta (trio fixo de
+                // abertura) nunca vaza fora
+                // da abertura (print 10971).
+                chips = chipsContextuais(
+                    rawQuestion, cardsFinais,
+                    titulo,
+                ),
+                focusTitle = titulo,
+                context = (
+                    tool.context ?: session.context
+                    ).copy(
+                    fallbackStreak = 0,
+                    focusTitle = titulo
+                        ?: session.context.focusTitle,
+                    seedTitle = titulo
+                        ?: session.context.seedTitle,
+                ),
+            ))
+        }
+        return comAcaoMultiTurno(
+                acaoMultiClausula, ReiIaReply(
+            text = resposta,
+            cards = placeholderNovo,
+            chips = chipsContextuais(
+                rawQuestion, placeholderNovo,
+                titulo,
+            ),
+            originLabel = "Consulta aos provedores gratuitos",
+            focusTitle = titulo,
+            context = session.context.copy(
+                pendingSlot = null,
+                fallbackStreak = 0,
+                pendingRequest = null,
+                focusTitle = titulo
+                    ?: session.context.focusTitle,
+                communityTitle = titulo
+                    ?: session.context.communityTitle,
+                seedTitle = titulo
+                    ?: session.context.seedTitle,
+            ),
+        ))
+    }
+
     private suspend fun kiloRespondeTudoOnline(
         rawQuestion: String,
         personality: ReiIaPersonality,
@@ -7410,54 +9470,10 @@ class ReiIaBrain(
                 ReiAcao.acaoNegada(qNormMulti)
         fun comAcaoMulti(
             reply: ReiIaReply,
-        ): ReiIaReply {
-            val local = acaoMultiClausula
-            if (local == null) {
-                // QA 10837 B3: turno simples
-                // sem acao local tambem limpa
-                // alegacao sempre. Alegacao so
-                // fica com acaoPreparada real
-                // anexada a propria resposta.
-                if (reply.acaoPreparada !=
-                    null
-                ) return reply
-                val limpo = ReiAcao
-                    .semAlegacaoAcao(reply.text)
-                return reply.copy(
-                    text = limpo.ifBlank {
-                        if (reply.text
-                                .isBlank()
-                        ) {
-                            reply.text
-                        } else {
-                            "Ainda não mexi " +
-                                "nos seus " +
-                                "favoritos nem " +
-                                "preparei ação " +
-                                "nenhuma."
-                        }
-                    },
-                    acaoPreparada = null,
-                )
-            }
-            val textoProvedor = ReiAcao
-                .semAlegacaoAcao(reply.text)
-            return reply.copy(
-                text = listOf(
-                    textoProvedor,
-                    local.text.trim(),
-                ).filter { it.isNotBlank() }
-                    .joinToString("\n\n"),
-                cards = (
-                    local.cards + reply.cards
-                    ).distinctBy {
-                        it.aniListId
-                            ?: it.title.lowercase()
-                    }.take(REI_MAX_CARDS),
-                acaoPreparada =
-                    local.acaoPreparada,
+        ): ReiIaReply =
+            comAcaoMultiTurno(
+                acaoMultiClausula, reply,
             )
-        }
         val inicioTurnoMs = System.currentTimeMillis()
         // Velocidade: aquece a conexao com o Kilo
         // enquanto a pesquisa roda, sem gastar cota.
@@ -7541,8 +9557,26 @@ class ReiIaBrain(
         // rotacao/biblioteca de verdade.
         val tituloDireto =
             tituloCitadoOpiniao(qNormFontes)
+                ?: tituloContinuacaoCurta(
+                    qNormFontes, session,
+                )
+        val titulosComp =
+            if (tituloDireto == null) {
+                titulosComparacao(qNormFontes)
+            } else {
+                emptyList()
+            }
+        val comparacaoDireta =
+            titulosComp.size == 2
+        val titulosCompOriginais =
+            titulosComp.map {
+                tituloDaPerguntaOriginal(
+                    rawQuestion, it,
+                )
+            }
         val recomendacaoDireta =
             tituloDireto == null &&
+                !comparacaoDireta &&
                 recomendacaoSimplesDireta(
                     qNormFontes,
                 )
@@ -7557,389 +9591,40 @@ class ReiIaBrain(
         // turno vai direto ao fallback local ou
         // a mensagem humana com os cards.
         var diretoPausaTotal = false
-        if (reusoCards == null &&
-            (tituloDireto != null ||
-                recomendacaoDireta) &&
-            !privadaTurno &&
-            fonteUnica == null &&
-            !semKitsu && !semAniList &&
-            !precisaWiki &&
-            !pedidoKitsu(qNormFontes) &&
-            "anilist" !in qNormFontes &&
-            "kitsu" !in qNormFontes &&
-            "wikipedia" !in qNormFontes &&
-            "wikidata" !in qNormFontes &&
-            "shikimori" !in qNormFontes &&
-            ReiFontes.shikimoriPermitido(
-                qNormFontes,
-            ) &&
-            !ReiFontes.excluida(
-                qNormFontes,
-                ReiFontes.FonteUnica.WIKIPEDIA,
-            ) &&
-            !ReiFontes.excluida(
-                qNormFontes,
-                ReiFontes.FonteUnica.WIKIDATA,
-            ) &&
-            acaoMultiClausula == null &&
-            !acaoNegadaMulti &&
-            !ReiAcao.ehMultiPedido(qNormMulti) &&
-            ReiAcao.pedido(qNormFontes) == null &&
-            session.pendingCandidates.isEmpty() &&
-            session.context.pendingSlot == null &&
-            session.context.pendingRequest ==
-                null &&
-            session.context.pendingSlotRequest ==
-                null &&
-            session.context.suspendedRequest ==
-                null &&
-            guardaSeguranca(
-                rawQuestion, session,
-            ) == null &&
-            !pedidoFactualOuComunidade(
-                qNormFontes,
-            ) &&
-            !diretoBloqueado(
-                qNormFontes,
-                recomendacao = recomendacaoDireta,
-            )
-        ) {
-            val quantidadeDireta =
-                parseQuantity(qNormFontes)
-                    ?.coerceIn(1, REI_MAX_CARDS)
-                    ?: 3
-            val semViolencia =
-                if (ReiRespostaCurta
-                        .pedeSemViolencia(
-                            rawQuestion,
-                        )
-                ) {
-                    " A pessoa pediu sem " +
-                        "violencia: nao indique " +
-                        "titulo violento nem com " +
-                        "gore/sangue; se o titulo " +
-                        "citado tem violencia, " +
-                        "diga nao direto e " +
-                        "explique o motivo, sem " +
-                        "oferecer alternativa nao " +
-                        "pedida."
-                } else {
-                    ""
-                }
-            val instrucaoDireta =
-                if (tituloDireto != null) {
-                    "Responda direto como Rei, " +
-                        "geralmente 2 frases " +
-                        "médias, 2 a 3 frases " +
-                        "médias so dificil, " +
-                        "sinopse ou final), um " +
-                        "paragrafo sem lista ou " +
-                        "emoji, veredito direto " +
-                        "na primeira frase e " +
-                        "justificativa ou " +
-                        "condicao na segunda. " +
-                        "Opiniao sobre o titulo " +
-                        "citado, no sentido da " +
-                        "pergunta, sem oferecer " +
-                        "alternativa que nao foi " +
-                        "pedida. Nunca invente " +
-                        "personagens, nota, " +
-                        "episodios, data ou status " +
-                        "e nao afirme " +
-                        "que pesquisou em fonte " +
-                        "nenhuma." + semViolencia
-                } else {
-                    // Tamanho escala com a
-                    // quantidade: resposta curta
-                    // e um motivo por titulo,
-                    // sem introducao desnecessaria.
-                    val tamanho = when {
-                        quantidadeDireta <= 1 ->
-                            "resposta direta em " +
-                                "2 frases médias, " +
-                                "veredito primeiro e " +
-                                "motivo ligado ao " +
-                                "criterio depois"
-                        quantidadeDireta <= 3 ->
-                            "um paragrafo so, sem " +
-                                "lista: abertura " +
-                                "'Que tal **X**, **Y** " +
-                                "e **Z**?' com os " +
-                                "titulos reais e " +
-                                "justificativa curta " +
-                                "cumprindo as " +
-                                "restricoes pedidas"
-                        else ->
-                            "lista direta: abertura " +
-                                "de 1 frase e motivo " +
-                                "curto de 1 frase " +
-                                "por titulo, total " +
-                                "proporcional a " +
-                                "quantidade, sem " +
-                                "textao por titulo"
-                    }
-                    "Responda direto como Rei " +
-                        "escolhendo voce os " +
-                        "titulos, " + tamanho +
-                        ". Indique exatamente " +
-                        "$quantidadeDireta " +
-                        "titulo(s), cada titulo " +
-                        "recomendado em " +
-                        "**negrito** uma unica " +
-                        "vez, motivo ligado ao " +
-                        "pedido, sem repetir " +
-                        "titulo ja mostrado " +
-                        "nesta conversa. Nunca " +
-                        "invente personagens, " +
-                        "nota, episodios, data " +
-                        "ou status e nao " +
-                        "afirme que pesquisou em " +
-                        "fonte nenhuma." +
-                        semViolencia
-                }
-            val respostaDireta = withTimeoutOrNull(
-                orcamentoDiretoMs,
-            ) {
-                kiloPerguntar(
-                    rawQuestion, session,
-                    instrucaoTurno = instrucaoDireta,
-                    // Pequena margem para o cliente encerrar a
-                    // propria corrida e devolver o resultado antes
-                    // do limite externo cancelar a coroutine.
-                    orcamentoMs =
-                        (orcamentoDiretoMs - 150L)
-                            .coerceAtLeast(1L),
-                )
-            }?.let {
-                ReiRespostaCurta
-                    .limparFonteNaoPedida(
-                        it, rawQuestion,
-                    )
-            }
-            if (respostaDireta != null) {
-                val placeholders =
-                    if (tituloDireto != null) {
-                        listOf(
-                            AiAnimeCard(
-                                animeId = 0,
-                                title =
-                                    tituloDaPerguntaOriginal(
-                                        rawQuestion,
-                                        tituloDireto,
-                                    ),
-                            ),
-                        )
-                    } else {
-                        titulosNegritoResposta(
-                            respostaDireta,
-                            quantidadeDireta,
-                        )
-                    }
-                val focoDireto =
-                    placeholders.firstOrNull()
-                        ?.title
-                Log.i(
-                    "ReiTurno",
-                    "turnoMs=" +
-                        (System
-                            .currentTimeMillis() -
-                            inicioTurnoMs) +
-                        " modeloPrimeiro=true" +
-                        " cards=" +
-                        placeholders.size,
-                )
-                // comAcaoMulti continua
-                // limpando alegacao de acao
-                // sem botao real tambem aqui.
-                return comAcaoMulti(
-                    ReiIaReply(
-                        text = respostaDireta,
-                        originLabel =
-                            "Consulta aos " +
-                                "provedores " +
-                                "gratuitos",
-                        cards = placeholders,
-                        chips = chipsContextuais(
-                            rawQuestion,
-                            placeholders,
-                            focoDireto,
-                        ),
-                        focusTitle = focoDireto,
-                        context = session.context
-                            .copy(
-                                pendingSlot = null,
-                                fallbackStreak = 0,
-                                pendingRequest =
-                                    null,
-                                focusTitle =
-                                    focoDireto
-                                        ?: session
-                                            .context
-                                            .focusTitle,
-                                seedTitle =
-                                    focoDireto
-                                        ?: session
-                                            .context
-                                            .seedTitle,
-                            ),
-                    ),
-                )
-            }
-            // Provedor falhou no direto: cai
-            // no caminho ferramenta completo
-            // abaixo, sem perder cards nem o
-            // fallback honesto existente.
-            // Orcamento unico (item 9):
-            // falhou dentro do orcamento,
-            // kiloTentado volta a false e a
-            // segunda chamada cabe; falhou
-            // tarde, kiloTentado fica true,
-            // ferramenta roda dentro do teto
-            // do turno e a resposta e o aviso
-            // honesto com os cards dela, sem
-            // somar outra espera de provedor.
-            diretoFalhouEmMs =
-                System.currentTimeMillis()
-            // Grupo 2: pausa total e fato do
-            // cliente (whitelist inteira sem
-            // candidato livre), nao substring do
-            // motivo da falha. Havendo candidato
-            // livre, a 2a chamada/retry dentro
-            // do orcamento atual continua
-            // permitida; motivo/codigo nunca
-            // vai pra tela.
-            diretoPausaTotal =
-                !ReiKiloClient.temCandidatoLivre()
-            // A segunda chamada nao comeca aqui:
-            // primeiro a ferramenta aproveita a
-            // janela compartilhada para preparar
-            // dados/cards. No fim, o orcamento que
-            // realmente sobrar decide se a
-            // recuperacao rapida ainda cabe.
-        }
+        val resultadoDireto = kiloTurnoDireto(
+            rawQuestion, session, reusoCards,
+            tituloDireto, recomendacaoDireta,
+            comparacaoDireta, titulosCompOriginais,
+            privadaTurno, fonteUnica, semKitsu,
+            semAniList, precisaWiki, qNormFontes,
+            acaoMultiClausula, acaoNegadaMulti,
+            qNormMulti, inicioTurnoMs,
+        )
+        resultadoDireto.reply?.let { return it }
+        diretoFalhouEmMs = resultadoDireto.falhouEmMs
+        diretoPausaTotal = resultadoDireto.pausaTotal
+        // Pedido executavel de Kitsu nao e
+        // pergunta da ficha: "voce consegue
+        // pesquisar no kitsu e recomenda?"
+        // tem que pesquisar e trazer card.
+        val perguntaFicha =
+            ReiKiloClient.perguntaDaFicha(
+                rawQuestion,
+            ) && fonteUnica == null &&
+                !precisaWiki &&
+                !pedidoKitsu(qNormFontes)
         suspend fun ferramentaPrincipal(): ReiIaReply? =
-            if (reusoCards != null) {
-                ReiIaReply(
-                    text = "Achei esses: " +
-                        reusoCards.joinToString(", ") {
-                            it.title
-                        } + ".",
-                    chips = defaultChips(),
-                    cards = reusoCards,
-                )
-            } else if (privadaTurno) {
-                kiloToolMode = true
-                try {
-                    reply(
-                        rawQuestion, personality,
-                        session, memories,
-                        memoryEnabled,
-                    )
-                } finally {
-                    kiloToolMode = false
-                }
-            } else if (semAmbasFontes &&
-                !soWikipedia && !soWikidata
-            ) {
-                // Texto honesto (rodada 4): nao
-                // afirma fonte excluida, sem card
-                // nem originLabel de AniList/Kitsu.
-                // Wiki pedida sozinha segue no ramo
-                // dela abaixo, tambem sem as duas.
-                ReiIaReply(
-                    text = "Voce pediu sem AniList " +
-                        "e sem Kitsu, entao nao " +
-                        "consultei nenhuma das duas " +
-                        "fontes e nao tenho cards " +
-                        "delas neste turno. " +
-                        "Responda em tamanho médio, completo e natural " +
-                        "com essa honestidade, sem " +
-                        "afirmar que pesquisou no " +
-                        "AniList ou no Kitsu, sem " +
-                        "inventar nota, episodios " +
-                        "ou titulos de la, e " +
-                        "ofereca pesquisar se eu " +
-                        "liberar uma das fontes.",
-                    chips = defaultChips(),
-                )
-            } else if (
-            soKitsu || pedidoKitsu(qNormFontes) ||
-            (semAniList && pesquisaExterna)
-        ) {
-            kitsuToolReply(rawQuestion)
-        } else if (soAniList ||
-            (semKitsu && pesquisaExterna)
-        ) {
-            anilistToolReply(rawQuestion)
-        } else if (soWikipedia) {
-            wikiToolReply(
-                rawQuestion, session, "wikipedia",
+            ferramentaPrincipalTurno(
+                rawQuestion, personality, session,
+                memories, memoryEnabled,
+                perguntaFicha, reusoCards,
+                privadaTurno, semAmbasFontes,
+                soWikipedia, soWikidata, soKitsu,
+                soAniList, semAniList, semKitsu,
+                pesquisaExterna, precisaWiki,
+                qNormFontes, tituloDireto,
+                fonteUnica == null,
             )
-        } else if (soWikidata) {
-            wikiToolReply(
-                rawQuestion, session, "wikidata",
-            )
-        } else if (precisaWiki && !pesquisaExterna) {
-            // Definicao/autor/data puros (B3): a
-            // wiki extra e a fonte; principal nao
-            // busca AniList/Kitsu no escuro.
-            null
-        } else if (
-            "kitsu" in qNormFontes &&
-            containsAny(
-                qNormFontes,
-                "consegue", "pode", "da pra",
-                "funcao", "diferenca",
-            )
-        ) {
-            ReiIaReply(
-                text = "Consigo pesquisar no Kitsu " +
-                    "sim. AniList e Kitsu sao " +
-                    "complementares: o AniList e " +
-                    "minha fonte principal e o " +
-                    "Kitsu completa quando ele " +
-                    "falha, vem vazio ou falta " +
-                    "vaga, e o contrario quando " +
-                    "fizer sentido; se voce mandar " +
-                    "so um deles, respeito so a " +
-                    "fonte pedida, sem fallback. " +
-                    "Responda em tamanho médio, completo e natural, " +
-                    "sem explicar demais.",
-                chips = defaultChips(),
-                originLabel = "Consulta ao Kitsu",
-            )
-        } else if (
-            tituloCitadoOpiniao(qNormFontes) != null &&
-            !privadaTurno && !semAniList &&
-            !pedidoKitsu(qNormFontes) &&
-            fonteUnica == null
-        ) {
-            // Titulo citado: card AniList dele
-            // junto da resposta, sem alternativa.
-            tituloCitadoToolReply(
-                tituloCitadoOpiniao(qNormFontes)!!,
-                permitirFallbackKitsu =
-                    ReiFontes.fallbackKitsuPermitido(
-                        qNormFontes,
-                    ),
-            )
-        } else if (
-            kiloPrecisaFerramenta(rawQuestion, session) ||
-            privadaTurno
-        ) {
-            kiloToolMode = true
-            try {
-                reply(
-                    rawQuestion, personality, session,
-                    memories, memoryEnabled,
-                )
-            } finally {
-                kiloToolMode = false
-            }
-        } else {
-            null
-        }
-
         // Ordem do Reinan (2026-12-27, outra IA
         // sem excecoes): AniList principal e
         // Kitsu complementar (falha/vazio/
@@ -7947,20 +9632,31 @@ class ReiIaBrain(
         // fonte exclusiva pedida sem fallback.
         // Wikipedia/Wikidata SO quando precisar
         // ou pedidas, em paralelo com a principal
-        // dentro do deadline unico de 7s desde
+        // dentro do deadline unico de 10s desde
         // o inicio do turno. Base fora do escopo
         // cancelavel dos extras: extra lento
         // nunca derruba principal nem cards.
         // Conversa direta nao dispara busca.
-        val precisaPesquisa = reusoCards == null && (
+        // Pergunta da ficha do app nao
+        // precisa pesquisa principal nem
+        // ferramenta: fato conhecido
+        // responde direto pelo modelo com
+        // a ficha (print 10971: papeis/
+        // avatares gratis caiu no limite
+        // de pesquisa e virou
+        // desculpa na tela). Fonte
+        // exclusiva/wiki pedida continua
+        // valendo como ordem da pessoa.
+        val precisaPesquisa = reusoCards == null &&
+            !perguntaFicha && (
             kiloPrecisaFerramenta(rawQuestion, session) ||
                 pedidoKitsu(qNormFontes) ||
-                tituloCitadoOpiniao(qNormFontes) != null ||
+                tituloDireto != null ||
                 fonteUnica != null || precisaWiki ||
                 privadaTurno
             )
         // Deadline unico: sem direto, inicio
-        // + 7s de sempre; direto falho ganha
+        // + 10s; direto falho ganha
         // a janela da ferramenta a partir da
         // falha, com teto total do turno
         // (inicio + orcamento + janela +
@@ -7968,15 +9664,14 @@ class ReiIaBrain(
         // janela nova sem limite.
         val deadlinePesquisaMs =
             diretoFalhouEmMs?.let { falha ->
-                // Orcamento unico (QA B2): turno
-                // inteiro teto de 15s; ferramenta
-                // pos-direto fecha em inicio+10s
-                // pra sobrar provedor dentro do
-                // mesmo orcamento, nunca janela
-                // nova somando 23s+.
+                // Ferramenta pos-direto tem os
+                // mesmos 10s a partir da falha,
+                // com teto inicio+13s pra sobrar
+                // provedor na recuperacao ate
+                // inicio+18s, sem janela infinita.
                 minOf(
                     falha + FERRAMENTA_SIMPLES_MS,
-                    inicioTurnoMs + 10_000L,
+                    inicioTurnoMs + 13_000L,
                 )
             } ?: (inicioTurnoMs +
                 FERRAMENTA_SIMPLES_MS)
@@ -8063,21 +9758,27 @@ class ReiIaBrain(
                 } ?: run {
                     principal.cancel()
                     ReiIaReply(
-                        text = "A pesquisa principal " +
-                            "demorou demais e eu " +
-                            "parei ela no limite " +
-                            "para nao travar. Diga " +
-                            "isso com honestidade e " +
-                            "ofereca tentar de novo, " +
-                            "sem inventar resultado.",
-                        chips = defaultChips(),
+                        // Limite interno de
+                        // ferramenta nunca vira
+                        // desculpa na tela nem
+                        // instrucao pra modelo
+                        // parafrasear demora.
+                        text = "Dados de ferramenta " +
+                            "indisponiveis neste " +
+                            "turno. Responda com o " +
+                            "que voce sabe, sem " +
+                            "mencionar pesquisa, " +
+                            "demora ou limite e sem " +
+                            "inventar resultado; se " +
+                            "nao souber, admita curto.",
+                        chips = emptyList(),
                     )
                 }
                 // Extras aguardados ate o deadline
                 // compartilhado (B2): principal
                 // rapida nao mata a wiki necessaria
                 // em 500ms; como rodaram em paralelo
-                // desde o inicio, o total fica ~7s,
+                // desde o inicio, o total fica ~10s,
                 // sem somar sequencial. Extra que
                 // estoura o deadline e cancelado sem
                 // derrubar os outros nem a base.
@@ -8118,711 +9819,26 @@ class ReiIaBrain(
                 (System.currentTimeMillis() -
                     inicioTurnoMs),
         )
-        // Print 10779: ferramenta devolveu card
-        // incompativel com o pedido. Repesquisa uma
-        // vez com o pedido canonico filtrado e, se
-        // ainda vier incompativel, tira o card em
-        // vez de mostrar recomendacao errada. Quem
-        // escreve continua sendo o Kilo.
-        // Print 10795 (demora >1min): repesquisa e
-        // segunda pesquisa completa; so vale quando
-        // NENHUM card compativel sobrou. Havendo card
-        // bom, o incompativel simplesmente sai no
-        // filtro abaixo, sem pesquisar tudo de novo.
-        if (tool != null && !privadaTurno &&
-            diretoFalhouEmMs == null &&
-            !semAniList &&
-            tituloCitadoOpiniao(qNormFontes) == null &&
-            !pedidoKitsu(qNormFontes) &&
-            (fonteUnica == null || soAniList) &&
-            tool.cards.none {
-                cardCompativelPedido(it, rawQuestion)
-            } &&
-            pedidoCanonicoRepesquisa(rawQuestion) != null &&
-            containsAny(
-                normalizeInformal(rawQuestion),
-                "recomenda", "indica", "sugere",
-                "quero um anime", "quero uma anime",
-                "anime de",
-            )
-        ) {
-            val canonico = pedidoCanonicoRepesquisa(
-                rawQuestion,
-            )
-            if (canonico != null) {
-                // Repesquisa direta no gateway com
-                // TODOS os filtros (generos, formato,
-                // episodios, ano, nota, status): a
-                // rota de conversa perdia filtro no
-                // caminho e devolvia incompatível.
-                val q = normalizeInformal(rawQuestion)
-                val c = recConstraints(q)
-                val generos = generosPedidos(q).toList()
-                val quantidade = parseQuantity(q)
-                    ?.coerceIn(1, REI_MAX_CARDS) ?: 3
-                val retryCards = when (
-                    val r = withTimeoutOrNull(
-                        minOf(
-                            REPESQUISA_EXTRA_MS,
-                            (deadlinePesquisaMs +
-                                REPESQUISA_EXTRA_MS -
-                                System
-                                    .currentTimeMillis())
-                                .coerceAtLeast(1L),
-                        ),
-                    ) {
-                        gateway.recomendarAniList(
-                        genre = generos.firstOrNull(),
-                        limit = quantidade,
-                        avoidGenres = avoidedGenres(q),
-                        extraGenres = generos.drop(1),
-                        yearFrom = c.yearFrom,
-                        yearTo = c.yearTo,
-                        minScore = c.minScore,
-                        maxScore = c.maxScore,
-                        minEpisodes = c.minEpisodes,
-                        maxEpisodes = c.maxEpisodes,
-                        movieOnly = c.movieOnly,
-                        noMovies = c.noMovies,
-                        finishedOnly = c.finishedOnly,
-                        releasingOnly = c.releasingOnly,
-                            poucoConhecido =
-                                c.poucoConhecido,
-                            permitirFallbackKitsu =
-                                ReiFontes.fallbackKitsuPermitido(q),
-                        )
-                    }
-                ) {
-                    is AiResult.Ok -> r.value
-                    else -> emptyList()
-                }
-                val bons = retryCards.filter {
-                    cardCompativelPedido(it, rawQuestion)
-                }
-                tool = if (bons.isNotEmpty()) {
-                    tool.copy(
-                        cards = bons,
-                        text = "Achei esses: " +
-                            bons.joinToString(", ") {
-                                it.title
-                            } + ".",
-                    )
-                } else {
-                    val bons2 = tool.cards.filter {
-                        cardCompativelPedido(
-                            it, rawQuestion,
-                        )
-                    }
-                    tool.copy(
-                        cards = bons2,
-                        text = if (bons2.isEmpty()) {
-                            "Nao achei anime que " +
-                                "caiba exatamente " +
-                                "nesses filtros. " +
-                                "Responda em tamanho médio, completo e natural."
-                        } else {
-                            "Achei esses: " +
-                                bons2.joinToString(", ") {
-                                    it.title
-                                } + "."
-                        },
-                    )
-                }
-            } else {
-                tool = tool.copy(
-                    cards = tool.cards.filter {
-                        cardCompativelPedido(it, rawQuestion)
-                    },
-                )
-            }
-        }
-        // Card incompatível sai e o texto da
-        // ferramenta e regenerado sem o titulo
-        // removido (Kilo nao cita o errado).
-        // Excecao: card do titulo citado fica
-        // junto da resposta mesmo se o veredito
-        // for nao (ex.: sem violencia), sem
-        // alternativa no lugar dele.
-        val tituloCitadoTurno =
-            tituloCitadoOpiniao(qNormFontes)
-        fun cardFica(card: AiAnimeCard): Boolean =
-            cardCompativelPedido(card, rawQuestion) ||
-                (tituloCitadoTurno != null &&
-                    cardDoTituloCitado(
-                        card, tituloCitadoTurno,
-                    ))
-        if (tool != null && !privadaTurno &&
-            tool.cards.any { !cardFica(it) }
-        ) {
-            val bons = tool.cards.filter {
-                cardFica(it)
-            }
-            tool = tool.copy(
-                cards = bons,
-                text = if (bons.isEmpty()) {
-                    "Nao achei anime que caiba " +
-                        "exatamente nesses filtros " +
-                        "na fonte pesquisada. " +
-                        "Responda em tamanho médio, completo e natural."
-                } else {
-                    "Achei esses: " +
-                        bons.joinToString(", ") {
-                            it.title
-                        } + "."
-                },
-            )
-        }
-        // "So AniList, sem Kitsu": card do Kitsu
-        // nao entra nem pelo fallback do gateway.
-        if (tool != null && (soAniList || semKitsu)) {
-            val semCardsKitsu = tool.cards.filter {
-                !ReiFontes.cardEhKitsu(it)
-            }
-            if (semCardsKitsu.size != tool.cards.size) {
-                tool = tool.copy(
-                    cards = semCardsKitsu,
-                    text = if (semCardsKitsu.isEmpty()) {
-                        "Pesquisei no AniList e nao " +
-                            "achei anime que caiba " +
-                            "nesses filtros. " +
-                            "Responda em tamanho médio, completo e natural."
-                    } else {
-                        "Achei esses: " +
-                            semCardsKitsu.joinToString(
-                                ", ",
-                            ) {
-                                it.title
-                            } + "."
-                    },
-                )
-            }
-        }
-        // Sem AniList: card do AniList nao entra
-        // nem por reuso/fallback (rodada 3).
-        if (tool != null && semAniList) {
-            val semCardsAni = tool.cards.filter {
-                !ReiFontes.cardEhAniList(it)
-            }
-            if (semCardsAni.size != tool.cards.size) {
-                tool = tool.copy(
-                    cards = semCardsAni,
-                    text = if (semCardsAni.isEmpty()) {
-                        "Pesquisei no Kitsu e nao " +
-                            "achei anime que caiba " +
-                            "nesses filtros. " +
-                            "Responda em tamanho médio, completo e natural."
-                    } else {
-                        "Achei esses: " +
-                            semCardsAni.joinToString(
-                                ", ",
-                            ) { it.title } + "."
-                    },
-                )
-            }
-        }
-        // Wikipedia/Wikidata (so quando precisar
-        // ou pedidas) entram no dado do Kilo
-        // depois dos filtros; Kitsu nao entra
-        // como extra automatico.
-        if (!privadaTurno &&
-            extrasFontes.isNotBlank()
-        ) {
-            tool = when {
-                tool == null -> ReiIaReply(
-                    text = extrasFontes,
-                    chips = defaultChips(),
-                )
-                else -> tool.copy(
-                    text = extrasFontes +
-                        "\n" + tool.text.trim(),
-                )
-            }
-        }
-        // Rotacao de recomendacao (Reinan
-        // 2026-12-27, comparando com a Nyx): mesma
-        // pergunta nao devolve os mesmos titulos.
-        // Se algum card ja foi mostrado nesta
-        // conversa, busca pool compativel excluindo
-        // os ja mostrados (mesmos filtros: genero,
-        // episodios, formato, ano, nota) e troca
-        // pelos novos; sem pool novo, mantem.
-        if (tool != null && tool.cards.isNotEmpty() &&
-            diretoFalhouEmMs == null &&
-            !privadaTurno && !semAniList &&
-            tituloCitadoOpiniao(qNormFontes) == null &&
-            reusoCards == null &&
-            !pedidoKitsu(qNormFontes) &&
-            (fonteUnica == null || soAniList) &&
-            containsAny(
-                qNormFontes,
-                "recomenda", "indica", "sugere",
-                "quero um anime", "quero uma anime",
-                "anime de",
-            )
-        ) {
-            val mostrados = session.history
-                .filter { !it.fromUser }
-                .flatMap { it.cards }
-            val titulosMostrados = mostrados
-                .map { it.title.lowercase() }.toSet()
-            if (tool.cards.any {
-                    it.title.lowercase() in
-                        titulosMostrados
-                }
-            ) {
-                val cRot = recConstraints(qNormFontes)
-                val generosRot =
-                    generosPedidos(qNormFontes).toList()
-                val quantidadeRot =
-                    parseQuantity(qNormFontes)
-                        ?.coerceIn(1, REI_MAX_CARDS)
-                        ?: tool.cards.size
-                val excluirIds = (
-                    mostrados.mapNotNull { it.aniListId } +
-                        tool.cards.mapNotNull {
-                            it.aniListId
-                        }
-                    ).toSet()
-                val pool = when (
-                    val r = withTimeoutOrNull(
-                        minOf(
-                            ROTACAO_EXTRA_MS,
-                            (deadlinePesquisaMs +
-                                ROTACAO_EXTRA_MS -
-                                System
-                                    .currentTimeMillis())
-                                .coerceAtLeast(1L),
-                        ),
-                    ) {
-                        gateway.recomendarAniList(
-                            genre =
-                                generosRot.firstOrNull(),
-                            limit = 30,
-                            excludeAniListIds =
-                                excluirIds,
-                            avoidGenres =
-                                avoidedGenres(
-                                    qNormFontes,
-                                ),
-                            extraGenres =
-                                generosRot.drop(1),
-                            yearFrom = cRot.yearFrom,
-                            yearTo = cRot.yearTo,
-                            minScore = cRot.minScore,
-                            maxScore = cRot.maxScore,
-                            minEpisodes =
-                                cRot.minEpisodes,
-                            maxEpisodes =
-                                cRot.maxEpisodes,
-                            movieOnly = cRot.movieOnly,
-                            noMovies = cRot.noMovies,
-                            finishedOnly =
-                                cRot.finishedOnly,
-                            releasingOnly =
-                                cRot.releasingOnly,
-                            poucoConhecido =
-                                cRot.poucoConhecido,
-                            permitirFallbackKitsu =
-                                ReiFontes.fallbackKitsuPermitido(qNormFontes),
-                        )
-                    }
-                ) {
-                    is AiResult.Ok -> r.value
-                    else -> emptyList()
-                }
-                val compativeis = pool.filter {
-                    cardCompativelPedido(
-                        it, rawQuestion,
-                    ) && it.title.lowercase() !in
-                        titulosMostrados
-                }
-                // Diversidade local (MMR simples):
-                // pool grande, escolha variando
-                // genero/ano em vez de tres clones
-                // do topo da lista.
-                val novos = mutableListOf<AiAnimeCard>()
-                val restantesPool =
-                    compativeis.toMutableList()
-                while (novos.size < quantidadeRot &&
-                    restantesPool.isNotEmpty()
-                ) {
-                    val escolhido = restantesPool
-                        .maxByOrNull { card ->
-                            val nota = card.scoreLabel
-                                ?.replace(",", ".")
-                                ?.filter {
-                                    it.isDigit() ||
-                                        it == '.'
-                                }
-                                ?.toDoubleOrNull()
-                                ?: 7.0
-                            val repetido = novos.count {
-                                it.genres.intersect(
-                                    card.genres.toSet(),
-                                ).size >= 2 &&
-                                    it.year == card.year
-                            }
-                            nota - repetido * 0.5
-                        } ?: break
-                    novos += escolhido
-                    restantesPool.remove(escolhido)
-                }
-                if (novos.isNotEmpty()) {
-                    val naoMostrados = tool.cards
-                        .filter {
-                            it.title.lowercase() !in
-                                titulosMostrados
-                        }
-                    val trocados = (
-                        novos + naoMostrados
-                        ).distinctBy {
-                        it.aniListId
-                            ?: it.title.lowercase()
-                    }.take(quantidadeRot)
-                    tool = tool.copy(
-                        cards = trocados,
-                        text = (if (
-                            extrasFontes.isBlank()
-                        ) {
-                            ""
-                        } else {
-                            extrasFontes + "\n"
-                        }) + "Achei esses: " +
-                            trocados.joinToString(
-                                ", ",
-                            ) { it.title } + ".",
-                    )
-                }
-            }
-        }
-        // Rota privada responde LOCAL (rodada 3,
-        // juiz 4/Rei): contagem/memoria/favoritos/
-        // historico completos da ferramenta, sem
-        // provedor, sem pergunta crua e sem texto
-        // generico substituindo o dado. Proposta
-        // de guardar tambem e local.
-        val acaoMemoria = tool?.memoryProposal != null ||
-            tool?.memorySave != null ||
-            tool?.memoryDismiss != null ||
-            tool?.memoryForget != null
-        // Acao de memoria anexada a turno com
-        // pesquisa externa/wiki nao sequestra a
-        // resposta do provedor (build 10811: wiki
-        // lenta entrou mas prompt nunca saiu).
-        // Proposta continua no tool final p/ Guardar.
-        val privadaEfetiva = privadaTurno ||
-            (acaoMemoria && !precisaWiki &&
-                !pesquisaExterna &&
-                fonteUnica == null)
-        if (privadaEfetiva) {
-            val local = tool ?: run {
-                kiloToolMode = true
-                try {
-                    reply(
-                        rawQuestion, personality,
-                        session, memories,
-                        memoryEnabled,
-                    )
-                } finally {
-                    kiloToolMode = false
-                }
-            }
-            Log.i(
-                "ReiTurno",
-                "turnoMs=" +
-                    (System.currentTimeMillis() -
-                        inicioTurnoMs) +
-                    " rotaPrivadaLocal=true",
-            )
-            return comAcaoMulti(local.copy(
-                chips = local.chips.ifEmpty {
-                    defaultChips()
-                },
-                context = local.context
-                    ?: session.context,
-            ))
-        }
-        // Sem fallback generico: quem opina e
-        // responde fato e o modelo da corrida.
-        // Fonte wiki exclusiva sem resultado
-        // (Grupo 3 F): retorno final local
-        // antes do kiloPerguntar, sem chamar
-        // provedor nem inventar. Padrao dos
-        // retornos antecipados acima.
-        if ((soWikipedia || soWikidata) &&
-            tool != null &&
-            tool.text.startsWith("Pesquisei ") &&
-            "não achei nada confirmado lá" in
-            tool.text
-        ) {
-            Log.i(
-                "ReiTurno",
-                "turnoMs=" +
-                    (System.currentTimeMillis() -
-                        inicioTurnoMs) +
-                    " wikiExclusivaSemResultado=true",
-            )
-            return comAcaoMulti(
-                tool.copy(
-                    chips = tool.chips.ifEmpty {
-                        defaultChips()
-                    },
-                    context = (
-                        tool.context
-                            ?: session.context
-                        ).copy(
-                        fallbackStreak = 0,
-                        pendingRequest = null,
-                    ),
-                ),
-            )
-        }
-        // Cards finais ja conhecidos: capas
-        // pre-carregam enquanto o provedor
-        // responde, mensagem e card juntos.
-        notificarCardsProntos(
-            tool?.cards.orEmpty(),
+        tool = kiloTurnoFiltrosCards(
+            tool, rawQuestion, session,
+            privadaTurno, diretoFalhouEmMs,
+            semAniList, tituloDireto, qNormFontes,
+            fonteUnica, soAniList, extrasFontes,
+            semKitsu, reusoCards,
+            deadlinePesquisaMs,
         )
-        val resposta = (
-            if (diretoPausaTotal &&
-                !ReiKiloClient.temCandidatoLivre()
-            ) {
-                // Todos pausados de verdade (sem
-                // candidato livre na whitelist):
-                // sem 2a chamada, cai no fallback
-                // local/mensagem abaixo.
-                null
-            } else if (diretoFalhouEmMs != null) {
-                // Orcamento unico (QA B2): segunda
-                // chamada so dentro do restante
-                // ate inicio+18s do turno.
-                // Havendo candidato livre, a
-                // recuperacao tem janela minima:
-                // mensagem humana nunca sai com
-                // modelo livre sem tentativa.
-                val restanteTurnoMs = maxOf(
-                    inicioTurnoMs + 18_000L -
-                        System.currentTimeMillis(),
-                    if (ReiKiloClient
-                            .temCandidatoLivre()
-                    ) {
-                        6_000L
-                    } else {
-                        0L
-                    },
-                )
-                if (restanteTurnoMs < 2_500L) {
-                    null
-                } else {
-                    // Uma unica recuperacao controlada:
-                    // libera a trava da primeira tentativa
-                    // somente depois da pesquisa e passa
-                    // o restante real ao cliente. Respostas
-                    // que venceram antes continuam sem
-                    // qualquer espera adicional.
-                    kiloTentado = false
-                    withTimeoutOrNull(
-                        restanteTurnoMs,
-                    ) {
-                        kiloPerguntar(
-                            rawQuestion, session,
-                            tool,
-                            orcamentoMs =
-                                (restanteTurnoMs - 150L)
-                                    .coerceAtLeast(1L),
-                        )
-                    }
-                }
-            } else {
-                kiloPerguntar(
-                    rawQuestion, session, tool,
-                )
-            }
-            )?.let {
-            ReiRespostaCurta.limparFonteNaoPedida(
-                it, rawQuestion,
-            )
-        }
-        Log.i(
-            "ReiTurno",
-            "turnoMs=" +
-                (System.currentTimeMillis() -
-                    inicioTurnoMs) +
-                " kiloOk=" + (resposta != null),
+        return kiloTurnoCauda(
+            rawQuestion, personality, session,
+            memories, memoryEnabled, tool,
+            privadaTurno, precisaWiki,
+            pesquisaExterna, fonteUnica,
+            soWikipedia, soWikidata,
+            inicioTurnoMs, diretoPausaTotal,
+            diretoFalhouEmMs, comparacaoDireta,
+            titulosCompOriginais, acaoMultiClausula,
+            extrasFontes, tituloDireto,
+            qNormFontes, tituloDireto,
         )
-        // Print 10795: sem teto de 420 cortando o
-        // porque da recomendacao, e Kilo falhando
-        // nunca vira template local ("Achei esses:")
-        // como fala final online. Cai no aviso
-        // honesto com retry abaixo, cards preservados.
-        val titulo = tool?.focusTitle
-            ?: tituloVivoConversa(session)
-        if (resposta == null) {
-            val base = tool ?: ReiIaReply(
-                text = "",
-                chips = defaultChips(),
-                context = session.context,
-            )
-            // Todos falharam: sem template generico.
-            // Identidade/criador sem modelo:
-            // apresentacao completa em tamanho
-            // medio, nunca erro pelado nem frase
-            // seca. Quem criou entra sem apagar
-            // quem o Rei e nem pra que ele ajuda.
-            val qIdentidade = qNormFontes
-            if (containsAny(
-                    qIdentidade,
-                    "quem e voce", "quem voce e",
-                    "quem criou voce",
-                    "quem te criou", "seu nome",
-                    "como voce se chama",
-                ) && !containsAny(
-                    qIdentidade,
-                    "recomenda", "indica",
-                    "episodio", "nota de",
-                    "sinopse", "biblioteca",
-                )
-            ) {
-                return comAcaoMulti(base.copy(
-                    text = "Eu sou o Rei, o " +
-                        "mascote e assistente " +
-                        "virtual do ReiAnix! " +
-                        "Fui criado pela equipe " +
-                        "do Reinan pra te ajudar " +
-                        "aqui no app a achar " +
-                        "anime, cuidar da sua " +
-                        "biblioteca e ler a " +
-                        "comunidade do AniList " +
-                        "pra você.",
-                    chips = defaultChips(),
-                    context = (
-                        base.context
-                            ?: session.context
-                        ).copy(
-                        pendingRequest = null,
-                        fallbackStreak = 0,
-                    ),
-                ))
-            }
-            val fatoWiki = extrasFontes
-                .lineSequence()
-                .filter {
-                    "wikipedia" in it.lowercase() ||
-                        "wikidata" in it.lowercase()
-                }
-                .joinToString("\n")
-            // Falha total com titulo provavel:
-            // nunca erro pelado. Resolve o card
-            // se ele veio; se nao veio, o
-            // placeholder do titulo citado
-            // acompanha a mensagem media e o
-            // enrich da tela resolve depois,
-            // igual ao card preto do direto.
-            val tituloCitadoFallback =
-                tituloCitadoTurno
-                    ?: tituloDireto
-            val placeholderFallback =
-                if (base.cards.isEmpty() &&
-                    tituloCitadoFallback != null
-                ) {
-                    listOf(
-                        AiAnimeCard(
-                            animeId = 0,
-                            title =
-                                tituloDaPerguntaOriginal(
-                                    rawQuestion,
-                                    tituloCitadoFallback,
-                                ),
-                        ),
-                    )
-                } else {
-                    emptyList()
-                }
-            val cardsFalha = base.cards
-                .ifEmpty { placeholderFallback }
-            val tituloFalha = titulo
-                ?: cardsFalha.firstOrNull()?.title
-            // Mensagem humana media: sem motivo
-            // tecnico, sem codigo e sem rotulo de
-            // provedor na tela. Cards/placeholder
-            // e retry guardados do mesmo jeito.
-            return comAcaoMulti(base.copy(
-                text = (if (fatoWiki.isBlank()) {
-                    ""
-                } else {
-                    fatoWiki + "\n"
-                }) + if (cardsFalha.isNotEmpty()) {
-                    "Não consegui responder agora, " +
-                        "mas guardei os cards aqui. " +
-                        "Tenta de novo daqui a " +
-                        "pouquinho que eu respondo " +
-                        "com eles."
-                } else {
-                    "Não consegui responder agora. " +
-                        "Tenta de novo daqui a " +
-                        "pouquinho que eu respondo."
-                },
-                cards = cardsFalha,
-                chips = (
-                    listOf("Tenta de novo") + base.chips
-                    ).distinct().take(3),
-                focusTitle = tituloFalha,
-                context = (
-                    base.context ?: session.context
-                    ).copy(
-                    pendingRequest =
-                        rawQuestion.trim().take(300),
-                    fallbackStreak = 0,
-                    focusTitle = tituloFalha
-                        ?: session.context.focusTitle,
-                    seedTitle = tituloFalha
-                        ?: session.context.seedTitle,
-                ),
-            ))
-        }
-        if (tool != null) {
-            return comAcaoMulti(tool.copy(
-                text = resposta,
-                originLabel = tool.originLabel
-                    ?.takeIf {
-                        it.contains("Kitsu") ||
-                            it.contains("Wikipedia") ||
-                            it.contains("Wikidata")
-                    } ?: "Consulta aos provedores gratuitos",
-                cards = tool.cards.distinctBy {
-                    it.aniListId ?: it.title.lowercase()
-                },
-                chips = tool.chips.ifEmpty {
-                    chipsContextuais(
-                        rawQuestion, tool.cards,
-                        titulo,
-                    )
-                },
-                focusTitle = titulo,
-                context = (
-                    tool.context ?: session.context
-                    ).copy(fallbackStreak = 0),
-            ))
-        }
-        return comAcaoMulti(ReiIaReply(
-            text = resposta,
-            chips = chipsContextuais(
-                rawQuestion, emptyList(), titulo,
-            ),
-            originLabel = "Consulta aos provedores gratuitos",
-            focusTitle = titulo,
-            context = session.context.copy(
-                pendingSlot = null,
-                fallbackStreak = 0,
-                pendingRequest = null,
-                focusTitle = titulo
-                    ?: session.context.focusTitle,
-                communityTitle = titulo
-                    ?: session.context.communityTitle,
-                seedTitle = titulo
-                    ?: session.context.seedTitle,
-            ),
-        ))
     }
 
     /** Rotulo de fonte privado (B6): "Na sua
@@ -8888,84 +9904,6 @@ class ReiIaBrain(
      * AniList/Kitsu. Não faz rede, não espera e não deixa o modelo
      * contradizer o próprio cartão.
      */
-    private fun respostaContagemEpisodios(
-        rawQuestion: String,
-        session: ReiIaSession,
-        tool: ReiIaReply?,
-    ): ReiIaReply? {
-        if (!perguntaPedeTotalEpisodios(rawQuestion)) {
-            return null
-        }
-        // Fato unico nao apaga opiniao/multi
-        // (10930): combinado ja tratou acima;
-        // sem combinado, fluxo completo responde.
-        if (ReiRespostaCurta
-                .perguntaDeOpiniao(rawQuestion) ||
-            ReiRespostaCurta
-                .segmentarTodas(rawQuestion).size >= 2
-        ) {
-            return null
-        }
-        val candidatos = tool?.cards.orEmpty().filter {
-            !it.gone && it.animeId == 0L &&
-                ReiFontes.cardPublico(it) &&
-                (it.episodesOrDetail ?: 0) > 0
-        }
-        if (candidatos.isEmpty()) return null
-
-        val q = normalizeInformal(rawQuestion)
-        val tituloExplicito = candidatos.filter { card ->
-            val titulo = normalizeInformal(card.title)
-            titulo.length >= 4 && titulo in q
-        }
-        val foco = tool?.focusTitle
-            ?: tituloVivoConversa(session)
-        val tituloEmFoco = foco?.let { nome ->
-            candidatos.filter {
-                normalizeInformal(it.title) ==
-                    normalizeInformal(nome)
-            }
-        }.orEmpty()
-        val correspondentes = when {
-            tituloExplicito.isNotEmpty() -> tituloExplicito
-            tituloEmFoco.isNotEmpty() -> tituloEmFoco
-            candidatos.size == 1 -> candidatos
-            else -> return null
-        }
-        // Se duas fontes trouxerem números conflitantes, não escolhe
-        // um deles arbitrariamente: o fluxo normal pede confirmação.
-        val totais = correspondentes.mapNotNull {
-            it.episodesOrDetail
-        }.distinct()
-        val total = totais.singleOrNull() ?: return null
-        val card = correspondentes.first {
-            it.episodesOrDetail == total
-        }
-        val texto = if (total == 1) {
-            "Tem 1 episódio no total!"
-        } else {
-            "Tem $total episódios no total!"
-        }
-        val contexto = (tool?.context ?: session.context).copy(
-            focusTitle = card.title,
-            seedTitle = (tool?.context ?: session.context)
-                .seedTitle ?: card.title,
-            pendingRequest = null,
-            pendingSlotRequest = null,
-            fallbackStreak = 0,
-        )
-        return (tool ?: ReiIaReply(text = texto)).copy(
-            text = texto,
-            cards = listOf(card),
-            chips = ReiRespostaCurta.sugestoesContextuais(
-                rawQuestion, session.history,
-                listOf(card), tool?.chips.orEmpty(),
-            ),
-            focusTitle = card.title,
-            context = contexto,
-        )
-    }
-
     /** Chips contextuais: seguem o assunto
      * (cards/foco/pergunta), nao lista fixa. */
     private fun chipsContextuais(
@@ -8974,12 +9912,52 @@ class ReiIaBrain(
         foco: String?,
     ): List<String> {
         val q = normalizeInformal(pergunta)
+        // Ultima mensagem manda: pergunta do
+        // app/meta nao gera sugestao do anime
+        // em foco antigo, mesmo se a resposta
+        // citar o anime e nascer card dele
+        // (print 10971: chip Horimiya preso
+        // na pergunta de papeis de parede).
+        if (containsAny(
+                q, "idioma", "papel de parede",
+                "papeis de parede", "wallpaper",
+                "avatar", "itens exclusivos",
+                "itens do perfil", "quem e voce",
+                "quem criou", "traducao",
+                "reianix tem suporte",
+                "o app tem",
+            )
+        ) return emptyList()
         val chips = mutableListOf<String>()
         val titulo = cards.firstOrNull()?.title
             ?: foco
+        if (cards.size >= 2 &&
+            titulosComparacao(q).size == 2
+        ) {
+            chips += "Me conta mais sobre " +
+                cards[0].title
+            chips += "Me conta mais sobre " +
+                cards[1].title
+            chips += "Vale a pena assistir " +
+                cards[0].title + "?"
+            return chips.distinct().take(3)
+        }
         if (!titulo.isNullOrBlank()) {
-            chips += "Me conta mais de $titulo"
-            chips += "Vale a pena assistir $titulo?"
+            chips += "Me conta mais sobre $titulo"
+            // Chip nao repete a opiniao ja
+            // pedida ("e bom?" nao vira
+            // "vale a pena assistir?").
+            if (containsAny(
+                    q, "e bom", "e boa",
+                    "vale a pena", "presta",
+                )
+            ) {
+                chips += "Quantos episódios " +
+                    "tem $titulo?"
+            } else {
+                chips += "Vale a pena assistir " +
+                    "$titulo?"
+            }
             if (cards.firstOrNull()?.animeId
                     ?.let { it > 0 } == true
             ) {
@@ -8994,9 +9972,8 @@ class ReiIaBrain(
             chips += "Me mostra mais opções"
             chips += "Um parecido com esses"
         }
-        if (chips.isEmpty()) {
-            chips += defaultChips()
-        }
+        // Sem contexto claro, nenhuma
+        // sugestao: trio fixo so abertura.
         return chips.distinct().take(3)
     }
 
@@ -9120,6 +10097,10 @@ class ReiIaBrain(
         rawQuestion: String,
         session: ReiIaSession,
         tool: ReiIaReply? = null,
+        // Titulo novo do turno (continuacao
+        // "e Horimiya?"): foco do prompt e
+        // ele, nao o anime anterior.
+        focoTurno: String? = null,
         // Ramo direto modelo-primeiro
         // (2026-12-28): instrucao curta do
         // turno sem bloco de ferramenta;
@@ -9178,15 +10159,20 @@ class ReiIaBrain(
         val titulo = if (privada) {
             null
         } else {
-            ReiContextoConversa
-                .tituloFocoPermitido(
-                    session.history,
-                    tool?.focusTitle
-                        ?: tituloVivoConversa(
-                            session,
-                        ),
-                    tool?.cards.orEmpty(),
-                )
+            // Titulo dito pela pessoa neste
+            // turno e publico e vence o foco
+            // anterior; sem ele, vale a
+            // allowlist de sempre.
+            focoTurno?.takeIf { it.isNotBlank() }
+                ?: ReiContextoConversa
+                    .tituloFocoPermitido(
+                        session.history,
+                        tool?.focusTitle
+                            ?: tituloVivoConversa(
+                                session,
+                            ),
+                        tool?.cards.orEmpty(),
+                    )
         }
         val ultimaFalaRei = if (
             !privada && (
@@ -9436,7 +10422,7 @@ class ReiIaBrain(
         }
         if (cards.isNotEmpty()) {
             partes += "Cards que ja serao anexados " +
-                "(use so estes titulos e fatos):"
+                "(cite todos estes titulos, so estes, em 2 frases medias sem explicar um por um):"
             partes += cards
         }
         if (resto.isNotBlank()) {
@@ -9858,7 +10844,10 @@ class ReiIaBrain(
         // Comunidade sempre nomeada: opiniao/nota do
         // povo e da comunidade do AniList, explicito.
         texto = texto
-            .replace("Pelo pessoal, vale sim:", "Vale sim —")
+            .replace(
+                "Pelo pessoal, vale sim:",
+                "Pela comunidade do AniList, vale sim:",
+            )
             .replace(
                 "O pessoal acha mediano:",
                 "A comunidade do AniList achou mediano:",
@@ -9896,18 +10885,6 @@ class ReiIaBrain(
             .replace(
                 "feed do AniList",
                 "feed da comunidade do AniList",
-            )
-            .replace(
-                Regex(
-                    "feed da comunidade(?! do AniList)",
-                    RegexOption.IGNORE_CASE,
-                ), "feed da comunidade do AniList",
-            )
-            .replace(
-                Regex(
-                    "forum da comunidade(?! do AniList)",
-                    RegexOption.IGNORE_CASE,
-                ), "forum da comunidade do AniList",
             )
             // Frente4: intro de comunidade nomeia a
             // fonte na 1a frase, sem "o pessoal" solto
@@ -9964,23 +10941,6 @@ class ReiIaBrain(
                 "não tenho esse campo",
                 "não tenho esse dado aqui",
             )
-            .replace(
-                "eu acho que vale sim", "vale a pena sim",
-                ignoreCase = true,
-            )
-            .replace(
-                "acho que vale sim", "vale a pena sim",
-                ignoreCase = true,
-            )
-            .replace(
-                "se presta pela nota",
-                "se vale a pena pela nota",
-                ignoreCase = true,
-            )
-            .replace(
-                "presta pela nota", "vale a pena pela nota",
-                ignoreCase = true,
-            )
             .replace(", com orgulho", "", ignoreCase = true)
             .replace(" com orgulho", "", ignoreCase = true)
         return texto
@@ -10035,7 +10995,83 @@ class ReiIaBrain(
                 }
             }
         }
+        // Sugestao e da ultima mensagem
+        // (Rei, build 10964): pergunta
+        // sobre o app sem anime (idiomas,
+        // papeis de parede, identidade)
+        // nao mostra sugestao de anime
+        // antigo; sem contexto claro,
+        // nenhuma. Chip que cita titulo
+        // fora dos cards/foco desta
+        // resposta e fora da pergunta
+        // tambem cai: nunca repetir a
+        // mesma sugestao antiga.
+        val qTurno = normalizeInformal(
+            perguntaTurnoAtual,
+        )
+        // Pergunta do app manda mesmo com
+        // card do anime antigo presente
+        // (print 10971: chip Horimiya preso
+        // em papeis de parede); multi mista
+        // com card mantem chip da parte de
+        // anime.
+        val multiMista = ReiRespostaCurta
+            .segmentarTodas(perguntaTurnoAtual)
+            .size >= 2
+        val assuntoAppSemAnime =
+            (!multiMista || r.cards.isEmpty()) &&
+                (ReiKiloClient
+                    .perguntaSobreReiAnix(
+                        perguntaTurnoAtual,
+                    ) || containsAny(
+                        qTurno,
+                        "idioma", "idiomas",
+                        "papel de parede",
+                        "papeis de parede",
+                        "wallpaper",
+                    ))
+        if (assuntoAppSemAnime) {
+            return chips.filter {
+                normalizeInformal(it) ==
+                    "tenta de novo"
+            }
+        }
+        val titulosResposta = (r.cards.map {
+            it.title
+        } + r.linkBoxes.map { it.title } +
+            listOfNotNull(r.focusTitle)).map {
+            normalizeInformal(it)
+        }.filter { it.isNotBlank() }
+        chips = chips.filter { chip ->
+            val citado = Regex(
+                """^(?:me conta mais """ +
+                    """(?:de|sobre)|vale a """ +
+                    """pena assistir|onde """ +
+                    """assistir|animes """ +
+                    """parecidos com|""" +
+                    """favorita) (.+?)""" +
+                    """[?.!]*$""",
+                RegexOption.IGNORE_CASE,
+            ).find(chip.trim())?.groupValues
+                ?.get(1)?.let {
+                    normalizeInformal(it)
+                }
+            citado == null ||
+                citado in qTurno ||
+                titulosResposta.any { titulo ->
+                    titulo == citado ||
+                        titulo.contains(citado) ||
+                        citado.contains(titulo)
+                }
+        }
         if (chips != defaultChips()) return chips
+        val abertura = qTurno.isBlank() ||
+            containsAny(
+                qTurno, "oi", "ola", "bom dia",
+                "boa tarde", "boa noite",
+                "e ai", "opa",
+            )
+        if (!abertura) return emptyList()
         val t = texto.lowercase()
         val semTrio = r.cards.isNotEmpty() ||
             r.linkBoxes.isNotEmpty() ||
@@ -14275,12 +15311,15 @@ class ReiIaBrain(
                 // nunca "nao consigo confirmar" seco.
                 val veredito = when {
                     notaReal == null -> nota.text
+                    notaReal >= 8.5 ->
+                        "Presta demais — " +
+                            "$nomeOpiniao é excelente."
                     notaReal >= 7.5 ->
-                        "Vale a pena sim — " +
-                            "$nomeOpiniao é bom."
+                        "Presta sim — " +
+                            "$nomeOpiniao é muito bom."
                     notaReal >= 6.0 ->
-                        "Vale a pena dar uma olhada, " +
-                            "mas sem esperar muito — " +
+                        "Dá pra ver, mas sem " +
+                            "esperar muito — " +
                             "$nomeOpiniao é mediano."
                     else ->
                         "Eu passaria esse — " +
@@ -15414,10 +16453,30 @@ class ReiIaBrain(
                                     "Se é bom, não " +
                                     "consigo confirmar " +
                                     "só pelo card."
+                            notaCard >= 8.5 ->
+                                "O $nomeOrd é " +
+                                    "${card.title} e " +
+                                    when {
+                                        containsAny(
+                                            resto, "vale",
+                                        ) -> "vale muito a pena."
+                                        containsAny(
+                                            resto, "presta",
+                                        ) -> "presta demais."
+                                        else -> "é excelente."
+                                    }
                             notaCard >= 7.5 ->
                                 "O $nomeOrd é " +
-                                    "${card.title} " +
-                                    "e é bom sim."
+                                    "${card.title} e " +
+                                    when {
+                                        containsAny(
+                                            resto, "vale",
+                                        ) -> "vale a pena sim."
+                                        containsAny(
+                                            resto, "presta",
+                                        ) -> "presta sim."
+                                        else -> "é muito bom."
+                                    }
                             notaCard >= 6.0 ->
                                 "O $nomeOrd é " +
                                     "${card.title}, " +
@@ -16965,11 +18024,11 @@ class ReiIaBrain(
                         // Orgulho (Reinan 18:23):
                         // mascote/assistente virtual
                         // do ReiAnix, criado pela
-                        // equipe do Reinan; 2 frases.
+                        // equipe do ReiAnix; 2 frases.
                         "Eu sou o Rei, mascote e " +
                             "assistente virtual do " +
                             "ReiAnix, criado pela " +
-                            "equipe do Reinan. Leio sua " +
+                            "equipe do ReiAnix. Leio sua " +
                             "biblioteca local, acesso " +
                             "o AniList e te ajudo a " +
                             "achar o próximo anime — " +
@@ -30888,7 +31947,7 @@ class ReiIaBrain(
                 .matches(q)
         ) {
             return ReiIaReply(
-                "Rei sou eu, mascote e assistente virtual do ReiAnix — nota " +
+                "Rei sou eu, o mascote e assistente virtual do ReiAnix — nota " +
                     "minha não existe. Se você quis um anime chamado " +
                     "Rei, me confirma que eu busco a nota dele no AniList.",
                 chips = listOf("Nota do anime Rei", "Quem é você?"),
@@ -31198,7 +32257,7 @@ class ReiIaBrain(
                 val rec = inner(recPart)
                 val nota = inner("qual a nota de $title")
                 return rec.copy(
-                    text = "Sou o Rei, mascote e assistente virtual do ReiAnix. " +
+                    text = "Sou o Rei, o mascote e assistente virtual do ReiAnix. " +
                         rec.text + " " + nota.text,
                     cards = rec.cards + nota.cards,
                 )
@@ -31970,7 +33029,7 @@ class ReiIaBrain(
                     """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
                 ).find(q)?.groupValues?.get(1)?.trim()
                 val recusaIdentidade =
-                    "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Meu jeito é o meu: sua biblioteca local e a comunidade do AniList."
+                    IDENTIDADE_REI
                 if (!restoIdentidade.isNullOrBlank()) {
                     val internaIdentidade = replyDispatch(
                         restoIdentidade, personality, session, memories, memoryEnabled,
@@ -34138,7 +35197,7 @@ class ReiIaBrain(
                     } else {
                         "Não tenho pedido pendente pra repetir. Me fala o anime ou o gênero que eu já faço."
                     },
-                    chips = listOf("Recomenda um anime no AniList", "Qual a nota de One Piece?"),
+                    chips = listOf("Recomenda um anime no AniList", "Recomenda um anime pra hoje"),
                     context = ctx.copy(pendingRequest = null),
                 )
             }
@@ -34229,7 +35288,7 @@ class ReiIaBrain(
             return ReiIaReply(
                 "Não tenho nenhum pedido pendente pra repetir agora. Me fala o que " +
                     "você quer — um anime, a nota, reviews — que eu já faço.",
-                chips = listOf("Recomenda um anime no AniList", "Qual a nota de One Piece?"),
+                chips = listOf("Recomenda um anime no AniList", "Recomenda um anime pra hoje"),
                 context = ctx.copy(pendingRequest = null),
             )
         }
@@ -34265,7 +35324,7 @@ class ReiIaBrain(
         return ReiIaReply(
             "Não tenho nenhum pedido pendente pra repetir agora. Me manda o " +
                 "pedido de novo do seu jeito que eu já faço.",
-            chips = listOf("Recomenda um anime no AniList", "Qual a nota de One Piece?"),
+            chips = listOf("Recomenda um anime no AniList", "Recomenda um anime pra hoje"),
             context = ctx.copy(pendingRequest = null),
         )
     }
@@ -36777,7 +37836,7 @@ class ReiIaBrain(
                 "Eu leio nota, reviews e fórum do AniList pra você sem " +
                 "conta — me fala um anime que eu vejo.",
             chips = listOf(
-                "Qual a nota de One Piece?", "E as reviews?",
+                "Recomenda um anime pra hoje", "E as reviews?",
             ),
         )
     }
@@ -37888,7 +38947,7 @@ class ReiIaBrain(
                 ) {
                     return ReiIaReply(
                         "De qual anime e qual episódio? Me fala os dois que eu procuro a discussão no fórum do AniList.",
-                        chips = listOf("Discussão do episódio 5 de One Piece"),
+                        chips = listOf("E as reviews?"),
                         context = ctx.copy(
                             intent = "community", source = "anilist",
                             communityKind = "episodio", pendingSlot = "communityTitle",
@@ -38034,7 +39093,7 @@ class ReiIaBrain(
                         },
                         chips = if (enGeral) {
                             listOf("What is the score of One Piece?", "What about the reviews?")
-                        } else listOf("Qual a nota de One Piece?", "E as reviews?"),
+                        } else listOf("Recomenda um anime pra hoje", "E as reviews?"),
                         // Pergunta pendente gravada: o próximo nome solto é a
                         // resposta e age na comunidade (print 2026-12-22).
                         context = ctx.copy(
@@ -38073,7 +39132,7 @@ class ReiIaBrain(
                     },
                     chips = if (enAsk) {
                         listOf("What is the score of One Piece?", "Recommend an anime on AniList")
-                    } else listOf("Qual a nota de One Piece?", "Recomenda um anime no AniList"),
+                    } else listOf("Recomenda um anime pra hoje", "Recomenda um anime no AniList"),
                     context = ctx.copy(
                         intent = "community", source = "anilist", communityKind = kind,
                         communityEpisode = effectiveEpisode, communityShown = 0,
@@ -38850,9 +39909,9 @@ class ReiIaBrain(
                                 en && s.averageScore >= 75 -> "People rate it well: "
                                 en && s.averageScore >= 60 -> "People find it average: "
                                 en -> "People were not very impressed: "
-                                s.averageScore >= 75 -> "Pelo pessoal, vale sim — "
-                                s.averageScore >= 60 -> "O pessoal acha mediano — "
-                                else -> "Pelo pessoal, não empolgou muito — "
+                                s.averageScore >= 75 -> "A comunidade avaliou bem — "
+                                s.averageScore >= 60 -> "A comunidade achou mediano — "
+                                else -> "A comunidade nao empolgou muito — "
                             },
                         )
                     }
@@ -39719,7 +40778,7 @@ class ReiIaBrain(
             2 -> generos[0] + " e " + generos[1]
             else -> generos[0] + ", " + generos[1] + " e " + generos[2]
         }
-        return " Se você curte $lista, tem tudo pra gostar."
+        return " Pra quem curte $lista, costuma funcionar bem."
     }
 
     private suspend fun communityForumReply(
@@ -40351,7 +41410,7 @@ class ReiIaBrain(
                 originLabel = communityOriginLabel(ctx.language == "en"),
                 chips = if (en) {
                     listOf("And the community feed?", "What is the score of One Piece?")
-                } else listOf("E o feed da comunidade?", "Qual a nota de One Piece?"),
+                } else listOf("E o feed da comunidade?", "Recomenda um anime pra hoje"),
                 linkBoxes = if (semSpoiler) emptyList()
                     else threadBoxes(batch, en, null),
                 clearFocus = true,
@@ -42971,7 +44030,7 @@ class ReiIaBrain(
     // seu nome? e quem te criou?" respondia so nome+criador
     // e com "me trouxe pra ca" (parece trazido de outro
     // lugar). Regra: Rei e o mascote e assistente virtual
-    // do ReiAnix, criado pela equipe do Reinan; 1a pessoa,
+    // do ReiAnix, criado pela equipe do ReiAnix; 1a pessoa,
     // 2 frases, todas as facetas perguntadas respondidas.
     // Pedido concreto junto (manda/nota/review/genero+qty)
     // nao entra aqui: compoe pelos caminhos existentes.
@@ -43022,24 +44081,26 @@ class ReiIaBrain(
         val facetas = listOf(cap, nome, quem, criador, ia, nyx)
             .count { it }
         if (facetas < 2 && !ia && !nyx) return null
-        val abertura = when {
-            nyx -> "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix"
-            ia -> "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix"
-            cap -> "Consigo sim — eu sou o Rei, mascote e assistente virtual do ReiAnix"
-            else -> "Eu sou o Rei, mascote e assistente virtual do ReiAnix"
-        }
-        val primeira = abertura +
-            (if (criador || ia || nyx) ", criado pela equipe do Reinan" else "") + "."
-        val segunda = if (cap) {
-            "Eu leio sua biblioteca local, acesso o AniList pra recomendar e " +
-                "vejo nota, reviews, fórum e feed da comunidade do AniList — me fala um " +
-                "gênero que eu já começo."
-        } else {
-            "Leio sua biblioteca local e a comunidade do AniList — bora achar um bom pra hoje?"
-        }
+        // Identidade pura: somente a frase
+        // exata, sem continuacao inventada.
+        // Multi que tambem pergunta capacidade
+        // responde as duas partes: frase exata
+        // + capacidade verdadeira, 2 frases.
         return ReiIaReply(
-            primeira + " " + segunda,
-            chips = defaultChips(),
+            if (cap) {
+                IDENTIDADE_REI +
+                    " Consigo sim: eu acho e " +
+                    "recomendo anime da sua " +
+                    "biblioteca local e leio " +
+                    "nota, reviews, fórum e " +
+                    "feed da comunidade do " +
+                    "AniList."
+            } else {
+                IDENTIDADE_REI
+            },
+            chips = listOf(
+                "Recomenda um anime pra hoje",
+            ),
         )
     }
 
@@ -43111,7 +44172,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "nota", "review", "forum", "discussao", "feed", "recomenda") // pE: ramo guarda 3
         ) {
             return ReiIaReply(
-                "Não sou a Nyx não — $IDENTIDADE_REI Quer que eu separe um anime pra você?",
+                IDENTIDADE_REI,
                 chips = defaultChips(),
             )
         }
@@ -43150,7 +44211,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "episodio", "temporada") // pE: ramo guarda 6
         ) {
             return ReiIaReply(
-                "Idade eu não tenho — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
+                "Idade eu não tenho — eu sou o Rei, o mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
                 chips = defaultChips(),
             )
         }
@@ -43174,9 +44235,9 @@ class ReiIaBrain(
                         "so rei mesmo", "chama rei ia",
                     )
                 ) {
-                    "Só Rei mesmo."
+                    IDENTIDADE_REI
                 } else {
-                    "Rei — eu sou o mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Bora achar um anime?"
+                    IDENTIDADE_REI
                 },
                 chips = defaultChips(),
             )
@@ -43215,7 +44276,7 @@ class ReiIaBrain(
             ) && !pDReq
         ) {
             return ReiIaReply(
-                "Fui criado pela equipe do Reinan, mas quem manda no " +
+                "Fui criado pela equipe do ReiAnix, mas quem manda no " +
                     "pedido aqui é você: fala o que você quer que eu vejo.",
                 chips = defaultChips(),
             )
@@ -43282,7 +44343,7 @@ class ReiIaBrain(
             Regex("""\b(ia|robo|robozinho|bot|chatbot|programa|maquina)\b""").containsMatchIn(q)
         if (!pDReq && containsAny(q, "voce e", "voce eh") && iaTerms) { // pE: ramo guarda 8
             return ReiIaReply(
-                "Sou uma IA sim — $IDENTIDADE_REI Me fala um gênero que eu já separo um anime pra você.",
+                IDENTIDADE_REI,
                 chips = defaultChips(),
             )
         }
@@ -43299,7 +44360,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Eu sou o Rei, mascote e assistente virtual do ReiAnix — " +
+                "Eu sou o Rei, o mascote e assistente virtual do ReiAnix — " +
                     "e respondo só em português. Eu te ajudo a achar " +
                     "anime e cuido da sua biblioteca.",
                 chips = listOf(
@@ -44343,7 +45404,7 @@ class ReiIaBrain(
                 "Consigo sim! Eu acesso a comunidade do AniList sem conta e " +
                     "leio nota, reviews, fórum e feed pra você. Me fala o anime " +
                     "que eu já vejo.",
-                chips = listOf("Qual a nota de One Piece?", "E as reviews?"),
+                chips = listOf("Recomenda um anime pra hoje", "E as reviews?"),
             )
         }
         // pB: capacidade objeto novo — objeto proprio obvio ganha
@@ -48835,9 +49896,9 @@ class ReiIaBrain(
             if (containsAny(q, "seu nome", "como voce se chama", "como se chama")) {
                 return ReiIaReply(
                     if (containsAny(q, "rei ia ou", "nome e rei ia", "so rei mesmo")) {
-                        "Só Rei mesmo."
+                        IDENTIDADE_REI
                     } else {
-                        "Rei — eu sou o mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Bora achar um anime?"
+                        IDENTIDADE_REI
                     },
                     chips = defaultChips(),
                 )
@@ -48846,7 +49907,7 @@ class ReiIaBrain(
                 !containsAny(q, "inteligencia artificial", "robozinho", "chatbot")
             ) {
                 return ReiIaReply(
-                    "Humano eu não sou — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas converso contigo de boa.",
+                    "Humano eu não sou — eu sou o Rei, o mascote e assistente virtual do ReiAnix. Mas converso contigo de boa.",
                     chips = defaultChips(),
                 )
             }
@@ -48858,7 +49919,7 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Me fala um gênero que eu já separo um anime pra você.",
+                    IDENTIDADE_REI,
                     chips = defaultChips(),
                 )
             }
@@ -48873,7 +49934,7 @@ class ReiIaBrain(
                 ) && "reianix" !in q && "pirata" !in q
             ) {
                 return ReiIaReply(
-                    "Eu sou o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan. Leio sua biblioteca local, acesso o AniList e te ajudo a achar o próximo anime — bora?",
+                    IDENTIDADE_REI,
                     chips = defaultChips(),
                 )
             }
@@ -49729,12 +50790,21 @@ class ReiIaBrain(
                 (avoid == null)
             // Rotação sempre: romance→comédia→romance não repete o primeiro
             // lote; card já mostrado nesta conversa não volta.
+            val historicoCards = session.history
+                .filter { !it.fromUser }
+                .flatMap { it.cards }
             val rotate = session.context.excludeShownNext || sameAsBefore ||
-                session.context.intent == "recommend"
+                session.context.intent == "recommend" ||
+                session.context.shownAniListIds.isNotEmpty() ||
+                session.context.shownTitles.isNotEmpty() ||
+                historicoCards.isNotEmpty()
             // seq23: pedido novo com genero nao repete o
             // titulo do contexto (parecido-com usa ele).
             val excludeAni = (if (rotate)
-                session.context.shownAniListIds.toSet()
+                (session.context.shownAniListIds +
+                    historicoCards.mapNotNull {
+                        it.aniListId
+                    }).toSet()
                 else emptySet()) + listOfNotNull(
                 session.context.communityAniListId.takeIf {
                     genre != null && !containsAny(
@@ -49743,7 +50813,10 @@ class ReiIaBrain(
                     )
                 })
             val excludeLocal = if (rotate)
-                session.context.shownLocalIds.toSet() else emptySet()
+                (session.context.shownLocalIds +
+                    historicoCards.map { it.animeId }
+                        .filter { it > 0 }).toSet()
+                else emptySet()
             fun recContext(cards: List<AiAnimeCard>, source: String, seed: String?): ReiConversationContext =
                 session.context.copy(
                     intent = "recommend", source = source,
@@ -49755,6 +50828,11 @@ class ReiIaBrain(
                         cards.mapNotNull { it.aniListId }).distinct().takeLast(64),
                     shownLocalIds = (session.context.shownLocalIds +
                         cards.map { it.animeId }.filter { it > 0 }).distinct().takeLast(64),
+                    shownTitles = (session.context.shownTitles +
+                        cards.map { it.title }).map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinctBy { normalizeInformal(it) }
+                        .takeLast(32),
                     excludeShownNext = false, pendingSlot = null, fallbackStreak = 0,
                     // pAX: recomendacao simples apaga
                     // pares velhos (retorno de pares
@@ -49854,6 +50932,14 @@ class ReiIaBrain(
                     // nao entra calado).
                     fun gap(a: Triple<Int, Int, String>,
                             b: Triple<Int, Int, String>): Boolean {
+                        // Alias sobreposto (comedia /
+                        // comedia romantica) e o mesmo
+                        // trecho lido duas vezes, nao
+                        // coordenacao: substring com
+                        // inicio depois do fim crashava.
+                        if (b.first <= a.second) {
+                            return false
+                        }
                         val g = qMain.substring(
                             a.second + 1, b.first,
                         ).trim().trim(',', ';').trim()
@@ -51714,11 +52800,13 @@ class ReiIaBrain(
         if (card == null || score == null) return reply
         val nome = card.title
         val veredito = when {
-            score >= 7.5 -> "Vale a pena sim. $nome é bom."
+            score >= 8.5 ->
+                "É excelente. $nome é muito bem avaliado."
+            score >= 7.5 ->
+                "Ele é muito bom. $nome é bem avaliado."
             score >= 6.0 ->
-                "Vale a pena dar uma olhada sim, mas sem " +
-                    "esperar muito. $nome é mediano, " +
-                    "depende do seu gosto."
+                "Dá pra curtir, mas sem esperar muito. " +
+                    "$nome é mediano, depende do seu gosto."
             else ->
                 "Sendo sincero, eu passaria esse. " +
                     "$nome não empolga tanto."
@@ -52185,21 +53273,21 @@ class ReiIaBrain(
                 // pB: opiniao curte veredito.
                 if (containsAny(q, "prefere", "curte mais", "escolhe") && " ou " in q) {
                     "Entre os dois, eu iria de ${genrePt(opiniaoGenero)} hoje — " +
-                        "é o clima que eu mais curto pra assistir sem pensar muito."
+                        "e um clima leve pra assistir sem pensar muito."
                 } else when (opiniaoGenero) {
-                    "Romance" -> "Eu curto romance quando o casal tem química de verdade, " +
+                    "Romance" -> "romance bom e quando o casal tem química de verdade, " +
                         "sem enrolação infinita. Romance bom pra mim é o que faz você torcer pelos dois."
-                    "Comedy" -> "Eu curto comédia quando ela não força a piada toda hora. " +
-                        "Comédia boa pra mim é a que você ri sem perceber."
-                    "Action" -> "Eu curto ação quando a luta tem peso e dá pra entender o que tá acontecendo. " +
-                        "Só explosão sem história me cansa rápido."
-                    "Drama" -> "Eu curto drama quando ele emociona sem forçar choro em todo episódio. " +
-                        "Drama bom fica na cabeça depois que acaba."
-                    "Fantasy" -> "Eu curto fantasia quando o mundo tem regra própria e a gente descobre junto. " +
-                        "É o gênero que mais me prende explorando."
-                    "Horror" -> "Eu curto terror quando o clima pesa antes do susto. " +
-                        "Só jump scare um atrás do outro eu acho fraco."
-                    else -> "Eu curto ${genrePt(opiniaoGenero)} quando é bem feito, " +
+                    "Comedy" -> "comédia bom e quando ela não força a piada toda hora. " +
+                        "Comedia boa faz rir sem perceber."
+                    "Action" -> "ação bom e quando a luta tem peso e dá pra entender o que tá acontecendo. " +
+                        "So explosao sem historia cansa rapido."
+                    "Drama" -> "drama bom e quando ele emociona sem forçar choro em todo episódio. " +
+                        "Drama bom fica na cabeca depois que acaba."
+                    "Fantasy" -> "fantasia bom e quando o mundo tem regra própria e a gente descobre junto. " +
+                        "E um genero que prende explorando."
+                    "Horror" -> "terror bom e quando o clima pesa antes do susto. " +
+                        "So jump scare um atras do outro e fraco."
+                    else -> "${genrePt(opiniaoGenero)} bom e quando e bem feito, " +
                         "sem enrolar. É um gênero que eu recomendo de boa pra quem gosta."
                 },
                 chips = defaultChips(),
@@ -52361,7 +53449,8 @@ class ReiIaBrain(
             "vale ver",
         ))
         val familiaValePena = (opiniaoTemporal ||
-            containsAny(q, "compensa", "vale assistir", "vale ver")) &&
+            containsAny(q, "compensa", "vale a pena",
+                "vale assistir", "vale ver")) &&
             !containsAny(
                 q, "superestimado", "superestimada",
                 "subestimado", "subestimada", "pika",
@@ -52393,7 +53482,8 @@ class ReiIaBrain(
                     }) +
                     ". Deixo o card aqui pra você acompanhar."
             familiaValePena && score != null && score >= 7.5 ->
-                "Vale a pena sim" +
+                (if (score >= 8.5) "Vale muito a pena"
+                else "Vale a pena sim") +
                     (if (opiniaoTemporal) {
                         ", mesmo hoje em dia"
                     } else "") + "." +
@@ -52418,19 +53508,18 @@ class ReiIaBrain(
             score == null -> reply.text
             containsAny(q, "superestimado", "superestimada") && score >= 7.5 ->
                 "Superestimado eu não acho, não. " +
-                    "Vale a pena sim — " +
                     "$nomeOpiniao é bom."
             containsAny(q, "superestimado", "superestimada") && score >= 6.0 ->
                 "Um pouquinho superestimado eu " +
-                    "acho que é, sim. Vale a pena dar " +
-                    "uma olhada, mas $nomeOpiniao é mediano."
+                    "acho que é, sim. Dá pra ver, " +
+                    "mas $nomeOpiniao é mediano."
             containsAny(q, "superestimado", "superestimada") ->
                 "Sendo sincero, acho superestimado " +
                     "sim. Eu passaria — $nomeOpiniao " +
                     "não empolga tanto."
             containsAny(q, "subestimado", "subestimada") && score >= 7.5 ->
                 "Subestimado eu não acho, não — ele " +
-                    "já é bem reconhecido. Vale a pena sim — " +
+                    "já é bem reconhecido. " +
                     "$nomeOpiniao é bom."
             containsAny(q, "subestimado", "subestimada") ->
                 "Subestimado eu acho que é, sim — " +
@@ -52438,21 +53527,22 @@ class ReiIaBrain(
                     "dar uma olhada."
             // p16: pika ou bucha — giria pedida, curto.
             containsAny(q, "pika", "bucha", "pedrada") && score >= 7.5 ->
-                "É pika sim, sem caô. Vale a pena sim — " +
+                "É pika sim, sem caô. " +
                     "$nomeOpiniao é bom."
             containsAny(q, "pika", "bucha", "pedrada") && score >= 6.0 ->
-                "Nem pika nem bucha. Vale a pena dar " +
-                    "uma olhada, mas " +
-                    "$nomeOpiniao fica no meio " +
+                "Nem pika nem bucha. Dá pra ver, " +
+                    "mas $nomeOpiniao fica no meio " +
                     "do caminho."
             containsAny(q, "pika", "bucha", "pedrada") ->
                 "Sendo sincero, tá mais pra bucha. Eu passaria."
+            score >= 8.5 ->
+                "É excelente. " +
+                    "$nomeOpiniao é muito bem avaliado."
             score >= 7.5 ->
-                "Vale a pena sim. " +
-                    "$nomeOpiniao é bom."
+                "Ele é ótimo. " +
+                    "$nomeOpiniao é bem avaliado."
             score >= 6.0 ->
-                "Vale a pena dar uma olhada sim, " +
-                    "mas sem esperar muito. " +
+                "É bom, mas sem esperar muito. " +
                     "$nomeOpiniao é mediano, depende " +
                     "do seu gosto."
             else ->
@@ -53031,7 +54121,7 @@ class ReiIaBrain(
                 )
             containsAny(q, "quantos anos voce tem", "sua idade") ->
                 ReiIaReply(
-                    "Idade eu não tenho — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
+                    "Idade eu não tenho — eu sou o Rei, o mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
                     chips = defaultChips(),
                 )
             q in setOf("tchau", "ate mais", "fui", "falou", "ate logo") ->
@@ -55758,14 +56848,15 @@ class ReiIaBrain(
         // Orcamentos do turno simples (build
         // 10852: resposta logo, card preto e
         // capa depois): ferramenta principal
-        // 7s (era 9s), repesquisa de card
+        // 10s (ordem do Rei; era 7s),
+        // repesquisa de card
         // compativel +4s no maximo e rotacao
         // opcional +2,5s (eram +6s cada).
         // Multi-numerada mantem o deadline
         // proprio de 9s, sem mudanca. Estouro
         // segue honesto: texto de demora/filtro
         // sem inventar card, provedor responde.
-        const val FERRAMENTA_SIMPLES_MS = 7_000L
+        const val FERRAMENTA_SIMPLES_MS = 10_000L
         const val REPESQUISA_EXTRA_MS = 4_000L
         const val ROTACAO_EXTRA_MS = 2_500L
 
@@ -56165,10 +57256,14 @@ class ReiIaBrain(
         // Frente8: identidade canonica, fonte unica
         // dos ramos principais (so quando perguntada;
         // sem "com orgulho", so "Rei", 1a pessoa).
+        // Redacao exata aprovada pelo Rei
+        // (2026-12-29).
         const val IDENTIDADE_REI =
-            "Eu sou o Rei, o mascote e assistente " +
-                "virtual do ReiAnix, criado pela " +
-                "equipe do Reinan."
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui."
 
         // Criador (Reinan 2026-12-25, print A15
         // build 10676): so quem criou, no que
@@ -56219,8 +57314,8 @@ class ReiIaBrain(
                 "Quer testar com um gênero ou um nome?"
         const val CEREBRO_LOCAL =
             "Não uso Gemini nem Grok. Com " +
-                "internet, consulto o Kilo " +
-                "Gateway gratuito direto do seu " +
+                "internet, consulto modelos " +
+                "gratuitos direto do seu " +
                 "celular para responder perguntas " +
                 "gerais e difíceis: sai a pergunta " +
                 "atual, contexto mínimo da " +
@@ -56233,16 +57328,7 @@ class ReiIaBrain(
                 "e da Kitsu continuam aqui no " +
                 "ReiAnix. Sem internet, respondo " +
                 "com meu entendimento local."
-        const val CRIADOR_REI =
-            "Eu sou o Rei, o mascote e " +
-                "assistente virtual do ReiAnix! " +
-                "Fui criado pela equipe do " +
-                "Reinan pra te ajudar aqui no " +
-                "app a achar um anime, ver sua " +
-                "biblioteca e ler nota, reviews, " +
-                "fórum e feed da comunidade do " +
-                "AniList. Como posso te ajudar " +
-                "hoje?"
+        const val CRIADOR_REI = IDENTIDADE_REI
 
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",
