@@ -887,6 +887,180 @@ class ReiIaBrain(
                 )
             }
         }
+        // Opiniao/recomendacao no local desligado
+        // (print 11023): so dado da biblioteca, sem
+        // AniList/Kitsu e sem inventar qualidade.
+        if (pR6Outer && !kiloToolMode &&
+            reiOnlineDesligado?.invoke() == true
+        ) {
+            val qLocal = normalizeInformal(rawQuestion)
+            val opiniaoLocal = Regex(
+                """^(.+?)\s+(?:e|é)\s+(ruim|bom|boa)\??$""",
+            ).find(rawQuestion.trim())
+            if (opiniaoLocal != null) {
+                val tituloLocal =
+                    opiniaoLocal.groupValues[1].trim()
+                val sentidoLocal =
+                    opiniaoLocal.groupValues[2]
+                if (tituloLocal.length >= 3 &&
+                    !containsAny(
+                        normalizeInformal(tituloLocal),
+                        "reianix", "voce", "isso",
+                    )
+                ) {
+                    val achados = (
+                        gateway.buscar(tituloLocal, 4)
+                            as? AiResult.Ok
+                        )?.value.orEmpty()
+                    val cardLocal = achados.firstOrNull {
+                        normalizeInformal(it.title) ==
+                            normalizeInformal(tituloLocal)
+                    }
+                    val notaLocal = cardLocal?.scoreLabel
+                        ?.replace(",", ".")
+                        ?.filter {
+                            it.isDigit() || it == '.'
+                        }?.toDoubleOrNull()
+                    val textoLocal = when {
+                        cardLocal != null &&
+                            notaLocal != null &&
+                            notaLocal >= 7.0 ->
+                            if (sentidoLocal == "ruim") {
+                                "Ruim não é não: " +
+                                    "${cardLocal.title} " +
+                                    "tá com nota " +
+                                    "${cardLocal.scoreLabel} " +
+                                    "no cadastro da tua " +
+                                    "biblioteca."
+                            } else {
+                                "É bom, sim: " +
+                                    "${cardLocal.title} " +
+                                    "tá com nota " +
+                                    "${cardLocal.scoreLabel} " +
+                                    "no cadastro da tua " +
+                                    "biblioteca."
+                            }
+                        cardLocal != null &&
+                            notaLocal != null ->
+                            "Pelo cadastro da tua " +
+                                "biblioteca, " +
+                                "${cardLocal.title} é " +
+                                "mais fraco sim, com " +
+                                "nota " +
+                                "${cardLocal.scoreLabel}."
+                        cardLocal != null ->
+                            "${cardLocal.title} tá na " +
+                                "tua biblioteca, mas sem " +
+                                "nota salva eu não vou " +
+                                "cravar se é " +
+                                "$sentidoLocal."
+                        else ->
+                            if (sentidoLocal == "ruim") {
+                                "Ruim eu não vou " +
+                                    "afirmar sem dado " +
+                                    "aqui: $tituloLocal " +
+                                    "não tá na tua " +
+                                    "biblioteca e eu não " +
+                                    "tenho nota dele " +
+                                    "salva no aparelho. " +
+                                    "Se quiser, eu separo " +
+                                    "um da tua biblioteca " +
+                                    "pra você."
+                            } else {
+                                "Bom eu não vou cravar " +
+                                    "sem dado aqui: " +
+                                    "$tituloLocal não tá " +
+                                    "na tua biblioteca e " +
+                                    "eu não tenho nota " +
+                                    "dele salva no " +
+                                    "aparelho. Se quiser, " +
+                                    "eu separo um da tua " +
+                                    "biblioteca pra você."
+                            }
+                    }
+                    return bordaFinal(
+                        ReiIaReply(
+                            text = textoLocal,
+                            cards = listOfNotNull(cardLocal),
+                            chips = listOf(
+                                "Recomenda um anime da " +
+                                    "minha biblioteca",
+                                "Quantos animes eu tenho?",
+                            ),
+                            context = sessionPt.context.copy(
+                                fallbackStreak = 0,
+                                pendingRequest = null,
+                            ),
+                        ),
+                    )
+                }
+            }
+            if (containsAny(
+                    qLocal, "recomenda", "recomendacao",
+                    "indica", "sugere",
+                )
+            ) {
+                if (containsAny(
+                        qLocal, "anilist", "kitsu",
+                        "de fora", "wikipedia",
+                    )
+                ) {
+                    return bordaFinal(
+                        ReiIaReply(
+                            text = "De fora eu não vou " +
+                                "consultar agora. Da " +
+                                "tua biblioteca eu " +
+                                "separo na hora, quer?",
+                            chips = listOf(
+                                "Recomenda um anime da " +
+                                    "minha biblioteca",
+                                "Quantos animes eu tenho?",
+                            ),
+                            context = sessionPt.context.copy(
+                                fallbackStreak = 0,
+                                pendingRequest = null,
+                            ),
+                        ),
+                    )
+                }
+                val qtdLocal = parseQuantity(qLocal)
+                    ?: REI_DEFAULT_CARDS
+                val resultadoLocal = gateway.recomendar(
+                    null, genreOf(qLocal), false,
+                    qtdLocal,
+                )
+                val cardsLocais = (
+                    resultadoLocal as? AiResult.Ok
+                    )?.value.orEmpty().take(qtdLocal)
+                return bordaFinal(
+                    ReiIaReply(
+                        text = if (cardsLocais.isNotEmpty()) {
+                            "Da tua biblioteca, eu " +
+                                "separei estes pra você."
+                        } else {
+                            "Sua biblioteca ainda está " +
+                                "vazia pra eu recomendar " +
+                                "daqui. Quer que eu te " +
+                                "mostre como adicionar " +
+                                "seus animes?"
+                        },
+                        cards = cardsLocais,
+                        chips = if (cardsLocais.isNotEmpty()) {
+                            listOf("Mais")
+                        } else {
+                            listOf(
+                                "Como adiciono meus animes?",
+                                "Quantos animes eu tenho?",
+                            )
+                        },
+                        context = sessionPt.context.copy(
+                            fallbackStreak = 0,
+                            pendingRequest = null,
+                        ),
+                    ),
+                )
+            }
+        }
         // Desligado/recusado nao cai aqui: segue
         // pro Rei local completo abaixo (biblioteca,
         // favoritos, recomendacao da biblioteca e
