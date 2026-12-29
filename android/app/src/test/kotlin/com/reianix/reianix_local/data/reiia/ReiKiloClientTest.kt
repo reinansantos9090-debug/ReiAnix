@@ -440,8 +440,10 @@ class ReiKiloClientTest {
                 c[1], agora + 61_000L,
             ),
         )
-        // 402 agora e 30min do provedor inteiro:
-        // aos 601s (onde antes liberava) segue fora.
+        // 402 e 30min do modelo: aos 601s (onde
+        // antes liberava) segue fora. O provedor
+        // descansa so 3min: o irmao BlockRun volta
+        // depois da pausa curta.
         assertEquals(
             1_800_000L,
             ReiKiloClient.duracaoCooldownMs(
@@ -451,6 +453,23 @@ class ReiKiloClientTest {
         assertTrue(
             ReiKiloClient.emCooldown(
                 c[1], agora + 601_000L,
+            ),
+        )
+        val irmaoBlock = c.first {
+            it.provedor == "BlockRun" && it != c[1]
+        }
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                irmaoBlock, agora + 61_000L,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(
+                irmaoBlock,
+                agora +
+                    ReiKiloClient
+                        .COOLDOWN_402_PROVEDOR_MS +
+                    1_000L,
             ),
         )
         val livres = ReiKiloClient
@@ -522,10 +541,10 @@ class ReiKiloClientTest {
 
     // B8/QA B3: cooldown max(atual, novo), curto
     // em 400/404/vazio/erro, cancelado nao
-    // registra e 402/429 nunca furados. Mudanca
-    // 429/402: o 402 virou excecao ao "so modelo"
-    // do QA B3 e pausa o provedor inteiro por
-    // 30min (cota gratis acabou, nunca pagar);
+    // registra e 402/429 nunca furados. Grupo 1:
+    // 402 pausa o modelo por 30min e o provedor
+    // so por 3min (um 402 nao prova cota do
+    // provedor inteiro acabada; nunca pagar);
     // 429/403 seguem so no modelo.
     @Test
     fun cooldownMaxProvedorECurto() {
@@ -546,10 +565,11 @@ class ReiKiloClientTest {
                 c[0], agora + 61_000L,
             ),
         )
-        // 402 num modelo bloqueia os outros
-        // modelos do MESMO provedor (reserva do
-        // Kilo fora junto), mas nao os outros
-        // provedores da corrida.
+        // 402 num modelo pausa os irmaos do MESMO
+        // provedor so pela pausa curta de 3min:
+        // depois dela o irmao volta, enquanto o
+        // modelo que deu 402 segue fora por 30min.
+        // Os outros provedores nao sao afetados.
         val outroKilo = c.first {
             it.provedor == "Kilo" && it != c[0]
         }
@@ -558,12 +578,17 @@ class ReiKiloClientTest {
         )
         assertTrue(
             ReiKiloClient.emCooldown(
-                outroKilo, agora + 29 * 60_000L,
+                outroKilo, agora + 2 * 60_000L,
             ),
         )
         assertFalse(
             ReiKiloClient.emCooldown(
-                outroKilo, agora + 31 * 60_000L,
+                outroKilo, agora + 4 * 60_000L,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 29 * 60_000L,
             ),
         )
         assertFalse(
@@ -1161,7 +1186,8 @@ class ReiKiloClientTest {
     // Retry-After: parser puro (segundos/data
     // HTTP, clamp 5s..15min) e pausa do modelo
     // 429/403; sem header mantem 60s e header
-    // curto nunca encurta o 402 de 30min.
+    // curto nunca encurta os 30min do modelo
+    // em 402 (provedor descansa so 3min).
     @Test
     fun retryAfterParserECooldown() {
         val agora = 1_700_000_000_000L
@@ -1253,7 +1279,8 @@ class ReiKiloClientTest {
                 c[0], agora + 61_000L,
             ),
         )
-        // 402 ignora Retry-After curto: 30min manda.
+        // 402 ignora Retry-After curto: os 30min
+        // do modelo mandam.
         ReiKiloClient.limparCooldowns()
         ReiKiloClient.registrarCooldown(
             c[0], ReiKiloClient.TipoFalha.HTTP_402,
@@ -1312,11 +1339,12 @@ class ReiKiloClientTest {
 
     // Provedor falso, todos 402: os tres
     // provedores sao chamados na primeira
-    // corrida, o retry nao chama ninguem de novo
-    // (provedor inteiro fora por 30min) e nenhum
-    // candidato fica disponivel depois.
+    // corrida, o retry imediato nao chama
+    // ninguem de novo (pausa curta de 3min do
+    // provedor ainda vigente) e nenhum candidato
+    // fica disponivel logo depois.
     @Test
-    fun falsoTodos402ProvedorInteiroFora() {
+    fun falsoTodos402RetryNaoMartela() {
         val chamadas =
             ConcurrentLinkedQueue<ReiKiloClient.Candidato>()
         ReiKiloClient.transporteTeste = { candidato, _ ->
@@ -1349,9 +1377,9 @@ class ReiKiloClientTest {
         )
     }
 
-    // Mistura no streaming: Kilo 402 (provedor
-    // inteiro fora), BlockRun 429 (so o modelo)
-    // e OVHcloud responde e vence.
+    // Mistura no streaming: Kilo 402 (modelo
+    // 30min, provedor 3min), BlockRun 429 (so o
+    // modelo) e OVHcloud responde e vence.
     @Test
     fun falsoMistura402429SucessoVence() {
         val chamadas =
@@ -1407,8 +1435,8 @@ class ReiKiloClientTest {
                 it.provedor == ReiKiloClient.PROVEDOR_OVH
             },
         )
-        // Kilo: modelo nunca chamado segue pausado
-        // pelo 402 do provedor.
+        // Kilo: modelo nunca chamado segue na
+        // pausa curta do provedor apos o 402.
         val kiloNaoChamado = ReiKiloClient.Candidato(
             ReiKiloClient.PROVEDOR_KILO,
             ReiKiloClient.ENDPOINT_KILO,
@@ -1426,6 +1454,205 @@ class ReiKiloClientTest {
         )
         assertFalse(
             ReiKiloClient.emCooldown(blockReserva),
+        )
+    }
+
+    // Grupo 1 (provedores): slot OVH nao esconde
+    // OVH livre, furo curto olha todos os
+    // candidatos e temCandidatoLivre enxerga a
+    // whitelist inteira.
+    @Test
+    fun ovhSorteadoPausadoOutroLivreEntra() {
+        val agora = System.currentTimeMillis()
+        fun ovh(modelo: String) =
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_OVH,
+                ReiKiloClient.ENDPOINT_OVH, modelo, 0L,
+            )
+        // Sorteado (indice 0) em 429: entra o
+        // proximo livre da rotacao, no mesmo slot,
+        // com a mesma lista de 9 e os mesmos
+        // delays de largada.
+        ReiKiloClient.registrarCooldown(
+            ovh(ReiKiloClient.OVH_MODELS[0]),
+            ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        val c = ReiKiloClient.candidatosParaCorrida(
+            retry = false, ovhIndice = 0,
+        )
+        assertEquals(9, c.size)
+        assertEquals(
+            ReiKiloClient.OVH_MODELS[1], c[2].model,
+        )
+        assertEquals(
+            listOf(
+                0L, 0L, 0L, 1_200L, 2_400L, 3_600L,
+                4_800L, 6_000L, 7_200L,
+            ),
+            c.map { it.delayMs },
+        )
+        // Rotacao circular a partir do sorteado:
+        // 0, 1 e 2 pausados, sorteado = 2, entra
+        // o 3; no retry vale a mesma regra.
+        ReiKiloClient.registrarCooldown(
+            ovh(ReiKiloClient.OVH_MODELS[1]),
+            ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        ReiKiloClient.registrarCooldown(
+            ovh(ReiKiloClient.OVH_MODELS[2]),
+            ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        assertEquals(
+            ReiKiloClient.OVH_MODELS[3],
+            ReiKiloClient.candidatosParaCorrida(
+                retry = true, ovhIndice = 2,
+            )[2].model,
+        )
+        // Todos os 4 pausados: mantem o sorteado
+        // (quem decide e o cooldown, nao some o
+        // slot da lista).
+        ReiKiloClient.registrarCooldown(
+            ovh(ReiKiloClient.OVH_MODELS[3]),
+            ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        assertEquals(
+            ReiKiloClient.OVH_MODELS[2],
+            ReiKiloClient.candidatosParaCorrida(
+                retry = false, ovhIndice = 2,
+            )[2].model,
+        )
+    }
+
+    @Test
+    fun furoCurtoETemCandidatoLivre() {
+        val agora = 3_000_000L
+        fun kilo(modelo: String) =
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_KILO,
+                ReiKiloClient.ENDPOINT_KILO, modelo, 0L,
+            )
+        // Furo curto: quem libera mais cedo esta
+        // em 429 (60s registrados 50s atras), mas
+        // outro candidato so tem timeout. O furo
+        // tenta o curto em vez de declarar vazio.
+        val limite = kilo(ReiKiloClient.MODELS[0])
+        val curto = kilo(ReiKiloClient.MODELS[1])
+        ReiKiloClient.registrarCooldown(
+            limite, ReiKiloClient.TipoFalha.HTTP_429,
+            agora - 50_000L,
+        )
+        ReiKiloClient.registrarCooldown(
+            curto, ReiKiloClient.TipoFalha.TIMEOUT,
+            agora,
+        )
+        val furado = ReiKiloClient
+            .candidatosDisponiveis(
+                listOf(limite, curto), agora + 1,
+            )
+        assertEquals(
+            listOf(curto.model),
+            furado.map { it.model },
+        )
+        assertEquals(0L, furado[0].delayMs)
+        // temCandidatoLivre: whitelist inteira.
+        ReiKiloClient.limparCooldowns()
+        assertTrue(
+            ReiKiloClient.temCandidatoLivre(agora),
+        )
+        val todos = ReiKiloClient.MODELS.map {
+            kilo(it)
+        } + ReiKiloClient.BLOCKRUN_MODELS.map {
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_BLOCKRUN,
+                ReiKiloClient.ENDPOINT_BLOCKRUN,
+                it, 0L,
+            )
+        } + ReiKiloClient.OVH_MODELS.map {
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_OVH,
+                ReiKiloClient.ENDPOINT_OVH, it, 0L,
+            )
+        }
+        // 11 dos 12 em 429, sobra so um OVH fora
+        // do slot da corrida: segue true.
+        todos.dropLast(1).forEach {
+            ReiKiloClient.registrarCooldown(
+                it, ReiKiloClient.TipoFalha.HTTP_429,
+                agora,
+            )
+        }
+        assertTrue(
+            ReiKiloClient.temCandidatoLivre(agora + 1),
+        )
+        // O ultimo tambem em 429: false.
+        ReiKiloClient.registrarCooldown(
+            todos.last(),
+            ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        assertFalse(
+            ReiKiloClient.temCandidatoLivre(agora + 1),
+        )
+        // O ultimo so com cooldown curto: o furo
+        // alcanca, entao true.
+        ReiKiloClient.limparCooldowns()
+        todos.dropLast(1).forEach {
+            ReiKiloClient.registrarCooldown(
+                it, ReiKiloClient.TipoFalha.HTTP_429,
+                agora,
+            )
+        }
+        ReiKiloClient.registrarCooldown(
+            todos.last(),
+            ReiKiloClient.TipoFalha.TIMEOUT, agora,
+        )
+        assertTrue(
+            ReiKiloClient.temCandidatoLivre(agora + 1),
+        )
+        // 402 nos 3 provedores: a pausa curta
+        // bloqueia todos agora, mas apos 3min os
+        // irmaos voltam (o modelo segue 30min).
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.registrarCooldown(
+            kilo(ReiKiloClient.MODELS[0]),
+            ReiKiloClient.TipoFalha.HTTP_402, agora,
+        )
+        ReiKiloClient.registrarCooldown(
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_BLOCKRUN,
+                ReiKiloClient.ENDPOINT_BLOCKRUN,
+                ReiKiloClient.BLOCKRUN_MODELS[0], 0L,
+            ),
+            ReiKiloClient.TipoFalha.HTTP_402, agora,
+        )
+        ReiKiloClient.registrarCooldown(
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_OVH,
+                ReiKiloClient.ENDPOINT_OVH,
+                ReiKiloClient.OVH_MODELS[0], 0L,
+            ),
+            ReiKiloClient.TipoFalha.HTTP_402, agora,
+        )
+        assertFalse(
+            ReiKiloClient.temCandidatoLivre(agora + 1),
+        )
+        val aposPausaCurta = agora +
+            ReiKiloClient.COOLDOWN_402_PROVEDOR_MS + 1
+        assertTrue(
+            ReiKiloClient.temCandidatoLivre(
+                aposPausaCurta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(
+                kilo(ReiKiloClient.MODELS[1]),
+                aposPausaCurta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                kilo(ReiKiloClient.MODELS[0]),
+                agora + 29 * 60_000L,
+            ),
         )
     }
 }

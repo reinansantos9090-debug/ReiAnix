@@ -54,9 +54,11 @@ import org.json.JSONObject
  * provedores (pesquisa tem teto proprio antes;
  * turno simples igual ao multi, build 10852).
  * Vazio/429/402/400/404 = falha daquele candidato,
- * com cooldown em memoria: 402 pausa o provedor
- * inteiro por 30min (nunca pagar), 429/403 pausam
- * so o modelo respeitando Retry-After.
+ * com cooldown em memoria: 402 pausa o modelo
+ * por 30min e o provedor so por 3min (nunca
+ * pagar; irmao do mesmo provedor volta logo),
+ * 429/403 pausam so o modelo respeitando
+ * Retry-After.
  * Se tudo falhar, devolve null com o motivo curto
  * nomeando os provedores em lastFailureReason,
  * sem template local fingir resposta online.
@@ -169,6 +171,12 @@ object ReiKiloClient {
      * perdedor cancelado nao registra cooldown.
      * No retry a frente gira sem repetir a mesma
      * largada.
+     * Slot OVH: primeiro modelo livre da rotacao
+     * a partir do sorteado (mesma lista de 9,
+     * mesmos delays); sorteado em cooldown nao
+     * esconde os outros 3 OVH livres. Todos
+     * pausados, mantem o sorteado e o cooldown
+     * decide em candidatosDisponiveis.
      */
     fun candidatosParaCorrida(
         retry: Boolean = false,
@@ -183,12 +191,27 @@ object ReiKiloClient {
                 PROVEDOR_BLOCKRUN, ENDPOINT_BLOCKRUN,
                 model, delay,
             )
+        val inicioOvh = Math.floorMod(
+            ovhIndice, OVH_MODELS.size,
+        )
+        val modeloOvh = (0 until OVH_MODELS.size)
+            .map { passo ->
+                OVH_MODELS[
+                    (inicioOvh + passo) %
+                        OVH_MODELS.size
+                ]
+            }
+            .firstOrNull { modelo ->
+                !emCooldown(
+                    Candidato(
+                        PROVEDOR_OVH, ENDPOINT_OVH,
+                        modelo, OVH_DELAY_MS,
+                    ),
+                )
+            } ?: OVH_MODELS[inicioOvh]
         val ovh = Candidato(
             PROVEDOR_OVH, ENDPOINT_OVH,
-            OVH_MODELS[
-                Math.floorMod(ovhIndice, OVH_MODELS.size)
-            ],
-            OVH_DELAY_MS,
+            modeloOvh, OVH_DELAY_MS,
         )
         val lista = if (!retry) {
             listOf(
@@ -218,18 +241,23 @@ object ReiKiloClient {
         return lista.filter { candidatoPermitido(it) }
     }
 
-    // Cooldown em memoria (B8 rodada 2): 402 pausa
-    // o PROVEDOR inteiro por 30min (sem chave, a
-    // cota gratuita do IP/gateway acabou e trocar
-    // de modelo no mesmo provedor nao cria cota;
-    // nunca pagar), 429/403 pausam so o modelo
-    // (reserva do mesmo provedor segue viva, QA B3)
-    // respeitando Retry-After quando o provedor
-    // manda, timeout descansa um pouco e 400/404/
-    // vazio/erro no corpo descansam curto.
-    // Cancelado nao registra. Registro novo nunca
-    // encurta o atual: vale max(atual, novo).
+    // Cooldown em memoria (B8 rodada 2, grupo 1
+    // provedores): 402 pausa o MODELO por 30min
+    // e o provedor so por 3min — um modelo em 402
+    // nao prova que a cota gratuita do provedor
+    // inteiro acabou, entao o irmao volta a ser
+    // tentado apos a pausa curta em vez de ficar
+    // preso por suposicao (nunca pagar). 429/403
+    // pausam so o modelo (reserva do mesmo
+    // provedor segue viva, QA B3) respeitando
+    // Retry-After quando o provedor manda,
+    // timeout descansa um pouco e 400/404/vazio/
+    // erro no corpo descansam curto. Cancelado
+    // nao registra. Registro novo nunca encurta
+    // o atual: vale max(atual, novo), e o tipo
+    // guardado acompanha a pausa mais longa.
     // Nao persiste nem sai do aparelho.
+    const val COOLDOWN_402_PROVEDOR_MS = 180_000L
     private val cooldownAteMs =
         ConcurrentHashMap<String, Long>()
     private val cooldownTipo =
@@ -276,9 +304,11 @@ object ReiKiloClient {
         when (tipo) {
             TipoFalha.CANCELADO,
             TipoFalha.SEM_CANDIDATO -> null
-            // 30min: cota gratuita esgotada nao
-            // volta em segundos e 402 nunca
-            // vira pagamento.
+            // 30min no modelo que deu 402: nao
+            // volta em segundos e nunca vira
+            // pagamento. O provedor descansa so
+            // COOLDOWN_402_PROVEDOR_MS (ver
+            // registrarCooldown).
             TipoFalha.HTTP_402 -> 1_800_000L
             TipoFalha.HTTP_429,
             TipoFalha.HTTP_403,
@@ -335,9 +365,8 @@ object ReiKiloClient {
         val base = duracaoCooldownMs(tipo)
             ?: return
         // Retry-After so manda em 429/403 (limite
-        // com janela declarada). Em 402 quem manda
-        // e a pausa longa do provedor: header
-        // curto nunca encurta os 30min.
+        // com janela declarada). Em 402 header
+        // curto nunca encurta os 30min do modelo.
         val duracao = if (
             (tipo == TipoFalha.HTTP_429 ||
                 tipo == TipoFalha.HTTP_403) &&
@@ -349,25 +378,36 @@ object ReiKiloClient {
         }
         // QA B3 segue valendo pro 429/403: so o
         // modelo que falhou pausa e a reserva do
-        // mesmo provedor continua viva. A excecao
-        // e o 402: sem chave/pagamento, a cota do
-        // provedor inteiro acabou, entao grava
-        // tambem a chave provedor|* (que emCooldown
-        // e candidatosDisponiveis ja liam) e os
-        // outros provedores seguem na corrida.
-        val chaves = if (tipo == TipoFalha.HTTP_402) {
+        // mesmo provedor continua viva. No 402 o
+        // modelo pausa 30min e a chave provedor|*
+        // (que emCooldown e candidatosDisponiveis
+        // ja liam) pausa so 3min: evita martelar o
+        // provedor na hora sem prender os irmaos
+        // por 30min por suposicao. Os outros
+        // provedores seguem na corrida e 402
+        // nunca vira pagamento.
+        val pausas = if (tipo == TipoFalha.HTTP_402) {
             listOf(
-                chaveCooldown(c),
-                chaveCooldownProvedor(c),
+                chaveCooldown(c) to duracao,
+                chaveCooldownProvedor(c) to
+                    COOLDOWN_402_PROVEDOR_MS,
             )
         } else {
-            listOf(chaveCooldown(c))
+            listOf(chaveCooldown(c) to duracao)
         }
-        chaves.forEach { chave ->
+        pausas.forEach { (chave, pausaMs) ->
+            val novoAte = agoraMs + pausaMs
+            val atualAte = cooldownAteMs[chave] ?: 0L
             cooldownAteMs.merge(
-                chave, agoraMs + duracao,
+                chave, novoAte,
             ) { atual, novo -> maxOf(atual, novo) }
-            cooldownTipo[chave] = tipo
+            // Tipo acompanha a pausa mais longa:
+            // falha curta depois nao apaga o tipo
+            // do 402/429 vigente (o furo curto so
+            // fura quem SO tem cooldown curto).
+            if (novoAte >= atualAte) {
+                cooldownTipo[chave] = tipo
+            }
         }
     }
 
@@ -390,9 +430,14 @@ object ReiKiloClient {
      * Tira da corrida quem esta em cooldown. Se
      * TODOS estiverem, 402/429/403 nunca sao
      * furados: devolve vazio e o turno falha
-     * honesto sem martelar o limite. So cooldown
-     * curto (timeout/vazio/400/rede) mantem o que
-     * libera mais cedo, com largada imediata.
+     * honesto sem martelar o limite. Mas qualquer
+     * candidato que SO tenha cooldown curto
+     * (timeout/vazio/400/rede, sem 402/429/403 no
+     * modelo nem no provedor) pode ser tentado
+     * antes de declarar vazio — o que libera mais
+     * cedo entre esses, com largada imediata —
+     * mesmo que um candidato em limite libere
+     * antes dele.
      * Frente em cooldown nao atrasa a reserva
      * (rodada 3, QA): os delays livres sao
      * rebaseados — o primeiro livre larga em 0 e
@@ -421,23 +466,58 @@ object ReiKiloClient {
                 chaveCooldownProvedor(c)
             ] ?: 0L,
         )
-        val maisCedo = candidatos.minByOrNull {
-            liberaEm(it)
-        } ?: return emptyList()
-        val tipos = listOf(
-            cooldownTipo[chaveCooldown(maisCedo)],
-            cooldownTipo[
-                chaveCooldownProvedor(maisCedo)
-            ],
-        ).filterNotNull()
-        if (tipos.any {
+        val furaveis = candidatos.filter { c ->
+            listOf(
+                cooldownTipo[chaveCooldown(c)],
+                cooldownTipo[
+                    chaveCooldownProvedor(c)
+                ],
+            ).filterNotNull().none {
                 it == TipoFalha.HTTP_402 ||
                     it == TipoFalha.HTTP_429 ||
                     it == TipoFalha.HTTP_403
             }
-        ) return emptyList()
+        }
+        val maisCedo = furaveis.minByOrNull {
+            liberaEm(it)
+        } ?: return emptyList()
         return listOf(maisCedo.copy(delayMs = 0L))
     }
+
+    /** Whitelist gratuita inteira (12 modelos),
+     * nao so os 9 da corrida: inclui os 3 OVH
+     * fora do slot rotacionado. */
+    private fun todosDaWhitelist(): List<Candidato> =
+        MODELS.map {
+            Candidato(
+                PROVEDOR_KILO, ENDPOINT_KILO, it, 0L,
+            )
+        } + BLOCKRUN_MODELS.map {
+            Candidato(
+                PROVEDOR_BLOCKRUN,
+                ENDPOINT_BLOCKRUN, it, 0L,
+            )
+        } + OVH_MODELS.map {
+            Candidato(
+                PROVEDOR_OVH, ENDPOINT_OVH, it, 0L,
+            )
+        }
+
+    /**
+     * true se algum modelo da whitelist INTEIRA
+     * pode ser tentado agora: livre de cooldown
+     * ou so com cooldown curto furavel (ver
+     * candidatosDisponiveis). false so quando
+     * todos estao em 402/429/403, no modelo ou
+     * na pausa curta do provedor apos um 402.
+     * Pra decidir se vale uma nova chamada sem
+     * depender de substring do motivo da falha.
+     */
+    fun temCandidatoLivre(
+        agoraMs: Long = System.currentTimeMillis(),
+    ): Boolean = candidatosDisponiveis(
+        todosDaWhitelist(), agoraMs,
+    ).isNotEmpty()
 
     /**
      * Reserva so entra se o delay couber no
