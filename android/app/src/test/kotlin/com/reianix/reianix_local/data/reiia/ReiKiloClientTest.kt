@@ -238,11 +238,13 @@ class ReiKiloClientTest {
             ReiKiloClient.FIRST_RACE_MS <
                 ReiKiloClient.TOTAL_TIMEOUT_MS,
         )
-        // Ferramenta do turno simples tambem
-        // caiu (7s + extras curtos); multi
-        // mantem o deadline proprio de 9s.
+        // Ferramenta/pesquisa externa do
+        // turno simples: 10s por ordem do
+        // Rei (era 7s) + extras curtos;
+        // multi mantem o deadline proprio
+        // de 9s e ficha nao pesquisa.
         assertEquals(
-            7_000L,
+            10_000L,
             ReiIaBrain.FERRAMENTA_SIMPLES_MS,
         )
         assertTrue(

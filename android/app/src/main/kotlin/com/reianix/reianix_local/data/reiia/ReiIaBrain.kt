@@ -8289,7 +8289,7 @@ class ReiIaBrain(
         // fonte exclusiva pedida sem fallback.
         // Wikipedia/Wikidata SO quando precisar
         // ou pedidas, em paralelo com a principal
-        // dentro do deadline unico de 7s desde
+        // dentro do deadline unico de 10s desde
         // o inicio do turno. Base fora do escopo
         // cancelavel dos extras: extra lento
         // nunca derruba principal nem cards.
@@ -8300,7 +8300,7 @@ class ReiIaBrain(
         // responde direto pelo modelo com
         // a ficha (print 10971: papeis/
         // avatares gratis caiu no limite
-        // de pesquisa de 7s e virou
+        // de pesquisa e virou
         // desculpa na tela). Fonte
         // exclusiva/wiki pedida continua
         // valendo como ordem da pessoa.
@@ -8313,7 +8313,7 @@ class ReiIaBrain(
                 privadaTurno
             )
         // Deadline unico: sem direto, inicio
-        // + 7s de sempre; direto falho ganha
+        // + 10s; direto falho ganha
         // a janela da ferramenta a partir da
         // falha, com teto total do turno
         // (inicio + orcamento + janela +
@@ -8321,15 +8321,14 @@ class ReiIaBrain(
         // janela nova sem limite.
         val deadlinePesquisaMs =
             diretoFalhouEmMs?.let { falha ->
-                // Orcamento unico (QA B2): turno
-                // inteiro teto de 15s; ferramenta
-                // pos-direto fecha em inicio+10s
-                // pra sobrar provedor dentro do
-                // mesmo orcamento, nunca janela
-                // nova somando 23s+.
+                // Ferramenta pos-direto tem os
+                // mesmos 10s a partir da falha,
+                // com teto inicio+13s pra sobrar
+                // provedor na recuperacao ate
+                // inicio+18s, sem janela infinita.
                 minOf(
                     falha + FERRAMENTA_SIMPLES_MS,
-                    inicioTurnoMs + 10_000L,
+                    inicioTurnoMs + 13_000L,
                 )
             } ?: (inicioTurnoMs +
                 FERRAMENTA_SIMPLES_MS)
@@ -8436,7 +8435,7 @@ class ReiIaBrain(
                 // compartilhado (B2): principal
                 // rapida nao mata a wiki necessaria
                 // em 500ms; como rodaram em paralelo
-                // desde o inicio, o total fica ~7s,
+                // desde o inicio, o total fica ~10s,
                 // sem somar sequencial. Extra que
                 // estoura o deadline e cancelado sem
                 // derrubar os outros nem a base.
@@ -56410,14 +56409,15 @@ class ReiIaBrain(
         // Orcamentos do turno simples (build
         // 10852: resposta logo, card preto e
         // capa depois): ferramenta principal
-        // 7s (era 9s), repesquisa de card
+        // 10s (ordem do Rei; era 7s),
+        // repesquisa de card
         // compativel +4s no maximo e rotacao
         // opcional +2,5s (eram +6s cada).
         // Multi-numerada mantem o deadline
         // proprio de 9s, sem mudanca. Estouro
         // segue honesto: texto de demora/filtro
         // sem inventar card, provedor responde.
-        const val FERRAMENTA_SIMPLES_MS = 7_000L
+        const val FERRAMENTA_SIMPLES_MS = 10_000L
         const val REPESQUISA_EXTRA_MS = 4_000L
         const val ROTACAO_EXTRA_MS = 2_500L
 
