@@ -7958,7 +7958,8 @@ class ReiIaBrain(
             ) &&
             acaoMultiClausula == null &&
             !acaoNegadaMulti &&
-            !ReiAcao.ehMultiPedido(qNormMulti) &&
+            (comparacaoDireta ||
+                !ReiAcao.ehMultiPedido(qNormMulti)) &&
             ReiAcao.pedido(qNormFontes) == null &&
             session.pendingCandidates.isEmpty() &&
             session.context.pendingSlot == null &&
@@ -8316,11 +8317,16 @@ class ReiIaBrain(
             // realmente sobrar decide se a
             // recuperacao rapida ainda cabe.
         }
+        // Pedido executavel de Kitsu nao e
+        // pergunta da ficha: "voce consegue
+        // pesquisar no kitsu e recomenda?"
+        // tem que pesquisar e trazer card.
         val perguntaFicha =
             ReiKiloClient.perguntaDaFicha(
                 rawQuestion,
             ) && fonteUnica == null &&
-                !precisaWiki
+                !precisaWiki &&
+                !pedidoKitsu(qNormFontes)
         suspend fun ferramentaPrincipal(): ReiIaReply? =
             ferramentaPrincipalTurno(
                 rawQuestion, personality, session,
@@ -9077,57 +9083,6 @@ class ReiIaBrain(
             ReiRespostaCurta.limparFonteNaoPedida(
                 it, rawQuestion,
             )
-        }
-        // Ramo ferramenta sem recuperacao:
-        // modelo livre = proximo modelo
-        // assume na mesma pergunta antes
-        // de qualquer mensagem humana,
-        // com ou sem parcial exibido
-        // (video 10971: maioria das vezes
-        // nem resposta tinha, so erro;
-        // exigir parcial pra recuperar
-        // desistia tendo modelo livre).
-        // Sucesso rapido nao paga nada:
-        // so entra com resposta nula.
-        // Recuperacao simetrica: ramo
-        // direto que ja falhou tambem
-        // ganha esta tentativa extra
-        // havendo modelo livre; so no
-        // caminho de falha, sucesso
-        // rapido intacto.
-        if (resposta == null &&
-            ReiKiloClient.temCandidatoLivre()
-        ) {
-            val restanteRecuperacaoMs = maxOf(
-                inicioTurnoMs + 18_000L -
-                    System.currentTimeMillis(),
-                6_000L,
-            )
-            kiloTentado = false
-            resposta = withTimeoutOrNull(
-                restanteRecuperacaoMs,
-            ) {
-                kiloPerguntar(
-                    rawQuestion, session, tool,
-                    focoTurno = if (
-                        comparacaoDireta
-                    ) {
-                        titulosCompOriginais
-                            .joinToString(" e ")
-                    } else {
-                        null
-                    },
-                    orcamentoMs =
-                        (restanteRecuperacaoMs -
-                            150L)
-                            .coerceAtLeast(1L),
-                )
-            }?.let {
-                ReiRespostaCurta
-                    .limparFonteNaoPedida(
-                        it, rawQuestion,
-                    )
-            }
         }
         // Todos falharam de verdade, mas a
         // tela ja viu parcial limpo do
@@ -50553,6 +50508,14 @@ class ReiIaBrain(
                     // nao entra calado).
                     fun gap(a: Triple<Int, Int, String>,
                             b: Triple<Int, Int, String>): Boolean {
+                        // Alias sobreposto (comedia /
+                        // comedia romantica) e o mesmo
+                        // trecho lido duas vezes, nao
+                        // coordenacao: substring com
+                        // inicio depois do fim crashava.
+                        if (b.first <= a.second) {
+                            return false
+                        }
                         val g = qMain.substring(
                             a.second + 1, b.first,
                         ).trim().trim(',', ';').trim()
