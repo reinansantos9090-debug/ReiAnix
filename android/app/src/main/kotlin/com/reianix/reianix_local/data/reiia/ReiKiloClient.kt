@@ -4,6 +4,9 @@ import android.util.Log
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -51,7 +54,9 @@ import org.json.JSONObject
  * provedores (pesquisa tem teto proprio antes;
  * turno simples igual ao multi, build 10852).
  * Vazio/429/402/400/404 = falha daquele candidato,
- * com cooldown em memoria por provedor+modelo.
+ * com cooldown em memoria: 402 pausa o provedor
+ * inteiro por 30min (nunca pagar), 429/403 pausam
+ * so o modelo respeitando Retry-After.
  * Se tudo falhar, devolve null com o motivo curto
  * nomeando os provedores em lastFailureReason,
  * sem template local fingir resposta online.
@@ -213,19 +218,18 @@ object ReiKiloClient {
         return lista.filter { candidatoPermitido(it) }
     }
 
-    // Cooldown em memoria por provedor+modelo
-    // (B8 rodada 2): 402 sai por mais tempo (nunca
-    // pagar), 429 espera a janela do limite,
-    // timeout descansa um pouco e 400/404/vazio/
-    // erro no corpo/timeout de corpo descansam
-    // curto. Cancelado nao registra. Registro novo
-    // nunca encurta o atual: vale max(atual, novo).
-    // 429/402 no Kilo/BlockRun derrubam o provedor
-    // inteiro (limite e do gateway/IP, trocar de
-    // modelo no mesmo provedor nao adianta); no
-    // OVH o limite e por modelo, entao o cooldown
-    // fica so no modelo. Nao persiste nem sai do
-    // aparelho.
+    // Cooldown em memoria (B8 rodada 2): 402 pausa
+    // o PROVEDOR inteiro por 30min (sem chave, a
+    // cota gratuita do IP/gateway acabou e trocar
+    // de modelo no mesmo provedor nao cria cota;
+    // nunca pagar), 429/403 pausam so o modelo
+    // (reserva do mesmo provedor segue viva, QA B3)
+    // respeitando Retry-After quando o provedor
+    // manda, timeout descansa um pouco e 400/404/
+    // vazio/erro no corpo descansam curto.
+    // Cancelado nao registra. Registro novo nunca
+    // encurta o atual: vale max(atual, novo).
+    // Nao persiste nem sai do aparelho.
     private val cooldownAteMs =
         ConcurrentHashMap<String, Long>()
     private val cooldownTipo =
@@ -272,7 +276,10 @@ object ReiKiloClient {
         when (tipo) {
             TipoFalha.CANCELADO,
             TipoFalha.SEM_CANDIDATO -> null
-            TipoFalha.HTTP_402 -> 600_000L
+            // 30min: cota gratuita esgotada nao
+            // volta em segundos e 402 nunca
+            // vira pagamento.
+            TipoFalha.HTTP_402 -> 1_800_000L
             TipoFalha.HTTP_429,
             TipoFalha.HTTP_403,
             TipoFalha.HTTP_3XX -> 60_000L
@@ -288,19 +295,74 @@ object ReiKiloClient {
             TipoFalha.NAO_TEXTUAL -> 15_000L
         }
 
+    /**
+     * Retry-After puro e testavel: segundos ou
+     * data HTTP (RFC 1123), clamp 5s..15min pra
+     * header absurdo nao pausar nem de menos nem
+     * pra sempre. Ausente/invalido = null e o
+     * chamador mantem o padrao do tipo (60s).
+     */
+    fun parseRetryAfterMs(
+        header: String?,
+        agoraMs: Long = System.currentTimeMillis(),
+    ): Long? {
+        val limpo = header?.trim().orEmpty()
+        if (limpo.isEmpty()) return null
+        limpo.toLongOrNull()?.let { segundos ->
+            return segundos.coerceIn(5L, 900L) *
+                1_000L
+        }
+        val formato = SimpleDateFormat(
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            Locale.US,
+        ).apply {
+            timeZone = TimeZone.getTimeZone("GMT")
+            isLenient = false
+        }
+        val dataMs = runCatching {
+            formato.parse(limpo)?.time
+        }.getOrNull() ?: return null
+        return (dataMs - agoraMs)
+            .coerceIn(5_000L, 900_000L)
+    }
+
     fun registrarCooldown(
         c: Candidato,
         tipo: TipoFalha,
         agoraMs: Long = System.currentTimeMillis(),
+        retryAfterMs: Long? = null,
     ) {
-        val duracao = duracaoCooldownMs(tipo)
+        val base = duracaoCooldownMs(tipo)
             ?: return
-        // QA B3: cooldown so do modelo que
-        // falhou. Derrubar o provedor inteiro
-        // matava as reservas reais do mesmo
-        // provedor por 60s/600s e a corrida
-        // ficava sem perna.
-        val chaves = listOf(chaveCooldown(c))
+        // Retry-After so manda em 429/403 (limite
+        // com janela declarada). Em 402 quem manda
+        // e a pausa longa do provedor: header
+        // curto nunca encurta os 30min.
+        val duracao = if (
+            (tipo == TipoFalha.HTTP_429 ||
+                tipo == TipoFalha.HTTP_403) &&
+            retryAfterMs != null
+        ) {
+            retryAfterMs.coerceIn(5_000L, 900_000L)
+        } else {
+            base
+        }
+        // QA B3 segue valendo pro 429/403: so o
+        // modelo que falhou pausa e a reserva do
+        // mesmo provedor continua viva. A excecao
+        // e o 402: sem chave/pagamento, a cota do
+        // provedor inteiro acabou, entao grava
+        // tambem a chave provedor|* (que emCooldown
+        // e candidatosDisponiveis ja liam) e os
+        // outros provedores seguem na corrida.
+        val chaves = if (tipo == TipoFalha.HTTP_402) {
+            listOf(
+                chaveCooldown(c),
+                chaveCooldownProvedor(c),
+            )
+        } else {
+            listOf(chaveCooldown(c))
+        }
         chaves.forEach { chave ->
             cooldownAteMs.merge(
                 chave, agoraMs + duracao,
@@ -575,6 +637,81 @@ object ReiKiloClient {
                 }
             }
         }
+    }
+
+    /**
+     * Seam minimo SO pra teste (provedor falso):
+     * null em producao, caminho feliz/whitelist/
+     * endpoints reais intactos. Quando setado,
+     * post/postStreaming (ja depois da whitelist)
+     * usam esta resposta em vez da rede, mas o
+     * tratamento de codigo/cooldown/Retry-After
+     * continua sendo o de verdade. Quem seta tem
+     * que voltar pra null no teardown do teste.
+     */
+    internal data class RespostaTransporteTeste(
+        val code: Int,
+        val texto: String? = null,
+        val retryAfter: String? = null,
+    )
+
+    @Volatile
+    internal var transporteTeste:
+        ((Candidato, Boolean) ->
+            RespostaTransporteTeste)? = null
+
+    private suspend fun tentativaTransporteTeste(
+        candidato: Candidato,
+        stream: Boolean,
+        onPartial: ((String) -> Unit)?,
+    ): Tentativa? {
+        val transporte = transporteTeste
+            ?: return null
+        val resp = transporte(candidato, stream)
+        val cancelado =
+            currentCoroutineContext().job.isCancelled
+        if (resp.code != 200) {
+            if (!cancelado) {
+                registrarCooldown(
+                    candidato, tipoHttp(resp.code),
+                    retryAfterMs = if (
+                        resp.code == 429 ||
+                        resp.code == 403
+                    ) {
+                        parseRetryAfterMs(
+                            resp.retryAfter,
+                        )
+                    } else {
+                        null
+                    },
+                )
+            }
+            return Tentativa(
+                candidato, null,
+                motivoHttp(resp.code),
+                tipo = tipoHttp(resp.code),
+            )
+        }
+        val texto = sanitize(resp.texto.orEmpty())
+            ?.takeIf { textoFinalValido(it) }
+        if (texto == null) {
+            if (!cancelado) {
+                registrarCooldown(
+                    candidato, TipoFalha.VAZIO,
+                )
+            }
+            return Tentativa(
+                candidato, null, "vazio",
+                tipo = TipoFalha.VAZIO,
+                completo = false,
+            )
+        }
+        onPartial?.invoke(texto)
+        return Tentativa(
+            candidato, texto, "",
+            tipo = TipoFalha.VAZIO,
+            completo = true,
+        )
     }
 
     private data class Tentativa(
@@ -1193,6 +1330,9 @@ object ReiKiloClient {
                 tipo = TipoFalha.INVALIDA,
             )
         }
+        tentativaTransporteTeste(
+            candidato, stream = true, onPartial,
+        )?.let { return it }
         val model = candidato.model
         val inicio = System.currentTimeMillis()
         val connection = URL(candidato.endpoint)
@@ -1228,6 +1368,15 @@ object ReiKiloClient {
             val code = connection.responseCode
             val ttfbMs =
                 System.currentTimeMillis() - inicio
+            // Retry-After do 429/403 manda na pausa
+            // do modelo; sem header, padrao 60s.
+            // Lido tambem no 200 pra erro dentro do
+            // SSE com header nao perder a janela.
+            val retryAfterMs = parseRetryAfterMs(
+                connection.getHeaderField(
+                    "Retry-After",
+                ),
+            )
             if (code != 200) {
                 val motivo = motivoHttp(code)
                 if (!currentCoroutineContext().job
@@ -1235,6 +1384,7 @@ object ReiKiloClient {
                 ) {
                     registrarCooldown(
                         candidato, tipoHttp(code),
+                        retryAfterMs = retryAfterMs,
                     )
                 }
                 Log.i(
@@ -1382,7 +1532,10 @@ object ReiKiloClient {
                 !currentCoroutineContext().job
                     .isCancelled
             ) {
-                registrarCooldown(candidato, tipo)
+                registrarCooldown(
+                    candidato, tipo,
+                    retryAfterMs = retryAfterMs,
+                )
             }
             Log.i(
                 "ReiKilo",
@@ -1931,6 +2084,10 @@ object ReiKiloClient {
                 tipo = TipoFalha.INVALIDA,
             )
         }
+        tentativaTransporteTeste(
+            candidato, stream = false,
+            onPartial = null,
+        )?.let { return it }
         val model = candidato.model
         val inicio = System.currentTimeMillis()
         val connection = URL(candidato.endpoint)
@@ -1964,6 +2121,15 @@ object ReiKiloClient {
             val code = connection.responseCode
             val ttfbMs =
                 System.currentTimeMillis() - inicio
+            // Retry-After do 429/403 manda na pausa
+            // do modelo; sem header, padrao 60s.
+            // Lido tambem no 200 pra erro no corpo
+            // com header nao perder a janela.
+            val retryAfterMs = parseRetryAfterMs(
+                connection.getHeaderField(
+                    "Retry-After",
+                ),
+            )
             if (code != 200) {
                 // 429/402/400/404 e qualquer nao-200:
                 // falha do candidato, corrida assume.
@@ -1974,6 +2140,7 @@ object ReiKiloClient {
                 ) {
                     registrarCooldown(
                         candidato, tipoHttp(code),
+                        retryAfterMs = retryAfterMs,
                     )
                 }
                 Log.i(
@@ -2007,6 +2174,7 @@ object ReiKiloClient {
             ) {
                 registrarCooldown(
                     candidato, parsed.tipo,
+                    retryAfterMs = retryAfterMs,
                 )
             }
             Log.i(

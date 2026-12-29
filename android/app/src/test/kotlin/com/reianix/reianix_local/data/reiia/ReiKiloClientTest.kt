@@ -1,10 +1,18 @@
 package com.reianix.reianix_local.data.reiia
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +26,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ReiKiloClientTest {
+
+    // Cooldown e seam de transporte sao estado
+    // global do object: limpa antes e depois pra
+    // um teste nao pausar o provedor do outro.
+    @Before
+    fun limparEstadoGlobal() {
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.transporteTeste = null
+    }
+
+    @After
+    fun limparEstadoGlobalDepois() {
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.transporteTeste = null
+    }
 
     @Test
     fun pedidoLevaSoSistemaEPerguntaAtual() {
@@ -417,6 +440,19 @@ class ReiKiloClientTest {
                 c[1], agora + 61_000L,
             ),
         )
+        // 402 agora e 30min do provedor inteiro:
+        // aos 601s (onde antes liberava) segue fora.
+        assertEquals(
+            1_800_000L,
+            ReiKiloClient.duracaoCooldownMs(
+                ReiKiloClient.TipoFalha.HTTP_402,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[1], agora + 601_000L,
+            ),
+        )
         val livres = ReiKiloClient
             .candidatosDisponiveis(c, agora + 1)
         assertFalse(livres.contains(c[0]))
@@ -484,11 +520,13 @@ class ReiKiloClientTest {
         )
     }
 
-    // B8/QA B3: cooldown max(atual, novo) so
-    // no modelo que falhou (reserva do mesmo
-    // provedor livre), curto em
-    // 400/404/vazio/erro, cancelado nao
-    // registra e 402/429 nunca furados.
+    // B8/QA B3: cooldown max(atual, novo), curto
+    // em 400/404/vazio/erro, cancelado nao
+    // registra e 402/429 nunca furados. Mudanca
+    // 429/402: o 402 virou excecao ao "so modelo"
+    // do QA B3 e pausa o provedor inteiro por
+    // 30min (cota gratis acabou, nunca pagar);
+    // 429/403 seguem so no modelo.
     @Test
     fun cooldownMaxProvedorECurto() {
         ReiKiloClient.limparCooldowns()
@@ -508,17 +546,31 @@ class ReiKiloClientTest {
                 c[0], agora + 61_000L,
             ),
         )
-        // QA B3: cooldown so do modelo que
-        // falhou; reserva do mesmo provedor
-        // continua livre (perdedor nao derruba).
+        // 402 num modelo bloqueia os outros
+        // modelos do MESMO provedor (reserva do
+        // Kilo fora junto), mas nao os outros
+        // provedores da corrida.
         val outroKilo = c.first {
             it.provedor == "Kilo" && it != c[0]
         }
-        assertFalse(
+        assertTrue(
             ReiKiloClient.emCooldown(outroKilo, agora + 1),
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                outroKilo, agora + 29 * 60_000L,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(
+                outroKilo, agora + 31 * 60_000L,
+            ),
         )
         assertFalse(
             ReiKiloClient.emCooldown(c[1], agora + 1),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(c[2], agora + 1),
         )
         // OVH 429 fica no modelo, nao no provedor.
         ReiKiloClient.limparCooldowns()
@@ -1104,5 +1156,276 @@ class ReiKiloClientTest {
         assertTrue(conteudo.contains("sem violencia"))
         assertTrue(conteudo.contains("Card Final"))
         assertTrue(conteudo.contains("trecho omitido"))
+    }
+
+    // Retry-After: parser puro (segundos/data
+    // HTTP, clamp 5s..15min) e pausa do modelo
+    // 429/403; sem header mantem 60s e header
+    // curto nunca encurta o 402 de 30min.
+    @Test
+    fun retryAfterParserECooldown() {
+        val agora = 1_700_000_000_000L
+        assertNull(ReiKiloClient.parseRetryAfterMs(null, agora))
+        assertNull(ReiKiloClient.parseRetryAfterMs("  ", agora))
+        assertNull(
+            ReiKiloClient.parseRetryAfterMs("logo", agora),
+        )
+        assertEquals(
+            120_000L,
+            ReiKiloClient.parseRetryAfterMs("120", agora),
+        )
+        assertEquals(
+            5_000L,
+            ReiKiloClient.parseRetryAfterMs("1", agora),
+        )
+        assertEquals(
+            900_000L,
+            ReiKiloClient.parseRetryAfterMs("99999", agora),
+        )
+        val formato = SimpleDateFormat(
+            "EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US,
+        ).apply {
+            timeZone = TimeZone.getTimeZone("GMT")
+        }
+        assertEquals(
+            120_000L,
+            ReiKiloClient.parseRetryAfterMs(
+                formato.format(Date(agora + 120_000L)),
+                agora,
+            ),
+        )
+        assertEquals(
+            5_000L,
+            ReiKiloClient.parseRetryAfterMs(
+                formato.format(Date(agora - 60_000L)),
+                agora,
+            ),
+        )
+        val c = ReiKiloClient.candidatosParaCorrida(
+            retry = false, ovhIndice = 0,
+        )
+        // 429 com Retry-After 120: pausado aos 61s
+        // (onde o padrao ja liberava), livre aos
+        // 121s, e so naquele modelo.
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_429,
+            agora, retryAfterMs = 120_000L,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 61_000L,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 121_000L,
+            ),
+        )
+        val outroKilo = c.first {
+            it.provedor == "Kilo" && it != c[0]
+        }
+        assertFalse(
+            ReiKiloClient.emCooldown(outroKilo, agora + 1),
+        )
+        // Sem header: padrao de 60s continua.
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_429, agora,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 59_000L,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 61_000L,
+            ),
+        )
+        // 403 respeita Retry-After igual ao 429.
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_403,
+            agora, retryAfterMs = 120_000L,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 61_000L,
+            ),
+        )
+        // 402 ignora Retry-After curto: 30min manda.
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.registrarCooldown(
+            c[0], ReiKiloClient.TipoFalha.HTTP_402,
+            agora, retryAfterMs = 5_000L,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                c[0], agora + 121_000L,
+            ),
+        )
+    }
+
+    // Provedor falso, todos 429 com Retry-After
+    // 120: turno falha honesto, nenhum modelo
+    // pausado e repetido no retry (contagem de
+    // chamadas sem duplicata) e a pausa segue o
+    // header, nao os 60s padrao.
+    @Test
+    fun falsoTodos429NaoRepetePausado() {
+        val chamadas =
+            ConcurrentLinkedQueue<ReiKiloClient.Candidato>()
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            chamadas.add(candidato)
+            ReiKiloClient.RespostaTransporteTeste(
+                code = 429, retryAfter = "120",
+            )
+        }
+        val resposta = runBlocking {
+            ReiKiloClient.ask("o que e isekai?")
+        }
+        assertNull(resposta)
+        assertTrue(chamadas.isNotEmpty())
+        val chaves = chamadas.map {
+            it.provedor + "|" + it.model
+        }
+        assertEquals(
+            "modelo pausado repetido: $chaves",
+            chaves.size, chaves.distinct().size,
+        )
+        assertEquals(
+            setOf("Kilo", "BlockRun", "OVHcloud"),
+            chamadas.map { it.provedor }.toSet(),
+        )
+        val agora = System.currentTimeMillis()
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                chamadas.first(), agora + 61_000L,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(
+                chamadas.first(), agora + 121_000L,
+            ),
+        )
+    }
+
+    // Provedor falso, todos 402: os tres
+    // provedores sao chamados na primeira
+    // corrida, o retry nao chama ninguem de novo
+    // (provedor inteiro fora por 30min) e nenhum
+    // candidato fica disponivel depois.
+    @Test
+    fun falsoTodos402ProvedorInteiroFora() {
+        val chamadas =
+            ConcurrentLinkedQueue<ReiKiloClient.Candidato>()
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            chamadas.add(candidato)
+            ReiKiloClient.RespostaTransporteTeste(
+                code = 402,
+            )
+        }
+        val resposta = runBlocking {
+            ReiKiloClient.ask("o que e isekai?")
+        }
+        assertNull(resposta)
+        assertEquals(
+            setOf("Kilo", "BlockRun", "OVHcloud"),
+            chamadas.map { it.provedor }.toSet(),
+        )
+        // So os 6 que cabem na primeira corrida;
+        // retry vazio = sem martelar o 402.
+        assertEquals(6, chamadas.size)
+        val chaves = chamadas.map {
+            it.provedor + "|" + it.model
+        }
+        assertEquals(chaves.size, chaves.distinct().size)
+        assertTrue(
+            ReiKiloClient.candidatosDisponiveis(
+                ReiKiloClient.candidatosParaCorrida(
+                    retry = true, ovhIndice = 0,
+                ),
+            ).isEmpty(),
+        )
+    }
+
+    // Mistura no streaming: Kilo 402 (provedor
+    // inteiro fora), BlockRun 429 (so o modelo)
+    // e OVHcloud responde e vence.
+    @Test
+    fun falsoMistura402429SucessoVence() {
+        val chamadas =
+            ConcurrentLinkedQueue<ReiKiloClient.Candidato>()
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            chamadas.add(candidato)
+            when (candidato.provedor) {
+                ReiKiloClient.PROVEDOR_KILO ->
+                    ReiKiloClient.RespostaTransporteTeste(
+                        code = 402,
+                    )
+                ReiKiloClient.PROVEDOR_BLOCKRUN ->
+                    ReiKiloClient.RespostaTransporteTeste(
+                        code = 429, retryAfter = "120",
+                    )
+                else -> {
+                    // Segura o vencedor um instante
+                    // pra frente falhar antes dele.
+                    Thread.sleep(50L)
+                    ReiKiloClient.RespostaTransporteTeste(
+                        code = 200,
+                        texto = "Horimiya é um romance " +
+                            "leve e bonito, vale " +
+                            "muito assistir.",
+                    )
+                }
+            }
+        }
+        val parciais = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "indica um romance leve?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.contains("Horimiya") == true,
+        )
+        assertTrue(
+            chamadas.any {
+                it.provedor == ReiKiloClient.PROVEDOR_KILO
+            },
+        )
+        assertTrue(
+            chamadas.any {
+                it.provedor ==
+                    ReiKiloClient.PROVEDOR_BLOCKRUN
+            },
+        )
+        assertTrue(
+            chamadas.any {
+                it.provedor == ReiKiloClient.PROVEDOR_OVH
+            },
+        )
+        // Kilo: modelo nunca chamado segue pausado
+        // pelo 402 do provedor.
+        val kiloNaoChamado = ReiKiloClient.Candidato(
+            ReiKiloClient.PROVEDOR_KILO,
+            ReiKiloClient.ENDPOINT_KILO,
+            ReiKiloClient.MODELS[3], 0L,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(kiloNaoChamado),
+        )
+        // BlockRun: 429 e so do modelo chamado, a
+        // reserva minimax continua livre.
+        val blockReserva = ReiKiloClient.Candidato(
+            ReiKiloClient.PROVEDOR_BLOCKRUN,
+            ReiKiloClient.ENDPOINT_BLOCKRUN,
+            ReiKiloClient.BLOCKRUN_MODELS[3], 0L,
+        )
+        assertFalse(
+            ReiKiloClient.emCooldown(blockReserva),
+        )
     }
 }
