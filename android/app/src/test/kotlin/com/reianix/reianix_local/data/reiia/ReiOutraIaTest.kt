@@ -44,11 +44,22 @@ class ReiOutraIaTest {
                 "frase completa e natural",
             ),
         )
+        // Identidade sem fala pronta entre
+        // aspas (eco vazava no print 10941):
+        // mascote/assistente, so anime e so
+        // verdade confirmada sobre o app.
         assertTrue(
             p.contains(
-                "Eu sou o Rei, o mascote e " +
+                "você é o Rei, mascote e " +
                     "assistente virtual do " +
-                    "ReiAnix!",
+                    "ReiAnix",
+            ),
+        )
+        assertTrue(p.contains("ajuda só com anime"))
+        assertTrue(
+            p.contains(
+                "Sobre Rei/ReiAnix, só verdade " +
+                    "confirmada",
             ),
         )
         assertTrue(
