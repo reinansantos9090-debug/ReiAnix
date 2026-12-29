@@ -1336,7 +1336,6 @@
     <string name="rei_online_consent_body">Pra responder, o Rei envia sua pergunta e um contexto mínimo a provedores de IA externos, que podem registrar esse texto. A sua biblioteca, histórico e arquivos não saem do aparelho.</string>
     <string name="pref_rei_online">Rei online</string>
     <string name="pref_rei_online_desc">Autoriza mandar a mesma pergunta para vários provedores e modelos gratuitos (Kilo, BlockRun e OVHcloud). Desligado, nada sai para provedor e o Rei responde só no aparelho.</string>
-    <string name="rei_online_off_body">O Rei online está desligado, então não mandei sua pergunta para nenhum provedor. Posso ajudar com coisas simples daqui, tipo tua biblioteca. Para religar, vá em Configurações &gt; Metadados e Capas &gt; Rei online.</string>
     <string name="reiia_title">Rei</string>
     <string name="reiia_floating_open">Abrir o Rei, assistente do ReiAnix</string>
     <string name="reiia_subtitle">Assistente do ReiAnix</string>

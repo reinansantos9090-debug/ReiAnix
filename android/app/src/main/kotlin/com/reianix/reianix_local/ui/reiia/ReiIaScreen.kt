@@ -330,11 +330,21 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         scope.async(Dispatchers.Default) {
         val deps = ReiAnixAppDependencies.from(context)
         ReiIaBrain(
-            AiLibraryGateway(
-                deps,
-                presentation = { viewModel.libraryPresentationState.value },
-                continueWatching = { viewModel.continueWatching.value },
-            ),
+            // Desligado/recusado: Rei local de
+            // verdade, gateway externo nem chama
+            // (nada sai do aparelho). Ligado e
+            // consentido, delega tudo igual.
+            ReiIaGatewaySomenteLocal(
+                AiLibraryGateway(
+                    deps,
+                    presentation = { viewModel.libraryPresentationState.value },
+                    continueWatching = { viewModel.continueWatching.value },
+                ),
+            ) {
+                ReiOnlineConsent.podeEnviar(
+                    context.applicationContext,
+                )
+            },
             ReiIaKnowledge(context.applicationContext),
             // Kilo (Reinan 2026-12-27): online responde
             // tudo como Rei, direto do celular, sem
