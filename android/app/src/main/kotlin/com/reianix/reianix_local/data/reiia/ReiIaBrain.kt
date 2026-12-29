@@ -7811,6 +7811,37 @@ class ReiIaBrain(
                 } else {
                     ""
                 }
+            // Recomendacao repetida varia o
+            // conjunto (print 10971 x Nyx):
+            // titulos ja mostrados vao nomeados
+            // na instrucao, nao so "nao repita"
+            // generico que o modelo ignorava.
+            val titulosJaMostrados = (
+                session.context.shownTitles +
+                    session.history
+                        .filter { !it.fromUser }
+                        .flatMap { it.cards }
+                        .map { it.title }
+                ).map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinctBy { normalizeInformal(it) }
+                .takeLast(24)
+            val evitarRepetidos = if (
+                recomendacaoDireta &&
+                titulosJaMostrados.isNotEmpty()
+            ) {
+                " Titulos ja mostrados nesta " +
+                    "conversa, nao repita nenhum " +
+                    "deles havendo outro bom do " +
+                    "genero pedido: " +
+                    titulosJaMostrados
+                        .joinToString(" | ") +
+                    " fim dos ja mostrados. " +
+                    "Varie o conjunto com outros " +
+                    "titulos bons do mesmo genero."
+            } else {
+                ""
+            }
             val instrucaoDireta = when {
                 comparacaoDireta ->
                     "Responda direto como Rei, " +
@@ -7910,7 +7941,7 @@ class ReiIaBrain(
                         "ou status e nao " +
                         "afirme que pesquisou em " +
                         "fonte nenhuma." +
-                        semViolencia
+                        semViolencia + evitarRepetidos
                 }
             }
             val respostaDireta = withTimeoutOrNull(
@@ -8004,6 +8035,47 @@ class ReiIaBrain(
                         focusTitle = focoDireto,
                         context = session.context
                             .copy(
+                                intent = if (
+                                    recomendacaoDireta
+                                ) {
+                                    "recommend"
+                                } else {
+                                    session.context.intent
+                                },
+                                genre = if (
+                                    recomendacaoDireta
+                                ) {
+                                    genreOf(qNormFontes)
+                                        ?: session.context.genre
+                                } else {
+                                    session.context.genre
+                                },
+                                lastQuantity = if (
+                                    recomendacaoDireta
+                                ) {
+                                    quantidadeDireta
+                                } else {
+                                    session.context
+                                        .lastQuantity
+                                },
+                                shownTitles = (
+                                    session.context
+                                        .shownTitles +
+                                        placeholders.map {
+                                            it.title
+                                        }
+                                    ).map { it.trim() }
+                                    .filter {
+                                        it.isNotBlank()
+                                    }
+                                    .distinctBy {
+                                        normalizeInformal(it)
+                                    }
+                                    .takeLast(32),
+                                excludeShownNext =
+                                    recomendacaoDireta ||
+                                        session.context
+                                            .excludeShownNext,
                                 pendingSlot = null,
                                 fallbackStreak = 0,
                                 pendingRequest =
@@ -50232,6 +50304,11 @@ class ReiIaBrain(
                         cards.mapNotNull { it.aniListId }).distinct().takeLast(64),
                     shownLocalIds = (session.context.shownLocalIds +
                         cards.map { it.animeId }.filter { it > 0 }).distinct().takeLast(64),
+                    shownTitles = (session.context.shownTitles +
+                        cards.map { it.title }).map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinctBy { normalizeInformal(it) }
+                        .takeLast(32),
                     excludeShownNext = false, pendingSlot = null, fallbackStreak = 0,
                     // pAX: recomendacao simples apaga
                     // pares velhos (retorno de pares

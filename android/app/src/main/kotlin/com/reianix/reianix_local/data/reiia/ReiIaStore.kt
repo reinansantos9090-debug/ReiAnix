@@ -903,6 +903,9 @@ class ReiIaStore(context: Context) {
         .put("pendingQuantity", c.pendingQuantity ?: 0)
         .put("shownAniListIds", JSONArray(c.shownAniListIds.takeLast(64)))
         .put("shownLocalIds", JSONArray(c.shownLocalIds.takeLast(64)))
+        .put("shownTitles", JSONArray(
+            c.shownTitles.takeLast(32).map { it.take(80) },
+        ))
         .put("avoidGenres", JSONArray(c.avoidGenres.take(8)))
         .put("communityKind", c.communityKind ?: "")
         .put("communityTitle", c.communityTitle?.take(80) ?: "")
@@ -955,6 +958,10 @@ class ReiIaStore(context: Context) {
             pendingQuantity = qty("pendingQuantity"),
             shownAniListIds = parseStrings(json.optJSONArray("shownAniListIds")).mapNotNull { it.toIntOrNull() }.takeLast(64),
             shownLocalIds = parseStrings(json.optJSONArray("shownLocalIds")).mapNotNull { it.toLongOrNull() }.takeLast(64),
+            shownTitles = parseStrings(json.optJSONArray("shownTitles"))
+                .map { it.take(80).trim() }
+                .filter { it.isNotBlank() }
+                .distinct().takeLast(32),
             avoidGenres = parseStrings(json.optJSONArray("avoidGenres")).filter { it in genres }.take(8),
             communityKind = json.optString("communityKind")
                 .takeIf { it in setOf("nota", "review", "forum", "feed", "episodio", "geral", "comentarios") },

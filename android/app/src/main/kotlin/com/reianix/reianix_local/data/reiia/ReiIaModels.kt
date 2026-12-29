@@ -33,6 +33,11 @@ data class ReiConversationContext(
     val pendingQuantity: Int? = null,
     val shownAniListIds: List<Int> = emptyList(),
     val shownLocalIds: List<Long> = emptyList(),
+    /** Titulos ja mostrados em recomendacao
+     * (caminho direto nao tem id antes do
+     * enrich): pedido repetido varia o
+     * conjunto em vez de repetir os mesmos. */
+    val shownTitles: List<String> = emptyList(),
     val excludeShownNext: Boolean = false,
     val avoidGenres: List<String> = emptyList(),
     /** Comunidade AniList: subtipo (nota/review/forum/feed/episodio),
