@@ -6357,7 +6357,7 @@ class ReiIaBrainHarnessTest {
             val gw = FakeGateway()
             val r = ask(gw, "sim ou não, sem explicar: Steins;Gate é bom?")
             assertTrue("E04 so sim/nao [${r.text}]",
-                r.text.trim() == "É excelente.")
+                r.text.trim() == "Sim.")
         }
         run { // E05
             val gw = FakeGateway(); var s = ReiIaSession()
