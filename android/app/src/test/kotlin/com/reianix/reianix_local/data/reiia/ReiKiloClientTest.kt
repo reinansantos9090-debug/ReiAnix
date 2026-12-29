@@ -1292,6 +1292,67 @@ class ReiKiloClientTest {
         assertNull(ReiKiloClient.lastFailureReason)
     }
 
+    // Opiniao valida nao morre por
+    // metafora de livro, titulo em ingles
+    // nem parcial longo sem palavra-funcao.
+    @Test
+    fun opiniaoValidaNaoDescartadaPorGate() {
+        val casos = listOf(
+            "É bom, sim. **Witch Hat " +
+                "Atelier** parece um livro " +
+                "ilustrado, e posso te ajudar " +
+                "com esse livro se quiser " +
+                "começar.",
+            "É bom, sim, e o ReiAnix tem " +
+                "na biblioteca esse clima de " +
+                "livro ilustrado de **Witch " +
+                "Hat Atelier**.",
+            "**Witch Hat Atelier**, the art " +
+                "of magic in cores vivas, " +
+                "encanta pelo visual " +
+                "caprichado e ritmo calmo.",
+        )
+        for (resposta in casos) {
+            assertTrue(
+                resposta,
+                ReiKiloClient.textoFinalValido(
+                    resposta,
+                    "Witch Hat Atelier é bom?",
+                ),
+            )
+        }
+        assertTrue(
+            ReiKiloClient.parcialValido(
+                "**Witch Hat Atelier** " +
+                    "encanta pelo visual " +
+                    "caprichado, ritmo calmo, " +
+                    "personagens cativantes",
+                "Witch Hat Atelier é bom?",
+            ),
+        )
+        // Identidade nao e factual curto.
+        assertEquals(
+            650,
+            ReiKiloClient.tetoTokensCorrida(
+                "quem é você quem criou voce?",
+            ),
+        )
+        // Content em array de partes vale.
+        assertEquals(
+            "É bom, sim, arte linda e " +
+                "magia criativa que prende.",
+            ReiKiloClient.parseContent(
+                "{\"choices\":[{\"message\":" +
+                    "{\"content\":[{\"type\":" +
+                    "\"text\",\"text\":\"É " +
+                    "bom, sim, arte linda e " +
+                    "magia criativa que " +
+                    "prende.\"}]}}]}",
+                "Witch Hat Atelier é bom?",
+            ),
+        )
+    }
+
     // Frente falhando/descartando em
     // perguntas diferentes: proximo
     // modelo ganha, streaming e ask.

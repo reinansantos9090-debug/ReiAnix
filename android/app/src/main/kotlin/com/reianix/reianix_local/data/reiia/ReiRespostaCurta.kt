@@ -405,6 +405,20 @@ object ReiRespostaCurta {
             precisaExplicacao(pergunta)
         ) return false
         val q = norm(pergunta)
+        // Identidade nao e factual de 1
+        // frase (print 10961): teto padrao
+        // e temperatura natural pra fala
+        // media completa. Criador de anime
+        // ("quem criou Witch...") segue
+        // factual.
+        if (listOf(
+                "quem e voce", "quem voce e",
+                "quem criou voce",
+                "quem te criou", "quem fez voce",
+                "quem e o rei", "se apresenta",
+                "me apresenta",
+            ).any { it in q }
+        ) return false
         if (Regex(
                 "\\b(vale a pena|e bom|e boa|" +
                     "recomenda\\w*|indica\\w*|" +

@@ -1263,8 +1263,12 @@ object ReiKiloClient {
                             // descartado, proximo larga.
                             // Se era o vencedor, morre e
                             // o retry chama não tentado.
+                            // Planejamento cru mata;
+                            // meta removivel e apagada
+                            // pelo sanitize e nao mata
+                            // opiniao valida.
                             val vazou =
-                                vazamentoMeta(
+                                vazamentoPlanejamento(
                                     evento.texto,
                                 ) ||
                                     vazamentoMeta(limpo)
@@ -1276,6 +1280,10 @@ object ReiKiloClient {
                                         clean, limpo,
                                     )
                             if (vazou || capacidadeFalsa) {
+                                registrarCooldown(
+                                    evento.candidato,
+                                    TipoFalha.INVALIDA,
+                                )
                                 falharamStream +=
                                     chaveCooldown(
                                         evento.candidato,
@@ -1294,6 +1302,15 @@ object ReiKiloClient {
                                                 "falsa sobre " +
                                                 "Rei/ReiAnix"
                                         }
+                                    if (reservaParcial ==
+                                        null
+                                    ) {
+                                        reservaParcial =
+                                            reservaParcialValida(
+                                                parcialVencedor,
+                                                pergunta = clean,
+                                            )
+                                    }
                                     parcialVencedor = ""
                                     vencedorMorreu = true
                                 } else if (
@@ -1376,6 +1393,15 @@ object ReiKiloClient {
                                             .provedor +
                                         ": resposta " +
                                         "rejeitada"
+                                    if (reservaParcial ==
+                                        null
+                                    ) {
+                                        reservaParcial =
+                                            reservaParcialValida(
+                                                parcialVencedor,
+                                                pergunta = clean,
+                                            )
+                                    }
                                     parcialVencedor = ""
                                     vencedorMorreu = true
                                 }
@@ -1430,6 +1456,20 @@ object ReiKiloClient {
                                             true
                                     }
                                 }
+                            } else if (
+                                vencedor != null &&
+                                (evento.texto
+                                    .isNullOrBlank() ||
+                                    !evento.completo ||
+                                    !textoFinalValido(
+                                        evento.texto,
+                                        clean,
+                                    ))
+                            ) {
+                                falharamStream +=
+                                    chaveCooldown(
+                                        evento.candidato,
+                                    )
                             } else if (
                                 vencedor == null
                             ) {
@@ -2671,7 +2711,11 @@ object ReiKiloClient {
         val root = runCatching { JSONObject(body) }
             .getOrNull()
         if (root != null) {
-            if (root.has("error") &&
+            val temChoices = root
+                .optJSONArray("choices")
+                ?.optJSONObject(0) != null
+            if (!temChoices &&
+                root.has("error") &&
                 !root.isNull("error")
             ) {
                 val erroObj = root.opt("error")
@@ -2706,8 +2750,27 @@ object ReiKiloClient {
             if (message != null &&
                 !message.isNull("content")
             ) {
-                val content = message.opt("content")
-                if (content !is String) {
+                val bruto = message.opt("content")
+                val content = when (bruto) {
+                    is String -> bruto
+                    is org.json.JSONArray -> {
+                        val partes = mutableListOf<String>()
+                        for (i in 0 until bruto.length()) {
+                            val parte = bruto.opt(i)
+                            when (parte) {
+                                is String -> partes += parte
+                                is JSONObject ->
+                                    (parte.opt("text")
+                                        as? String)?.let {
+                                        partes += it
+                                    }
+                            }
+                        }
+                        partes.joinToString("")
+                    }
+                    else -> null
+                }
+                if (content == null) {
                     return ResultadoParse(
                         null,
                         "content não textual",
@@ -2752,6 +2815,21 @@ object ReiKiloClient {
                         TipoFalha.INVALIDA
                     },
                 )
+            }
+            val textoChoice = first
+                ?.opt("text") as? String
+            if (!textoChoice.isNullOrBlank()) {
+                val texto = sanitize(
+                    textoChoice, teto = teto,
+                )?.takeIf {
+                    textoFinalValido(it, pergunta)
+                }
+                if (texto != null) {
+                    return ResultadoParse(
+                        texto, "", completo = true,
+                        tipo = TipoFalha.VAZIO,
+                    )
+                }
             }
             return ResultadoParse(
                 null, "resposta vazia",
@@ -2889,18 +2967,27 @@ object ReiKiloClient {
      * de resposta em portugues não dispara
      * porque o portugues esta presente. */
     fun inglesObvio(texto: String): Boolean {
-        val palavras = palavrasDe(texto)
+        // Titulo em negrito nao e idioma da
+        // resposta: "the/of/in" do titulo
+        // nao descarta opiniao em portugues.
+        val semTitulo = texto.replace(
+            Regex("\\*\\*[^*]+\\*\\*"), " ",
+        )
+        val palavras = palavrasDe(semTitulo)
         val ingles = palavras.count {
             it in palavrasIngles
         }
-        return ingles >= 3 && !sinalPortugues(texto)
+        return ingles >= 3 &&
+            !sinalPortugues(semTitulo)
     }
 
 
     /** Vazamento meta do provedor (instrucao
      * interna em ingles vazando na resposta):
      * nunca e fala do Rei. */
-    fun vazamentoMeta(texto: String?): Boolean {
+    fun vazamentoPlanejamento(
+        texto: String?,
+    ): Boolean {
         val t = texto.orEmpty()
         // Planejamento vazado (print 10941):
         // modelo de raciocinio despejou o rascunho
@@ -2931,6 +3018,14 @@ object ReiKiloClient {
                     "thinking process|chain of thought)",
             ).containsMatchIn(t)
         ) {
+            return true
+        }
+        return false
+    }
+
+    fun vazamentoMeta(texto: String?): Boolean {
+        val t = texto.orEmpty()
+        if (vazamentoPlanejamento(t)) {
             return true
         }
         return Regex(
@@ -3045,9 +3140,12 @@ object ReiKiloClient {
                             "nada de)\\b[^.!?]*$",
                     ).containsMatchIn(antes)
                 }
-        val termoFalso = termos.firstOrNull {
+        val termosAfirmados = termos.filter {
             afirmado(it)
-        } ?: return false
+        }
+        if (termosAfirmados.isEmpty()) {
+            return false
+        }
         val q = ReiRespostaCurta.norm(
             pergunta?.let {
                 ReiRespostaCurta
@@ -3070,7 +3168,29 @@ object ReiKiloClient {
         val clausulas = t.split(
             Regex("[.!?;\\n]+"),
         ).filter { it.isNotBlank() }
-        fun atribuido(clausula: String): Boolean {
+        fun atribuido(
+            clausula: String,
+            termoFalso: String,
+        ): Boolean {
+            // Metafora/obra nao e funcao:
+            // "clima de livro", "livro
+            // original/ilustrado", "esse
+            // livro" em opiniao nao descarta.
+            if (Regex(
+                    "\\b(clima de|parece|como " +
+                        "um|como uma|jeito de|" +
+                        "ar de)\\b[^.!?]{0,24}" +
+                        "\\b$termoFalso\\b",
+                ).containsMatchIn(clausula) ||
+                Regex(
+                    "\\b(esse|este|livro " +
+                        "original|livro " +
+                        "ilustrado)\\b",
+                ).containsMatchIn(clausula) &&
+                termoFalso in listOf(
+                    "livros?", "jogos?",
+                )
+            ) return false
             if (!Regex("\\b$termoFalso\\b")
                     .containsMatchIn(clausula)
             ) return false
@@ -3108,7 +3228,12 @@ object ReiKiloClient {
             ) return true
             return false
         }
-        if (clausulas.any { atribuido(it) }) {
+        if (termosAfirmados.any { termo ->
+                clausulas.any {
+                    atribuido(it, termo)
+                }
+            }
+        ) {
             return true
         }
         if (usuarioPediuTema) return false
@@ -3130,8 +3255,10 @@ object ReiKiloClient {
         ).any { it in q }
         if (!perguntaSobreRei) return false
         return clausulas.any { clausula ->
-            Regex("\\b$termoFalso\\b")
-                .containsMatchIn(clausula) &&
+            termosAfirmados.any { termo ->
+                Regex("\\b$termo\\b")
+                    .containsMatchIn(clausula)
+            } &&
                 Regex(
                     "^\\s*(tem|sim|consigo|" +
                         "posso|oferece|permite|" +
@@ -3315,9 +3442,15 @@ object ReiKiloClient {
             limpo.count { it.isLetter() } < 5 ||
             !textoFinalValido(limpo, pergunta)
         ) return false
-        // Tamanho não prova idioma: planejamento
-        // longo em ingles não vence (print 10941).
-        return sinalPortugues(limpo)
+        // Sinal de portugues vence; texto
+        // longo sem ingles obvio tambem
+        // (titulo em ingles + corpo PT sem
+        // palavra-funcao da lista nao trava).
+        // Planejamento em ingles cai no
+        // vazamento/ingles obvio acima.
+        return sinalPortugues(limpo) ||
+            (limpo.length >= 80 &&
+                !inglesObvio(limpo))
     }
 
     /**
