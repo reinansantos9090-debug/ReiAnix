@@ -7760,176 +7760,35 @@ class ReiIaBrain(
      * mas quem escreve a resposta e sempre o Kilo.
      * Se o Kilo falhar, nao finge com template
      * local: avisa a falha e arma o retry. */
-    private suspend fun kiloRespondeTudoOnline(
+    private data class KiloDiretoResultado(
+        val reply: ReiIaReply?,
+        val falhouEmMs: Long?,
+        val pausaTotal: Boolean,
+    )
+
+    // Quebra anti-DEX (gate 240): ramo direto
+    // modelo-primeiro extraido verbatim de
+    // kiloRespondeTudoOnline.
+    private suspend fun kiloTurnoDireto(
         rawQuestion: String,
-        personality: ReiIaPersonality,
         session: ReiIaSession,
-        memories: List<String>,
-        memoryEnabled: Boolean,
-    ): ReiIaReply {
-        // Multi-pergunta numerada: segmenta
-        // antes do turno, ferramenta por item
-        // e UMA chamada ao provedor respondendo
-        // todas na ordem (print: respondeu so
-        // seinen e nada a ver).
-        val itensNumerados = ReiRespostaCurta
-            .segmentarTodas(rawQuestion)
-        if (itensNumerados.size >= 2) {
-            return multiNumeradaOnline(
-                itensNumerados, personality,
-                session, memories, memoryEnabled,
-            )
-        }
-        // Multi-clausula com acao (QA 10829):
-        // "favorita X e recomenda romance"
-        // prepara a acao LOCAL com botao real
-        // anexado a resposta final; provedor
-        // nunca alega "preparei, confirma" sem
-        // botao. Acao negada na clausula nao
-        // prepara e a alegacao sai do texto.
-        val qNormMulti = normalizeInformal(
-            rawQuestion,
-        )
-        val clausulaAcaoMulti =
-            if (ReiAcao.ehMultiPedido(qNormMulti)) {
-                ReiAcao.clausulaAcao(qNormMulti)
-            } else {
-                null
-            }
-        val acaoMultiClausula =
-            clausulaAcaoMulti?.let { clausula ->
-                runCatching {
-                    acaoPreparadaReply(
-                        clausula, session,
-                    )
-                }.getOrNull()
-            }
-        val acaoNegadaMulti =
-            ReiAcao.ehMultiPedido(qNormMulti) &&
-                clausulaAcaoMulti == null &&
-                ReiAcao.acaoNegada(qNormMulti)
-        fun comAcaoMulti(
-            reply: ReiIaReply,
-        ): ReiIaReply =
-            comAcaoMultiTurno(
-                acaoMultiClausula, reply,
-            )
-        val inicioTurnoMs = System.currentTimeMillis()
-        // Velocidade: aquece a conexao com o Kilo
-        // enquanto a pesquisa roda, sem gastar cota.
-        if (kiloEstaOnline()) {
-            ReiKiloClient.warmUpAsync()
-        }
-        val reusoCards = cardsReusoRetry.takeIf {
-            it.isNotEmpty() &&
-                perguntaReusoRetry?.let { p ->
-                    normalizeInformal(p) ==
-                        normalizeInformal(rawQuestion)
-                } == true
-        }
-        if (reusoCards != null) {
-            cardsReusoRetry = emptyList()
-            perguntaReusoRetry = null
-        }
-        // Fonte so pedida e ordem (B4, desenho
-        // aprovado 2026-12-27) em todas as formas:
-        // so pelo / usa so o / somente / apenas.
-        // So AniList = sem Kitsu/wiki e sem fallback
-        // do gateway; so Kitsu = so Kitsu; so
-        // Wikipedia/Wikidata = so ela, zero
-        // AniList/Kitsu/outra wiki.
-        val qNormFontes = normalizeInformal(rawQuestion)
-        val fonteUnica = ReiFontes.fonteUnica(qNormFontes)
-        val soAniList =
-            fonteUnica == ReiFontes.FonteUnica.ANILIST
-        val soKitsu =
-            fonteUnica == ReiFontes.FonteUnica.KITSU
-        val soWikipedia =
-            fonteUnica == ReiFontes.FonteUnica.WIKIPEDIA
-        val soWikidata =
-            fonteUnica == ReiFontes.FonteUnica.WIKIDATA
-        val precisaWiki = precisaWikipedia(qNormFontes)
-        val pesquisaExterna =
-            ReiFontes.pesquisaExternaAnime(qNormFontes)
-        // Rota privada (rodada 3, juiz 4/Rei):
-        // biblioteca/memoria/favoritos/historico/
-        // contagem respondem LOCAL, sem provedor
-        // e sem a pergunta crua sair do aparelho.
-        val privadaTurno =
-            ReiFontes.rotaPrivada(qNormFontes)
-        // Exclusao sem X (rodada 3, Rei/QA): vale
-        // principal + fallback + extra. Sem Kitsu
-        // = zero consulta Kitsu; sem AniList =
-        // zero AniList e o principal vira Kitsu.
-        val semKitsu = ReiFontes.excluida(
-            qNormFontes, ReiFontes.FonteUnica.KITSU,
-        )
-        val semAniList = ReiFontes.excluida(
-            qNormFontes, ReiFontes.FonteUnica.ANILIST,
-        )
-        // Rodada 4 (QA): as duas excluidas = zero
-        // consulta AniList E zero Kitsu (principal,
-        // fallback e extra). Sem isto o ramo
-        // semAniList caia no Kitsu mesmo com
-        // "sem kitsu" na mesma frase.
-        val semAmbasFontes = semAniList && semKitsu
-        // Modelo primeiro + card preto (Reinan
-        // 2026-12-28, "Sim exatamente isso que
-        // eu quero"): opiniao de titulo citado
-        // e recomendacao simples respondem
-        // direto no provedor, SEM ferramenta
-        // antes (era pesquisa 7s + repescagem
-        // + provedor, e Kaguya veio sem card
-        // e com textao). O card preto nasce
-        // junto da resposta so com o titulo e
-        // a capa/identidade resolve depois no
-        // enrich da tela (corrida AniList +
-        // Kitsu + Shikimori). Direto so
-        // realmente simples (QA/Juiz): quem
-        // escolhe os titulos e o modelo;
-        // recomendacao com constraint,
-        // factual/comunidade disfarcado,
-        // negacao, capacidade, privada
-        // disfarcada, acao, fonte nomeada/
-        // exclusiva/excluida e multi
-        // continuam no caminho ferramenta
-        // atual, intacto, com filtro/
-        // rotacao/biblioteca de verdade.
-        val tituloDireto =
-            tituloCitadoOpiniao(qNormFontes)
-                ?: tituloContinuacaoCurta(
-                    qNormFontes, session,
-                )
-        val titulosComp =
-            if (tituloDireto == null) {
-                titulosComparacao(qNormFontes)
-            } else {
-                emptyList()
-            }
-        val comparacaoDireta =
-            titulosComp.size == 2
-        val titulosCompOriginais =
-            titulosComp.map {
-                tituloDaPerguntaOriginal(
-                    rawQuestion, it,
-                )
-            }
-        val recomendacaoDireta =
-            tituloDireto == null &&
-                !comparacaoDireta &&
-                recomendacaoSimplesDireta(
-                    qNormFontes,
-                )
-        // Orcamento unico do fallback (item
-        // 9): direto tentado e falho define
-        // o deadline da ferramenta e se a
-        // segunda chamada de provedor cabe.
+        reusoCards: List<AiAnimeCard>?,
+        tituloDireto: String?,
+        recomendacaoDireta: Boolean,
+        comparacaoDireta: Boolean,
+        titulosCompOriginais: List<String>,
+        privadaTurno: Boolean,
+        fonteUnica: ReiFontes.FonteUnica?,
+        semKitsu: Boolean,
+        semAniList: Boolean,
+        precisaWiki: Boolean,
+        qNormFontes: String,
+        acaoMultiClausula: ReiIaReply?,
+        acaoNegadaMulti: Boolean,
+        qNormMulti: String,
+        inicioTurnoMs: Long,
+    ): KiloDiretoResultado {
         var diretoFalhouEmMs: Long? = null
-        // Pausa total ja na 1a chamada (todos os
-        // candidatos em cooldown de limite): a
-        // 2a chamada so queimaria cota/tempo, o
-        // turno vai direto ao fallback local ou
-        // a mensagem humana com os cards.
         var diretoPausaTotal = false
         if (reusoCards == null &&
             (tituloDireto != null ||
@@ -8210,7 +8069,9 @@ class ReiIaBrain(
                 // comAcaoMulti continua
                 // limpando alegacao de acao
                 // sem botao real tambem aqui.
-                return comAcaoMulti(
+                return KiloDiretoResultado(
+                    comAcaoMultiTurno(
+                        acaoMultiClausula,
                     ReiIaReply(
                         text = respostaDireta,
                         originLabel =
@@ -8283,6 +8144,8 @@ class ReiIaBrain(
                                             .seedTitle,
                             ),
                     ),
+                    ),
+                    null, false,
                 )
             }
             // Provedor falhou no direto: cai
@@ -8316,223 +8179,30 @@ class ReiIaBrain(
             // dados/cards. No fim, o orcamento que
             // realmente sobrar decide se a
             // recuperacao rapida ainda cabe.
-        }
-        // Pedido executavel de Kitsu nao e
-        // pergunta da ficha: "voce consegue
-        // pesquisar no kitsu e recomenda?"
-        // tem que pesquisar e trazer card.
-        val perguntaFicha =
-            ReiKiloClient.perguntaDaFicha(
-                rawQuestion,
-            ) && fonteUnica == null &&
-                !precisaWiki &&
-                !pedidoKitsu(qNormFontes)
-        suspend fun ferramentaPrincipal(): ReiIaReply? =
-            ferramentaPrincipalTurno(
-                rawQuestion, personality, session,
-                memories, memoryEnabled,
-                perguntaFicha, reusoCards,
-                privadaTurno, semAmbasFontes,
-                soWikipedia, soWikidata, soKitsu,
-                soAniList, semAniList, semKitsu,
-                pesquisaExterna, precisaWiki,
-                qNormFontes, tituloDireto,
-                fonteUnica == null,
-            )
-        // Ordem do Reinan (2026-12-27, outra IA
-        // sem excecoes): AniList principal e
-        // Kitsu complementar (falha/vazio/
-        // parcial preenche vagas, e vice-versa),
-        // fonte exclusiva pedida sem fallback.
-        // Wikipedia/Wikidata SO quando precisar
-        // ou pedidas, em paralelo com a principal
-        // dentro do deadline unico de 10s desde
-        // o inicio do turno. Base fora do escopo
-        // cancelavel dos extras: extra lento
-        // nunca derruba principal nem cards.
-        // Conversa direta nao dispara busca.
-        // Pergunta da ficha do app nao
-        // precisa pesquisa principal nem
-        // ferramenta: fato conhecido
-        // responde direto pelo modelo com
-        // a ficha (print 10971: papeis/
-        // avatares gratis caiu no limite
-        // de pesquisa e virou
-        // desculpa na tela). Fonte
-        // exclusiva/wiki pedida continua
-        // valendo como ordem da pessoa.
-        val precisaPesquisa = reusoCards == null &&
-            !perguntaFicha && (
-            kiloPrecisaFerramenta(rawQuestion, session) ||
-                pedidoKitsu(qNormFontes) ||
-                tituloDireto != null ||
-                fonteUnica != null || precisaWiki ||
-                privadaTurno
-            )
-        // Deadline unico: sem direto, inicio
-        // + 10s; direto falho ganha
-        // a janela da ferramenta a partir da
-        // falha, com teto total do turno
-        // (inicio + orcamento + janela +
-        // folga do provedor tardio), nunca
-        // janela nova sem limite.
-        val deadlinePesquisaMs =
-            diretoFalhouEmMs?.let { falha ->
-                // Ferramenta pos-direto tem os
-                // mesmos 10s a partir da falha,
-                // com teto inicio+13s pra sobrar
-                // provedor na recuperacao ate
-                // inicio+18s, sem janela infinita.
-                minOf(
-                    falha + FERRAMENTA_SIMPLES_MS,
-                    inicioTurnoMs + 13_000L,
-                )
-            } ?: (inicioTurnoMs +
-                FERRAMENTA_SIMPLES_MS)
-        fun restantePesquisaMs(): Long =
-            (deadlinePesquisaMs -
-                System.currentTimeMillis())
-                .coerceAtLeast(1L)
-        var extrasFontes = ""
-        // Privada nem entra no escopo de pesquisa:
-        // extras todos barrados e timeout da base
-        // nao pode trocar a resposta local completa
-        // por instrucao generica (rodada 3).
-        var tool: ReiIaReply? = if (privadaTurno ||
-            !precisaPesquisa
-        ) {
-            ferramentaPrincipal()
-        } else {
-            supervisorScope {
-                val principal = async {
-                    ferramentaPrincipal()
-                }
-                val tituloFontes =
-                    tituloVivoConversa(session)
-                // Termo wiki (B3): explicito vence
-                // foco; autor/data extraem a obra;
-                // sem termo nem foco, wiki nao entra.
-                val termoWiki = ReiFontes.termoWiki(
-                    qNormFontes, tituloFontes,
-                )
-                // Exclusao por fonte (B3): sem
-                // Wikipedia ainda entra Wikidata e
-                // vice-versa.
-                val wikiExtra = async {
-                    if (!precisaWiki || privadaTurno ||
-                        soAniList ||
-                        soKitsu || soWikidata ||
-                        soWikipedia ||
-                        termoWiki == null ||
-                        !ReiFontes
-                            .wikipediaPermitidaItem(
-                                qNormFontes,
-                                qNormFontes,
-                            )
-                    ) {
-                        null
-                    } else {
-                        runCatching {
-                            wikiAsk?.invoke(
-                                termoWiki, "wikipedia",
-                            )
-                        }.getOrNull()
-                    }
-                }
-                val wikidataExtra = async {
-                    if (!precisaWiki || privadaTurno ||
-                        soAniList ||
-                        soKitsu || soWikipedia ||
-                        soWikidata ||
-                        termoWiki == null ||
-                        !ReiFontes
-                            .wikidataPermitidaItem(
-                                qNormFontes,
-                                qNormFontes,
-                            )
-                    ) {
-                        null
-                    } else {
-                        runCatching {
-                            wikiAsk?.invoke(
-                                termoWiki, "wikidata",
-                            )
-                        }.getOrNull()
-                    }
-                }
-                // Base preservada: principal com o
-                // tempo restante do deadline unico;
-                // timeout dela nao apaga extras ja
-                // prontos, e extra lento nao cancela
-                // a base (supervisor).
-                val base = withTimeoutOrNull(
-                    restantePesquisaMs(),
-                ) {
-                    principal.await()
-                } ?: run {
-                    principal.cancel()
-                    ReiIaReply(
-                        // Limite interno de
-                        // ferramenta nunca vira
-                        // desculpa na tela nem
-                        // instrucao pra modelo
-                        // parafrasear demora.
-                        text = "Dados de ferramenta " +
-                            "indisponiveis neste " +
-                            "turno. Responda com o " +
-                            "que voce sabe, sem " +
-                            "mencionar pesquisa, " +
-                            "demora ou limite e sem " +
-                            "inventar resultado; se " +
-                            "nao souber, admita curto.",
-                        chips = emptyList(),
-                    )
-                }
-                // Extras aguardados ate o deadline
-                // compartilhado (B2): principal
-                // rapida nao mata a wiki necessaria
-                // em 500ms; como rodaram em paralelo
-                // desde o inicio, o total fica ~10s,
-                // sem somar sequencial. Extra que
-                // estoura o deadline e cancelado sem
-                // derrubar os outros nem a base.
-                suspend fun <T> aguardarExtra(
-                    extra: Deferred<T?>,
-                ): T? =
-                    if (extra.isCompleted) {
-                        runCatching { extra.await() }
-                            .getOrNull()
-                    } else {
-                        withTimeoutOrNull(
-                            restantePesquisaMs(),
-                        ) { extra.await() }
-                    }
-                val wikiTxt = aguardarExtra(wikiExtra)
-                val wikidataTxt =
-                    aguardarExtra(wikidataExtra)
-                wikiExtra.cancel()
-                wikidataExtra.cancel()
-                extrasFontes = buildString {
-                    wikiTxt?.takeIf {
-                        it.isNotBlank()
-                    }?.let {
-                        appendLine(it.take(400))
-                    }
-                    wikidataTxt?.takeIf {
-                        it.isNotBlank()
-                    }?.let {
-                        appendLine(it.take(400))
-                    }
-                }.trim()
-                base
-            }
-        }
-        Log.i(
-            "ReiTurno",
-            "pesquisaMs=" +
-                (System.currentTimeMillis() -
-                    inicioTurnoMs),
+        }        return KiloDiretoResultado(
+            null, diretoFalhouEmMs, diretoPausaTotal,
         )
+    }
+
+    // Quebra anti-DEX (gate 240): repesquisa,
+    // filtros de card e rotacao extraidos
+    // verbatim de kiloRespondeTudoOnline.
+    private suspend fun kiloTurnoFiltrosCards(
+        toolInicial: ReiIaReply?,
+        rawQuestion: String,
+        session: ReiIaSession,
+        privadaTurno: Boolean,
+        diretoFalhouEmMs: Long?,
+        semAniList: Boolean,
+        tituloDireto: String?,
+        qNormFontes: String,
+        fonteUnica: ReiFontes.FonteUnica?,
+        soAniList: Boolean,
+        extrasFontes: String,
+        semKitsu: Boolean,
+        reusoCards: List<AiAnimeCard>?,
+    ): ReiIaReply? {
+        var tool = toolInicial
         // Print 10779: ferramenta devolveu card
         // incompativel com o pedido. Repesquisa uma
         // vez com o pedido canonico filtrado e, se
@@ -8918,6 +8588,34 @@ class ReiIaBrain(
                 }
             }
         }
+        return tool
+    }
+
+    // Quebra anti-DEX (gate 240): cauda do turno
+    // (rota privada/wiki/provedor/montagem final)
+    // extraida verbatim de kiloRespondeTudoOnline.
+    private suspend fun kiloTurnoCauda(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        tool: ReiIaReply?,
+        privadaTurno: Boolean,
+        precisaWiki: Boolean,
+        pesquisaExterna: Boolean,
+        fonteUnica: ReiFontes.FonteUnica?,
+        soWikipedia: Boolean,
+        soWikidata: Boolean,
+        inicioTurnoMs: Long,
+        diretoPausaTotal: Boolean,
+        diretoFalhouEmMs: Long?,
+        comparacaoDireta: Boolean,
+        titulosCompOriginais: List<String>,
+        acaoMultiClausula: ReiIaReply?,
+        extrasFontes: String,
+        tituloDireto: String?,
+    ): ReiIaReply {
         // Rota privada responde LOCAL (rodada 3,
         // juiz 4/Rei): contagem/memoria/favoritos/
         // historico completos da ferramenta, sem
@@ -8957,7 +8655,8 @@ class ReiIaBrain(
                         inicioTurnoMs) +
                     " rotaPrivadaLocal=true",
             )
-            return comAcaoMulti(local.copy(
+            return comAcaoMultiTurno(
+                acaoMultiClausula, local.copy(
                 chips = local.chips.ifEmpty {
                     defaultChips()
                 },
@@ -8985,7 +8684,8 @@ class ReiIaBrain(
                         inicioTurnoMs) +
                     " wikiExclusivaSemResultado=true",
             )
-            return comAcaoMulti(
+            return comAcaoMultiTurno(
+                acaoMultiClausula, 
                 tool.copy(
                     chips = tool.chips.ifEmpty {
                         defaultChips()
@@ -9190,7 +8890,8 @@ class ReiIaBrain(
                     "sinopse", "biblioteca",
                 )
             ) {
-                return comAcaoMulti(base.copy(
+                return comAcaoMultiTurno(
+                acaoMultiClausula, base.copy(
                     // Identidade exata aprovada
                     // pelo Rei (2026-12-29).
                     text = "Eu sou o Rei, o " +
@@ -9261,7 +8962,8 @@ class ReiIaBrain(
             // tecnico, sem codigo e sem rotulo de
             // provedor na tela. Cards/placeholder
             // e retry guardados do mesmo jeito.
-            return comAcaoMulti(base.copy(
+            return comAcaoMultiTurno(
+                acaoMultiClausula, base.copy(
                 text = (if (fatoWiki.isBlank()) {
                     ""
                 } else {
@@ -9387,7 +9089,8 @@ class ReiIaBrain(
                         }
                     }
                 }
-            return comAcaoMulti(tool.copy(
+            return comAcaoMultiTurno(
+                acaoMultiClausula, tool.copy(
                 text = resposta,
                 originLabel = tool.originLabel
                     ?.takeIf {
@@ -9420,7 +9123,8 @@ class ReiIaBrain(
                 ),
             ))
         }
-        return comAcaoMulti(ReiIaReply(
+        return comAcaoMultiTurno(
+                acaoMultiClausula, ReiIaReply(
             text = resposta,
             cards = placeholderNovo,
             chips = chipsContextuais(
@@ -9441,6 +9145,425 @@ class ReiIaBrain(
                     ?: session.context.seedTitle,
             ),
         ))
+    }
+
+    private suspend fun kiloRespondeTudoOnline(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+    ): ReiIaReply {
+        // Multi-pergunta numerada: segmenta
+        // antes do turno, ferramenta por item
+        // e UMA chamada ao provedor respondendo
+        // todas na ordem (print: respondeu so
+        // seinen e nada a ver).
+        val itensNumerados = ReiRespostaCurta
+            .segmentarTodas(rawQuestion)
+        if (itensNumerados.size >= 2) {
+            return multiNumeradaOnline(
+                itensNumerados, personality,
+                session, memories, memoryEnabled,
+            )
+        }
+        // Multi-clausula com acao (QA 10829):
+        // "favorita X e recomenda romance"
+        // prepara a acao LOCAL com botao real
+        // anexado a resposta final; provedor
+        // nunca alega "preparei, confirma" sem
+        // botao. Acao negada na clausula nao
+        // prepara e a alegacao sai do texto.
+        val qNormMulti = normalizeInformal(
+            rawQuestion,
+        )
+        val clausulaAcaoMulti =
+            if (ReiAcao.ehMultiPedido(qNormMulti)) {
+                ReiAcao.clausulaAcao(qNormMulti)
+            } else {
+                null
+            }
+        val acaoMultiClausula =
+            clausulaAcaoMulti?.let { clausula ->
+                runCatching {
+                    acaoPreparadaReply(
+                        clausula, session,
+                    )
+                }.getOrNull()
+            }
+        val acaoNegadaMulti =
+            ReiAcao.ehMultiPedido(qNormMulti) &&
+                clausulaAcaoMulti == null &&
+                ReiAcao.acaoNegada(qNormMulti)
+        fun comAcaoMulti(
+            reply: ReiIaReply,
+        ): ReiIaReply =
+            comAcaoMultiTurno(
+                acaoMultiClausula, reply,
+            )
+        val inicioTurnoMs = System.currentTimeMillis()
+        // Velocidade: aquece a conexao com o Kilo
+        // enquanto a pesquisa roda, sem gastar cota.
+        if (kiloEstaOnline()) {
+            ReiKiloClient.warmUpAsync()
+        }
+        val reusoCards = cardsReusoRetry.takeIf {
+            it.isNotEmpty() &&
+                perguntaReusoRetry?.let { p ->
+                    normalizeInformal(p) ==
+                        normalizeInformal(rawQuestion)
+                } == true
+        }
+        if (reusoCards != null) {
+            cardsReusoRetry = emptyList()
+            perguntaReusoRetry = null
+        }
+        // Fonte so pedida e ordem (B4, desenho
+        // aprovado 2026-12-27) em todas as formas:
+        // so pelo / usa so o / somente / apenas.
+        // So AniList = sem Kitsu/wiki e sem fallback
+        // do gateway; so Kitsu = so Kitsu; so
+        // Wikipedia/Wikidata = so ela, zero
+        // AniList/Kitsu/outra wiki.
+        val qNormFontes = normalizeInformal(rawQuestion)
+        val fonteUnica = ReiFontes.fonteUnica(qNormFontes)
+        val soAniList =
+            fonteUnica == ReiFontes.FonteUnica.ANILIST
+        val soKitsu =
+            fonteUnica == ReiFontes.FonteUnica.KITSU
+        val soWikipedia =
+            fonteUnica == ReiFontes.FonteUnica.WIKIPEDIA
+        val soWikidata =
+            fonteUnica == ReiFontes.FonteUnica.WIKIDATA
+        val precisaWiki = precisaWikipedia(qNormFontes)
+        val pesquisaExterna =
+            ReiFontes.pesquisaExternaAnime(qNormFontes)
+        // Rota privada (rodada 3, juiz 4/Rei):
+        // biblioteca/memoria/favoritos/historico/
+        // contagem respondem LOCAL, sem provedor
+        // e sem a pergunta crua sair do aparelho.
+        val privadaTurno =
+            ReiFontes.rotaPrivada(qNormFontes)
+        // Exclusao sem X (rodada 3, Rei/QA): vale
+        // principal + fallback + extra. Sem Kitsu
+        // = zero consulta Kitsu; sem AniList =
+        // zero AniList e o principal vira Kitsu.
+        val semKitsu = ReiFontes.excluida(
+            qNormFontes, ReiFontes.FonteUnica.KITSU,
+        )
+        val semAniList = ReiFontes.excluida(
+            qNormFontes, ReiFontes.FonteUnica.ANILIST,
+        )
+        // Rodada 4 (QA): as duas excluidas = zero
+        // consulta AniList E zero Kitsu (principal,
+        // fallback e extra). Sem isto o ramo
+        // semAniList caia no Kitsu mesmo com
+        // "sem kitsu" na mesma frase.
+        val semAmbasFontes = semAniList && semKitsu
+        // Modelo primeiro + card preto (Reinan
+        // 2026-12-28, "Sim exatamente isso que
+        // eu quero"): opiniao de titulo citado
+        // e recomendacao simples respondem
+        // direto no provedor, SEM ferramenta
+        // antes (era pesquisa 7s + repescagem
+        // + provedor, e Kaguya veio sem card
+        // e com textao). O card preto nasce
+        // junto da resposta so com o titulo e
+        // a capa/identidade resolve depois no
+        // enrich da tela (corrida AniList +
+        // Kitsu + Shikimori). Direto so
+        // realmente simples (QA/Juiz): quem
+        // escolhe os titulos e o modelo;
+        // recomendacao com constraint,
+        // factual/comunidade disfarcado,
+        // negacao, capacidade, privada
+        // disfarcada, acao, fonte nomeada/
+        // exclusiva/excluida e multi
+        // continuam no caminho ferramenta
+        // atual, intacto, com filtro/
+        // rotacao/biblioteca de verdade.
+        val tituloDireto =
+            tituloCitadoOpiniao(qNormFontes)
+                ?: tituloContinuacaoCurta(
+                    qNormFontes, session,
+                )
+        val titulosComp =
+            if (tituloDireto == null) {
+                titulosComparacao(qNormFontes)
+            } else {
+                emptyList()
+            }
+        val comparacaoDireta =
+            titulosComp.size == 2
+        val titulosCompOriginais =
+            titulosComp.map {
+                tituloDaPerguntaOriginal(
+                    rawQuestion, it,
+                )
+            }
+        val recomendacaoDireta =
+            tituloDireto == null &&
+                !comparacaoDireta &&
+                recomendacaoSimplesDireta(
+                    qNormFontes,
+                )
+        // Orcamento unico do fallback (item
+        // 9): direto tentado e falho define
+        // o deadline da ferramenta e se a
+        // segunda chamada de provedor cabe.
+        var diretoFalhouEmMs: Long? = null
+        // Pausa total ja na 1a chamada (todos os
+        // candidatos em cooldown de limite): a
+        // 2a chamada so queimaria cota/tempo, o
+        // turno vai direto ao fallback local ou
+        // a mensagem humana com os cards.
+        var diretoPausaTotal = false
+        val resultadoDireto = kiloTurnoDireto(
+            rawQuestion, session, reusoCards,
+            tituloDireto, recomendacaoDireta,
+            comparacaoDireta, titulosCompOriginais,
+            privadaTurno, fonteUnica, semKitsu,
+            semAniList, precisaWiki, qNormFontes,
+            acaoMultiClausula, acaoNegadaMulti,
+            qNormMulti, inicioTurnoMs,
+        )
+        resultadoDireto.reply?.let { return it }
+        diretoFalhouEmMs = resultadoDireto.falhouEmMs
+        diretoPausaTotal = resultadoDireto.pausaTotal
+        // Pedido executavel de Kitsu nao e
+        // pergunta da ficha: "voce consegue
+        // pesquisar no kitsu e recomenda?"
+        // tem que pesquisar e trazer card.
+        val perguntaFicha =
+            ReiKiloClient.perguntaDaFicha(
+                rawQuestion,
+            ) && fonteUnica == null &&
+                !precisaWiki &&
+                !pedidoKitsu(qNormFontes)
+        suspend fun ferramentaPrincipal(): ReiIaReply? =
+            ferramentaPrincipalTurno(
+                rawQuestion, personality, session,
+                memories, memoryEnabled,
+                perguntaFicha, reusoCards,
+                privadaTurno, semAmbasFontes,
+                soWikipedia, soWikidata, soKitsu,
+                soAniList, semAniList, semKitsu,
+                pesquisaExterna, precisaWiki,
+                qNormFontes, tituloDireto,
+                fonteUnica == null,
+            )
+        // Ordem do Reinan (2026-12-27, outra IA
+        // sem excecoes): AniList principal e
+        // Kitsu complementar (falha/vazio/
+        // parcial preenche vagas, e vice-versa),
+        // fonte exclusiva pedida sem fallback.
+        // Wikipedia/Wikidata SO quando precisar
+        // ou pedidas, em paralelo com a principal
+        // dentro do deadline unico de 10s desde
+        // o inicio do turno. Base fora do escopo
+        // cancelavel dos extras: extra lento
+        // nunca derruba principal nem cards.
+        // Conversa direta nao dispara busca.
+        // Pergunta da ficha do app nao
+        // precisa pesquisa principal nem
+        // ferramenta: fato conhecido
+        // responde direto pelo modelo com
+        // a ficha (print 10971: papeis/
+        // avatares gratis caiu no limite
+        // de pesquisa e virou
+        // desculpa na tela). Fonte
+        // exclusiva/wiki pedida continua
+        // valendo como ordem da pessoa.
+        val precisaPesquisa = reusoCards == null &&
+            !perguntaFicha && (
+            kiloPrecisaFerramenta(rawQuestion, session) ||
+                pedidoKitsu(qNormFontes) ||
+                tituloDireto != null ||
+                fonteUnica != null || precisaWiki ||
+                privadaTurno
+            )
+        // Deadline unico: sem direto, inicio
+        // + 10s; direto falho ganha
+        // a janela da ferramenta a partir da
+        // falha, com teto total do turno
+        // (inicio + orcamento + janela +
+        // folga do provedor tardio), nunca
+        // janela nova sem limite.
+        val deadlinePesquisaMs =
+            diretoFalhouEmMs?.let { falha ->
+                // Ferramenta pos-direto tem os
+                // mesmos 10s a partir da falha,
+                // com teto inicio+13s pra sobrar
+                // provedor na recuperacao ate
+                // inicio+18s, sem janela infinita.
+                minOf(
+                    falha + FERRAMENTA_SIMPLES_MS,
+                    inicioTurnoMs + 13_000L,
+                )
+            } ?: (inicioTurnoMs +
+                FERRAMENTA_SIMPLES_MS)
+        fun restantePesquisaMs(): Long =
+            (deadlinePesquisaMs -
+                System.currentTimeMillis())
+                .coerceAtLeast(1L)
+        var extrasFontes = ""
+        // Privada nem entra no escopo de pesquisa:
+        // extras todos barrados e timeout da base
+        // nao pode trocar a resposta local completa
+        // por instrucao generica (rodada 3).
+        var tool: ReiIaReply? = if (privadaTurno ||
+            !precisaPesquisa
+        ) {
+            ferramentaPrincipal()
+        } else {
+            supervisorScope {
+                val principal = async {
+                    ferramentaPrincipal()
+                }
+                val tituloFontes =
+                    tituloVivoConversa(session)
+                // Termo wiki (B3): explicito vence
+                // foco; autor/data extraem a obra;
+                // sem termo nem foco, wiki nao entra.
+                val termoWiki = ReiFontes.termoWiki(
+                    qNormFontes, tituloFontes,
+                )
+                // Exclusao por fonte (B3): sem
+                // Wikipedia ainda entra Wikidata e
+                // vice-versa.
+                val wikiExtra = async {
+                    if (!precisaWiki || privadaTurno ||
+                        soAniList ||
+                        soKitsu || soWikidata ||
+                        soWikipedia ||
+                        termoWiki == null ||
+                        !ReiFontes
+                            .wikipediaPermitidaItem(
+                                qNormFontes,
+                                qNormFontes,
+                            )
+                    ) {
+                        null
+                    } else {
+                        runCatching {
+                            wikiAsk?.invoke(
+                                termoWiki, "wikipedia",
+                            )
+                        }.getOrNull()
+                    }
+                }
+                val wikidataExtra = async {
+                    if (!precisaWiki || privadaTurno ||
+                        soAniList ||
+                        soKitsu || soWikipedia ||
+                        soWikidata ||
+                        termoWiki == null ||
+                        !ReiFontes
+                            .wikidataPermitidaItem(
+                                qNormFontes,
+                                qNormFontes,
+                            )
+                    ) {
+                        null
+                    } else {
+                        runCatching {
+                            wikiAsk?.invoke(
+                                termoWiki, "wikidata",
+                            )
+                        }.getOrNull()
+                    }
+                }
+                // Base preservada: principal com o
+                // tempo restante do deadline unico;
+                // timeout dela nao apaga extras ja
+                // prontos, e extra lento nao cancela
+                // a base (supervisor).
+                val base = withTimeoutOrNull(
+                    restantePesquisaMs(),
+                ) {
+                    principal.await()
+                } ?: run {
+                    principal.cancel()
+                    ReiIaReply(
+                        // Limite interno de
+                        // ferramenta nunca vira
+                        // desculpa na tela nem
+                        // instrucao pra modelo
+                        // parafrasear demora.
+                        text = "Dados de ferramenta " +
+                            "indisponiveis neste " +
+                            "turno. Responda com o " +
+                            "que voce sabe, sem " +
+                            "mencionar pesquisa, " +
+                            "demora ou limite e sem " +
+                            "inventar resultado; se " +
+                            "nao souber, admita curto.",
+                        chips = emptyList(),
+                    )
+                }
+                // Extras aguardados ate o deadline
+                // compartilhado (B2): principal
+                // rapida nao mata a wiki necessaria
+                // em 500ms; como rodaram em paralelo
+                // desde o inicio, o total fica ~10s,
+                // sem somar sequencial. Extra que
+                // estoura o deadline e cancelado sem
+                // derrubar os outros nem a base.
+                suspend fun <T> aguardarExtra(
+                    extra: Deferred<T?>,
+                ): T? =
+                    if (extra.isCompleted) {
+                        runCatching { extra.await() }
+                            .getOrNull()
+                    } else {
+                        withTimeoutOrNull(
+                            restantePesquisaMs(),
+                        ) { extra.await() }
+                    }
+                val wikiTxt = aguardarExtra(wikiExtra)
+                val wikidataTxt =
+                    aguardarExtra(wikidataExtra)
+                wikiExtra.cancel()
+                wikidataExtra.cancel()
+                extrasFontes = buildString {
+                    wikiTxt?.takeIf {
+                        it.isNotBlank()
+                    }?.let {
+                        appendLine(it.take(400))
+                    }
+                    wikidataTxt?.takeIf {
+                        it.isNotBlank()
+                    }?.let {
+                        appendLine(it.take(400))
+                    }
+                }.trim()
+                base
+            }
+        }
+        Log.i(
+            "ReiTurno",
+            "pesquisaMs=" +
+                (System.currentTimeMillis() -
+                    inicioTurnoMs),
+        )
+        tool = kiloTurnoFiltrosCards(
+            tool, rawQuestion, session,
+            privadaTurno, diretoFalhouEmMs,
+            semAniList, tituloDireto, qNormFontes,
+            fonteUnica, soAniList, extrasFontes,
+            semKitsu, reusoCards,
+        )
+        return kiloTurnoCauda(
+            rawQuestion, personality, session,
+            memories, memoryEnabled, tool,
+            privadaTurno, precisaWiki,
+            pesquisaExterna, fonteUnica,
+            soWikipedia, soWikidata,
+            inicioTurnoMs, diretoPausaTotal,
+            diretoFalhouEmMs, comparacaoDireta,
+            titulosCompOriginais, acaoMultiClausula,
+            extrasFontes, tituloDireto,
+        )
     }
 
     /** Rotulo de fonte privado (B6): "Na sua
