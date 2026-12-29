@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; fato da ficha direto, sem não sei nem suporte; fora dela, admita. Português, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 se difícil, sinopse ou final. Opinião: veredito primeiro, justificativa depois. Sentido exato, varie a abertura pela qualidade, sem molde nem exagero: bom, ótimo, muito bom, perfeito, excelente; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral sem explicar título a título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve; se corrigirem você conforme a ficha, aceite na hora com desculpa leve e corrija curto, sem teimar. Não invente nem repita cards. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei. Quem é/criou você, exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, empatia e humor leve, tamanho médio, completo e natural. Curto e direto não é o mais curto possível. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias (2 a 3 frases médias se difícil/sinopse/final). Opinião: veredito na primeira frase, justificativa depois. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado entre clássicos: equilibrado, força de cada um sem declarar vencedor nem indicar um lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só se útil e nova, da última mensagem. Responda tudo que foi perguntado; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; corrigido conforme a ficha, aceite na hora com desculpa leve, sem teimar. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -1886,13 +1886,19 @@ object ReiKiloClient {
                 // cooldown duro 402/429/403
                 // barra.
                 jaUsouCinto = true
+                val semContaminados =
+                    candidatosParaCorrida(
+                        retry = true,
+                    ).filter {
+                        chaveCooldown(it) !in
+                            contaminadosStream
+                    }
                 candidatosRetry =
                     candidatosDisponiveis(
-                        candidatosParaCorrida(
-                            retry = true,
-                        ).filter {
-                            chaveCooldown(it) !in
-                                contaminadosStream
+                        semContaminados.ifEmpty {
+                            candidatosParaCorrida(
+                                retry = true,
+                            )
                         },
                     )
             }
@@ -3052,18 +3058,22 @@ object ReiKiloClient {
                     is String -> bruto
                     is org.json.JSONArray -> {
                         val partes = mutableListOf<String>()
+                        var textual = true
                         for (i in 0 until bruto.length()) {
-                            val parte = bruto.opt(i)
-                            when (parte) {
-                                is String -> partes += parte
-                                is JSONObject ->
-                                    (parte.opt("text")
-                                        as? String)?.let {
-                                        partes += it
-                                    }
+                            val txt = (bruto.opt(i)
+                                as? JSONObject)
+                                ?.opt("text") as? String
+                            if (txt == null) {
+                                textual = false
+                                break
                             }
+                            partes += txt
                         }
-                        partes.joinToString("")
+                        if (textual) {
+                            partes.joinToString("")
+                        } else {
+                            null
+                        }
                     }
                     else -> null
                 }
@@ -3242,6 +3252,8 @@ object ReiKiloClient {
         "indico", "sugiro", "emociona", "porque",
         "também", "tambem", "então", "entao",
         "olha", "quer", "gosto", "assistir",
+        "e", "pelo", "pela", "pelos", "pelas",
+        "ao", "aos",
     )
 
     private fun palavrasDe(texto: String): List<String> =
@@ -4432,7 +4444,8 @@ object ReiKiloClient {
         val frases = t.split(
             Regex("(?<=[.!?])\\s+"),
         ).count { it.isNotBlank() }
-        return (frases > 3 && t.length > 650) ||
+        return (frases >= 5 && t.length > 300) ||
+            (frases > 3 && t.length > 650) ||
             t.length > 1100
     }
 
