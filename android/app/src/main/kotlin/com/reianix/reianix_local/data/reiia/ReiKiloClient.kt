@@ -3802,6 +3802,29 @@ object ReiKiloClient {
         if (!perguntaDaFicha(pergunta)) {
             return false
         }
+        // Print 10971: pergunta da ficha
+        // caiu em pesquisa com limite e o
+        // modelo respondeu "a pesquisa
+        // principal demorou demais e eu
+        // parei ela no limite... nao
+        // consegui confirmar... posso
+        // tentar de novo para verificar".
+        // Fato da ficha nao precisa
+        // pesquisa: desculpa de limite/
+        // demora/confirmar descarta e o
+        // proximo modelo responde direto.
+        if (Regex(
+                "\\b(pesquisa|busca)\\b" +
+                    "[^.!?]{0,40}\\b(demorou|" +
+                    "limite|parei|parou)\\b|" +
+                    "\\bparei\\b[^.!?]{0,30}" +
+                    "\\blimite\\b|" +
+                    "\\bnao consegui confirmar\\b|" +
+                    "\\btentar de novo\\b" +
+                    "[^.!?]{0,40}\\b(verificar|" +
+                    "confirmar)\\b",
+            ).containsMatchIn(t)
+        ) return true
         // Fato ja afirmado: evasao sobre
         // outro detalhe nao mata resposta
         // certa ("Sao gratis, sim. Nao sei
