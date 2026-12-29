@@ -1196,6 +1196,102 @@ class ReiKiloClientTest {
         assertNull(ReiKiloClient.lastFailureReason)
     }
 
+    // Print 10961: identidade de 1 frase
+    // e descartada e o proximo modelo
+    // responde com 2 frases medias; turno
+    // seguinte "Witch Hat Atelier e bom?"
+    // responde opiniao de modelo sem
+    // limpar cooldown e sem ficha.
+    @Test
+    fun sequenciaIdentidadeDepoisWitchResponde() {
+        val curta = "Sou o Rei, mascote e " +
+            "assistente virtual do ReiAnix, " +
+            "criado pela equipe do Reinan " +
+            "para ajudar com anime, " +
+            "biblioteca e player local."
+        val completa = "Sou o Rei, mascote " +
+            "e assistente virtual do " +
+            "ReiAnix, criado pela equipe " +
+            "do Reinan. Eu te ajudo com " +
+            "anime, catálogo, " +
+            "recomendações, biblioteca e " +
+            "player local."
+        assertTrue(
+            ReiKiloClient.identidadeCurtaDemais(
+                "quem é você quem criou voce?",
+                curta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                curta,
+                "quem é você quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "quem é você quem criou voce?",
+            ),
+        )
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200, texto = completa,
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200, texto = curta,
+                )
+            }
+        }
+        val identidade = runBlocking {
+            ReiKiloClient.askStreaming(
+                "quem é você quem criou voce?",
+                onPartial = {},
+            )
+        }
+        assertEquals(completa, identidade)
+        val prompt = "Contexto da conversa:\n" +
+            "Pessoa: quem é você quem criou " +
+            "voce?\nRei: " + completa + "\n" +
+            "Pergunta atual: Witch Hat " +
+            "Atelier é bom?"
+        assertEquals(
+            ReiKiloClient.SYSTEM_PROMPT,
+            ReiKiloClient.sistemaParaPergunta(
+                prompt,
+            ),
+        )
+        val opiniao = "É bom, sim: " +
+            "**Witch Hat Atelier** tem um " +
+            "mundo de magia lindo e uma " +
+            "protagonista fácil de torcer. " +
+            "Se você gosta de fantasia com " +
+            "arte caprichada, vale assistir."
+        // Sem limpar cooldown do turno 1.
+        ReiKiloClient.transporteTeste = { _, _ ->
+            ReiKiloClient.RespostaTransporteTeste(
+                code = 200, texto = opiniao,
+            )
+        }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                prompt,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(opiniao, resposta)
+        assertTrue(parciais.contains(opiniao))
+        assertNull(ReiKiloClient.lastFailureReason)
+    }
+
     // Frente falhando/descartando em
     // perguntas diferentes: proximo
     // modelo ganha, streaming e ask.
@@ -1432,9 +1528,12 @@ class ReiKiloClientTest {
     @Test
     fun decisaoEncerrarCorridaBloqueantes() {
         val inicio = 100_000L
-        // Sem progresso no deadline libera retry.
-        assertEquals(
-            "sem progressó no deadline",
+        // Print 10961: sem vencedor no
+        // deadline do primeiro token, mas
+        // com modelo vivo, a corrida
+        // continua (matar aqui gerava
+        // "não consegui responder").
+        assertNull(
             ReiKiloClient.decisaoEncerrarCorrida(
                 agoraMs = inicio + 16_000L,
                 inicioMs = inicio,
@@ -1460,11 +1559,10 @@ class ReiKiloClientTest {
                 primeiroTokenDeadlineMs = 16_000L,
             ),
         )
-        // Sem token ate o deadline do primeiro
-        // token encerra e libera retry, mesmo
-        // sem todos terem largado.
-        assertEquals(
-            "sem progressó no deadline",
+        // Reserva ainda por largar tambem
+        // nao e descartada pelo deadline
+        // do primeiro token.
+        assertNull(
             ReiKiloClient.decisaoEncerrarCorrida(
                 agoraMs = inicio + 26_000L,
                 inicioMs = inicio,
