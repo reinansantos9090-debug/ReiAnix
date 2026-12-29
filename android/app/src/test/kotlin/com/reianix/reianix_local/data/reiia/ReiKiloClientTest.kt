@@ -2953,4 +2953,31 @@ class ReiKiloClientTest {
             ),
         )
     }
+
+    @Test
+    fun correcaoGratisAceitaPrint10971() {
+        val pergunta = "mais se não tem compras " +
+            "então são gratuitos?"
+        assertTrue(
+            ReiKiloClient.SYSTEM_PROMPT.contains(
+                "aceite na hora com desculpa leve",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não tenho confirmação e não " +
+                    "posso afirmar se são todos " +
+                    "gratuitos.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Foi mal, você tem razão: são " +
+                    "gratuitos, sim, porque o " +
+                    "ReiAnix não tem compras.",
+                pergunta,
+            ),
+        )
+    }
 }
