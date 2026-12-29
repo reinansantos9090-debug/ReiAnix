@@ -8179,7 +8179,8 @@ class ReiIaBrain(
             // dados/cards. No fim, o orcamento que
             // realmente sobrar decide se a
             // recuperacao rapida ainda cabe.
-        }        return KiloDiretoResultado(
+        }
+        return KiloDiretoResultado(
             null, diretoFalhouEmMs, diretoPausaTotal,
         )
     }
@@ -8201,6 +8202,7 @@ class ReiIaBrain(
         extrasFontes: String,
         semKitsu: Boolean,
         reusoCards: List<AiAnimeCard>?,
+        deadlinePesquisaMs: Long,
     ): ReiIaReply? {
         var tool = toolInicial
         // Print 10779: ferramenta devolveu card
@@ -8615,6 +8617,8 @@ class ReiIaBrain(
         acaoMultiClausula: ReiIaReply?,
         extrasFontes: String,
         tituloDireto: String?,
+        qNormFontes: String,
+        tituloCitadoTurno: String?,
     ): ReiIaReply {
         // Rota privada responde LOCAL (rodada 3,
         // juiz 4/Rei): contagem/memoria/favoritos/
@@ -9552,6 +9556,7 @@ class ReiIaBrain(
             semAniList, tituloDireto, qNormFontes,
             fonteUnica, soAniList, extrasFontes,
             semKitsu, reusoCards,
+            deadlinePesquisaMs,
         )
         return kiloTurnoCauda(
             rawQuestion, personality, session,
@@ -9563,6 +9568,7 @@ class ReiIaBrain(
             diretoFalhouEmMs, comparacaoDireta,
             titulosCompOriginais, acaoMultiClausula,
             extrasFontes, tituloDireto,
+            qNormFontes, tituloDireto,
         )
     }
 
