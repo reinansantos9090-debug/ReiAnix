@@ -1345,7 +1345,7 @@
     <string name="reiia_empty_body">Olá! Eu sou o Rei, seu assistente virtual do ReiAnix. Como posso ajudar hoje?</string>
     <string name="reiia_empty_transparency">Eu só consulto: sua biblioteca e, quando você pede, o catálogo do AniList. Eu não altero sua biblioteca nem seus arquivos. Não escreva dados pessoais aqui.</string>
     <string name="reiia_transparency_title">O que eu posso fazer</string>
-    <string name="reiia_transparency_body">Eu converso com você, explico o ReiAnix e consulto sua biblioteca, progresso, favoritos, coleções e conquistas — eu só leio, não altero sua biblioteca nem seus arquivos e não abro telas nem episódios por você. Nossa conversa e minha memória ficam neste aparelho, num arquivo meu. Quando você pede busca ou recomendação fora da biblioteca, só o termo, o gênero ou o código do anime de referência do pedido é consultado no AniList (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos); sua biblioteca, histórico e dados pessoais não saem do aparelho. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
+    <string name="reiia_transparency_body">Eu converso com você, explico o ReiAnix e consulto sua biblioteca, progresso, favoritos, coleções e conquistas. Só altero sua biblioteca com sua confirmação, para favoritar ou desfavoritar; não altero seus arquivos nem abro telas ou episódios por você. Nossa conversa e minha memória ficam neste aparelho. Busca e recomendação consultam AniList e Kitsu com o termo do pedido, e perguntas gerais podem ir a modelos gratuitos com a pergunta e contexto mínimo da conversa; sua biblioteca, histórico e dados pessoais não saem do aparelho. Não escreva dados pessoais, senhas ou chaves na conversa.</string>
     <string name="reiia_understood">Entendi</string>
     <string name="reiia_what_can_do">O que eu posso fazer</string>
     <string name="reiia_personality">Personalidade</string>
@@ -1372,7 +1372,7 @@
     <string name="reiia_saved_facts">Fatos guardados</string>
     <string name="reiia_no_saved_facts">Nenhum fato guardado ainda.</string>
     <string name="reiia_delete_memories_body">Apagar todas as memórias que eu guardei? Isso não apaga nada da sua biblioteca.</string>
-    <string name="reiia_local_only">Conversa e memória ficam neste aparelho. Busca/recomendação no AniList envia só o termo, o gênero ou o código do anime de referência do pedido (numa recomendação genérica, só o nome do gênero mais comum nos seus favoritos).</string>
+    <string name="reiia_local_only">Conversa e memória ficam neste aparelho. Busca e recomendação consultam AniList e Kitsu com o termo do pedido; perguntas gerais podem ir a modelos gratuitos com a pergunta e contexto mínimo.</string>
     <string name="reiia_clear_conversation">Apagar conversa</string>
     <string name="reiia_clear_conversation_body">Apagar toda a conversa com o Rei? Isso não apaga nada da sua biblioteca.</string>
     <string name="reiia_clear_all">Apagar tudo do Rei</string>
