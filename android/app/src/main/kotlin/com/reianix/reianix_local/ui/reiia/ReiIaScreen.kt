@@ -2020,65 +2020,80 @@ private fun PersonalizacaoCard(
     }
 }
 
-/** Aplica o card nos stores reais e confere
- * o estado final. Devolve o texto honesto. */
+/** Aplica o card pelo mesmo caminho da
+ * tela de perfil: item de recompensa equipa
+ * no CollectorRewardStore (wallpaper e slot
+ * theme, com prioridade na exibicao), o
+ * resto salva no perfil e limpa o slot.
+ * Confere o estado final antes de afirmar. */
 private suspend fun aplicarPersonalizacao(
     context: Context,
     card: ReiSabeTudo.CardPersonalizacao,
 ): String = runCatching {
-    when (card.tipo) {
-        ReiSabeTudo.TIPO_WALLPAPER -> {
-            val art = com.reianix.reianix_local
-                .data.profile.ReiAnixArtPack
-                .wallpapers.firstOrNull {
-                    it.id == card.id
-                } ?: error("Wallpaper nao existe.")
-            val store = com.reianix.reianix_local
-                .data.profile.ReiAnixWallpaperStore
-                .from(context)
-            val nome = store.importPreset(art)
-            store.save(
-                com.reianix.reianix_local.data
-                    .profile.ReiAnixWallpaper(
-                        imageName = nome,
-                        presetId = card.id,
-                    ),
-            )
-            check(
-                store.state.value.presetId ==
-                    card.id,
-            )
-            "Pronto! Troquei seu wallpaper " +
-                "pra ${card.nome} e confirmei."
-        }
-        ReiSabeTudo.TIPO_AVATAR -> {
-            val store = com.reianix.reianix_local
-                .data.profile.ReiAnixProfileStore
-                .from(context)
-            store.update {
+    val slot = when (card.tipo) {
+        ReiSabeTudo.TIPO_WALLPAPER -> "theme"
+        ReiSabeTudo.TIPO_AVATAR -> "avatar"
+        ReiSabeTudo.TIPO_MOLDURA -> "frame"
+        else -> error("Card sem troca.")
+    }
+    val recompensas = com.reianix.reianix_local
+        .data.collector.ReiAnixCollectorRewardStore
+        .from(context)
+    val item = com.reianix.reianix_local.data
+        .collector.CollectorRewardItem
+        .find(slot, card.id)
+    val perfil = com.reianix.reianix_local.data
+        .profile.ReiAnixProfileStore.from(context)
+    if (item != null) {
+        val nivel = ReiAnixAppDependencies
+            .from(context).collectorJourneyService
+            .loadJourney().level
+        recompensas.equip(item, nivel)
+        check(
+            recompensas.state.value.id(slot) ==
+                card.id,
+        )
+        if (card.tipo == ReiSabeTudo.TIPO_AVATAR) {
+            perfil.update {
                 it.copy(
                     avatar = card.id, photo = null,
                 )
             }
-            check(
-                store.state.value.avatar ==
-                    card.id,
-            )
+        }
+        if (card.tipo == ReiSabeTudo.TIPO_MOLDURA) {
+            perfil.update { it.copy(frame = card.id) }
+        }
+    } else {
+        when (card.tipo) {
+            ReiSabeTudo.TIPO_AVATAR -> perfil.update {
+                it.copy(
+                    avatar = card.id, photo = null,
+                )
+            }
+            ReiSabeTudo.TIPO_MOLDURA ->
+                perfil.update {
+                    it.copy(frame = card.id)
+                }
+            else -> error("Item nao existe.")
+        }
+        recompensas.clear(slot)
+        val atual = when (card.tipo) {
+            ReiSabeTudo.TIPO_AVATAR ->
+                perfil.state.value.avatar
+            else -> perfil.state.value.frame
+        }
+        check(atual == card.id)
+    }
+    when (card.tipo) {
+        ReiSabeTudo.TIPO_WALLPAPER ->
+            "Pronto! Troquei seu wallpaper " +
+                "pra ${card.nome} e confirmei."
+        ReiSabeTudo.TIPO_AVATAR ->
             "Pronto! Troquei seu avatar pra " +
                 "${card.nome} e confirmei."
-        }
-        ReiSabeTudo.TIPO_MOLDURA -> {
-            val store = com.reianix.reianix_local
-                .data.profile.ReiAnixProfileStore
-                .from(context)
-            store.update { it.copy(frame = card.id) }
-            check(
-                store.state.value.frame == card.id,
-            )
+        else ->
             "Pronto! Troquei sua moldura pra " +
                 "${card.nome} e confirmei."
-        }
-        else -> "Esse card nao troca nada."
     }
 }.getOrElse {
     "Não consegui trocar agora. Tenta de " +
