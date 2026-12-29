@@ -1101,7 +1101,38 @@ object ReiKiloClient {
                                 evento.texto,
                                 teto = tetoParcial,
                             )
-                            if (vencedor == null &&
+                            // Rascunho vazado nunca
+                            // vence nem aparece: candidato
+                            // descartado, proximo larga.
+                            // Se era o vencedor, morre e
+                            // o retry chama nao tentado.
+                            if (vazamentoMeta(evento.texto) ||
+                                vazamentoMeta(limpo)
+                            ) {
+                                if (evento.candidato ==
+                                    vencedor
+                                ) {
+                                    motivos +=
+                                        evento.candidato
+                                            .provedor +
+                                        ": vazamento de " +
+                                        "raciocinio"
+                                    parcialVencedor = ""
+                                    vencedorMorreu = true
+                                } else if (
+                                    vencedor == null
+                                ) {
+                                    jobs.forEach {
+                                        (c, j) ->
+                                        if (c ==
+                                            evento.candidato
+                                        ) {
+                                            j.cancel()
+                                        }
+                                    }
+                                    acelerarProximo()
+                                }
+                            } else if (vencedor == null &&
                                 parcialValido(limpo)
                             ) {
                                 vencedor =
@@ -1146,12 +1177,25 @@ object ReiKiloClient {
                             if (evento.candidato ==
                                 vencedor
                             ) {
+                                if (vazamentoMeta(
+                                        evento.texto,
+                                    )
+                                ) {
+                                    motivos +=
+                                        evento.candidato
+                                            .provedor +
+                                        ": vazamento de " +
+                                        "raciocinio"
+                                    parcialVencedor = ""
+                                    vencedorMorreu = true
+                                }
                                 val textoFinal =
                                     evento.texto
                                         ?.takeIf {
-                                            textoFinalValido(
-                                                it,
-                                            )
+                                            !vazamentoMeta(it) &&
+                                                textoFinalValido(
+                                                    it,
+                                                )
                                         }
                                 when {
                                     textoFinal != null &&
