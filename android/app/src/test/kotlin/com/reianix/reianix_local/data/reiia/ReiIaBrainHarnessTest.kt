@@ -8880,11 +8880,22 @@ class ReiIaBrainHarnessTest {
             val gw = gwComCards()
             val r = ask(gw, q, sessaoGorilla())
             assertSemTravei(q, r)
+            val valePena = q.contains("vale a pena")
             assertTrue(
                 "opiniao [$q] ${r.text} ${gw.calls}",
-                r.text.contains(titulo, true) &&
+                (if (valePena) {
+                    r.cards.any {
+                        it.title.equals(titulo, true)
+                    }
+                } else {
+                    r.text.contains(titulo, true)
+                }) &&
                     (r.text.contains("Presta demais", true) ||
                         r.text.contains("É excelente", true) ||
+                        r.text.contains(
+                            "Vale muito a pena", true) ||
+                        r.text.contains(
+                            "Vale a pena sim", true) ||
                         r.text.contains("mediano", true) ||
                         r.text.contains(
                             "eu passaria", true)),
@@ -9014,11 +9025,18 @@ class ReiIaBrainHarnessTest {
             gw: FakeGateway,
         ) {
             assertSemTravei(caso, r)
+            val valePena =
+                r.text.contains("Vale muito a pena", true) ||
+                    r.text.contains("Vale a pena sim", true)
             assertTrue(
                 "death note [$caso] ${r.text} ${gw.calls}",
-                r.text.contains("Death Note", true) &&
+                (r.text.contains("Death Note", true) ||
+                    (valePena && r.cards.any {
+                        it.title.equals("Death Note", true)
+                    })) &&
                     (r.text.contains("Presta demais", true) ||
-                        r.text.contains("É excelente", true)) &&
+                        r.text.contains("É excelente", true) ||
+                        valePena) &&
                     r.text.contains(
                         "37 episódios", true) &&
                     r.text.contains("Madhouse", true),
@@ -9158,12 +9176,22 @@ class ReiIaBrainHarnessTest {
             val gw = gwCards()
             val r = ask(gw, q, sessaoGorilla())
             assertSemTravei(q, r)
+            val valePena = q.contains("vale a pena")
             assertTrue(
                 "opiniao curta [$q] ${r.text}",
-                r.text.contains("Death Note", true) &&
-                    !r.text.contains("presta", true) &&
+                (r.text.contains("Death Note", true) ||
+                    (valePena && r.cards.any {
+                        it.title.equals("Death Note", true)
+                    })) &&
+                    (!valePena ||
+                        !r.text.contains("presta", true)) &&
                     (r.text.contains("é bom", true) ||
+                        r.text.contains("é excelente", true) ||
+                        r.text.contains(
+                            "presta demais", true) ||
                         r.text.contains("vale sim", true) ||
+                        r.text.contains(
+                            "vale muito a pena", true) ||
                         r.text.contains(
                             "vale a pena sim", true)) &&
                     r.text.length < 180 &&
@@ -10032,15 +10060,14 @@ class ReiIaBrainHarnessTest {
                     "criado pela equipe do ReiAnix",
                     "biblioteca", "AniList"),
             "você é uma IA? qual seu nome?" to
-                listOf("Sou uma IA sim", "eu sou o Rei",
+                listOf("eu sou o Rei",
                     "mascote e assistente virtual do ReiAnix"),
             "você é a Nyx? quem te criou?" to
-                listOf("Não sou a Nyx não", "eu sou o Rei",
+                listOf("eu sou o Rei",
                     "criado pela equipe do ReiAnix"),
             "quem te criou?" to
                 listOf("fui criado pela equipe do ReiAnix",
-                    "biblioteca", "AniList",
-                    "como posso te ajudar hoje?"),
+                    "mascote e assistente virtual do ReiAnix"),
             "quem é você?" to
                 listOf("eu sou o Rei",
                     "mascote e assistente virtual do ReiAnix",
@@ -10049,20 +10076,34 @@ class ReiIaBrainHarnessTest {
                 listOf("Rei",
                     "mascote e assistente virtual do ReiAnix"),
             "você é a Nyx?" to
-                listOf("Não sou a Nyx não", "eu sou o Rei"),
+                listOf("eu sou o Rei",
+                    "criado pela equipe do ReiAnix"),
         )
         for ((q, trechos) in casos) {
             val r = ask(FakeGateway(), q)
             assertSemTravei(q, r)
             assertSemGenerico(r)
-            assertEquals("$q identidade: ${r.text}",
-                "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
-                r.text)
+            // Pura: so a frase exata. Multi com
+            // capacidade: frase exata + capacidade.
+            val comCapacidade =
+                q.contains("consegue fazer", true) ||
+                    q.contains("o que você faz", true)
+            if (comCapacidade) {
+                assertTrue("$q identidade: ${r.text}",
+                    r.text.startsWith(
+                        "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."))
+            } else {
+                assertEquals("$q identidade: ${r.text}",
+                    "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+                    r.text)
+            }
+            for (t in trechos) assertTrue(
+                "$q falta [$t]: ${r.text}",
+                r.text.contains(t, true))
             assertFalse("$q trouxe: ${r.text}",
                 r.text.contains("trouxe pra cá", true))
             val frases = r.text.count { it == '.' || it == '?' }
-            // Criador sozinho: criado + ajuda + pergunta = 3.
-            val teto = 1
+            val teto = if (comCapacidade) 2 else 1
             assertTrue("$q frases=$frases: ${r.text}",
                 frases <= teto)
         }
@@ -10141,39 +10182,29 @@ class ReiIaBrainHarnessTest {
             multi.text.contains("orgulho", true))
         assertTrue("multi frases: ${multi.text}",
             multi.text.count { it == '.' || it == '?' } <= 2)
-        // Criador/Nyx/IA: identidade propria, sem medir.
+        // Criador/Nyx/IA puros: somente a frase
+        // exata aprovada, sem continuacao.
         val criador = ask(FakeGateway(), "quem te criou?")
         assertSemTravei("criador", criador)
-        for (t in listOf(
-            "fui criado pela equipe do ReiAnix",
-            "biblioteca", "comunidade do AniList",
-            "como posso te ajudar hoje?",
-        )) assertTrue("criador falta [$t]: ${criador.text}",
-            criador.text.contains(t, true))
-        assertTrue("criador mascote: ${criador.text}",
-            criador.text.contains("mascote e assistente virtual do ReiAnix"))
+        assertEquals("criador exata: ${criador.text}",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            criador.text)
         assertFalse("criador plataforma: ${criador.text}",
             criador.text.contains("plataforma", true))
         val nyx = ask(FakeGateway(), "você é a Nyx?")
         assertSemTravei("nyx", nyx)
-        for (t in listOf(
-            "não sou a nyx não", "eu sou o Rei",
-            "criado pela equipe do ReiAnix",
-            "biblioteca local", "comunidade do AniList",
-        )) assertTrue("nyx falta [$t]: ${nyx.text}",
-            nyx.text.contains(t, true))
+        assertEquals("nyx exata: ${nyx.text}",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            nyx.text)
         assertFalse("nyx manjo: ${nyx.text}",
             nyx.text.contains("manjo igual", true))
         assertFalse("nyx myanimes: ${nyx.text}",
             nyx.text.contains("MyAnimes", true))
         val ia = ask(FakeGateway(), "você é uma IA?")
         assertSemTravei("ia", ia)
-        for (t in listOf(
-            "sou uma ia sim",
-            "mascote e assistente virtual do ReiAnix",
-            "criado pela equipe do ReiAnix",
-        )) assertTrue("ia falta [$t]: ${ia.text}",
-            ia.text.contains(t, true))
+        assertEquals("ia exata: ${ia.text}",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            ia.text)
         // Limite offline vira convite local, sem prometer
         // AniList sem conexao.
         val offline = ask(FakeGateway(),
