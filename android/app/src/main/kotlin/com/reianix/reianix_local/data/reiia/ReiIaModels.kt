@@ -2,6 +2,7 @@ package com.reianix.reianix_local.data.reiia
 
 import com.reianix.reianix_local.data.artwork.validReiAnixArtworkHttpUrl
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 
 /*
  * Rei IA no ReiAnix — fase 1 (conversa + explicação + consulta somente leitura).
@@ -205,6 +206,207 @@ fun AiAnimeCard.ehPlaceholderReiResolvivel():
         statusLabel == null && episodes == null &&
         studio == null && !favorite &&
         progressFraction == null
+
+/**
+ * Card sem identidade (Grupo 3, 2026-12-28):
+ * titulo sem id local/AniList entra no
+ * resolvedor mesmo com metadados do modelo
+ * (detail/episodios/generos/nota/estudio),
+ * que antes o deixavam card preto morto sem
+ * busca por titulo. Diferente do placeholder
+ * estrito, aqui metadado nao barra; barra
+ * so identidade/fonte ja afirmada: id
+ * local/AniList, favorito/progresso (local),
+ * capa de arquivo local ou detail marcando
+ * fonte ("Fonte:"/"Source:") — card Kitsu/
+ * Wikipedia/forum com fonte propria nao e
+ * re-resolvido por outra fonte. O gateway
+ * ainda confere ReiFontes.cardPublico e os
+ * gates da pergunta antes de consultar.
+ */
+fun AiAnimeCard.ehCardReiSemIdentidade():
+    Boolean =
+    animeId == 0L && aniListId == null &&
+        !gone && title.isNotBlank() &&
+        coverPath.isNullOrBlank() &&
+        !favorite && progressFraction == null &&
+        detail?.contains("Fonte:", true) != true &&
+        detail?.contains("Source:", true) != true
+
+/**
+ * Funde a identidade resolvida no card do
+ * modelo (Grupo 3): so o que falta entra
+ * (id local/AniList, capa, ano); titulo,
+ * detail, episodios, generos, nota, status
+ * e estudio do modelo ficam intactos, mesmo
+ * se a fonte divergir. Resolvido sem
+ * identidade e sem capa nao apaga capa que
+ * o card ja tinha. Adulto bloqueado (pelo
+ * genero do original ou do resolvido) perde
+ * toda capa, mas mantem a identidade.
+ */
+fun reiFundirIdentidadeCard(
+    original: AiAnimeCard,
+    resolvido: AiAnimeCard,
+    adultoBloqueado: Boolean,
+): AiAnimeCard {
+    val temCapaOriginal =
+        !original.coverPath.isNullOrBlank() ||
+            original.coverUrl != null ||
+            original.coverUrls.isNotEmpty()
+    return original.copy(
+        animeId = if (original.animeId > 0) {
+            original.animeId
+        } else {
+            resolvido.animeId
+        },
+        year = original.year ?: resolvido.year,
+        coverPath = when {
+            adultoBloqueado -> null
+            temCapaOriginal -> original.coverPath
+            else -> resolvido.coverPath
+        },
+        aniListId = original.aniListId
+            ?: resolvido.aniListId,
+        coverUrl = when {
+            adultoBloqueado -> null
+            temCapaOriginal -> original.coverUrl
+            else -> resolvido.coverUrl
+        },
+        coverUrls = when {
+            adultoBloqueado -> emptyList()
+            temCapaOriginal -> original.coverUrls
+            else -> resolvido.coverUrls
+        },
+    )
+}
+
+/**
+ * Apoio isolado (Grupo 3): dedup, normalize,
+ * gates, classify, sugestoes e linkBoxes sao
+ * apoio, nunca donos da resposta. Se um
+ * lancar, vale o fallback (cards/chips do
+ * reply, texto cru, gate fechado) e a
+ * resposta do modelo segue publicada.
+ * Cancelamento continua cancelamento.
+ */
+fun <T> reiApoioSeguro(
+    fallback: T,
+    bloco: () -> T,
+): T = try {
+    bloco()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    fallback
+}
+
+/**
+ * Mensagem de resgate do send (Grupo 3):
+ * excecao pos-resposta (apoio da tela) nunca
+ * troca a voz do modelo por erro generico.
+ * Com reply.text ou parcial nao-vazio,
+ * publica esse texto com os cards/chips/
+ * linkBoxes que houver; null so quando o
+ * modelo nao entregou nada (ai sim o erro
+ * generico honesto da tela).
+ */
+fun reiMensagemResgate(
+    id: String,
+    reply: ReiIaReply?,
+    parcial: String,
+): ReiIaMessage? {
+    val textoReply = reiApoioSeguro(
+        reply?.text?.trim().orEmpty(),
+    ) {
+        reply?.text
+            ?.replace(
+                Regex("\\[\\[retenir:[^\\]]*]]"),
+                "",
+            )?.trim().orEmpty()
+    }
+    val texto = textoReply.ifBlank {
+        parcial.trim()
+    }
+    if (texto.isBlank()) return null
+    return ReiIaMessage(
+        id = id,
+        fromUser = false,
+        text = texto.take(
+            ReiIaHistoryWindow.MAX_TEXT,
+        ),
+        sourceLabel = reply?.sourceLabel,
+        originLabel = reply?.originLabel
+            ?: "Resposta local",
+        cards = reply?.cards.orEmpty()
+            .take(REI_MAX_CARDS),
+        chips = reply?.chips.orEmpty()
+            .take(ReiIaHistoryWindow.MAX_CHIPS)
+            .map {
+                it.take(ReiIaHistoryWindow.MAX_CHIP)
+            },
+        linkBoxes = reiApoioSeguro(
+            reply?.linkBoxes.orEmpty(),
+        ) {
+            ReiIaHistoryWindow.capLinkBoxes(
+                reply?.linkBoxes.orEmpty(),
+            )
+        },
+    )
+}
+
+/**
+ * Patch de card pos-publicacao (Grupo 3):
+ * so o card muda, nunca o texto. Card sem
+ * identidade (placeholder ou com metadados
+ * do modelo) recebe o enriquecido ja
+ * fundido pelo gateway (id/capa/ano, dados
+ * do modelo preservados); card comum so
+ * troca os campos de capa. Guarda: mesmo
+ * titulo/ids do original e nao-gone, senao
+ * o patch tardio nao ressuscita nem
+ * sobrescreve card trocado no meio.
+ */
+fun reiCardPatchado(
+    atual: AiAnimeCard,
+    original: AiAnimeCard,
+    enriched: AiAnimeCard,
+): AiAnimeCard =
+    if (atual.gone ||
+        atual.title != original.title ||
+        atual.animeId != original.animeId ||
+        atual.aniListId != original.aniListId
+    ) {
+        atual
+    } else if (original.ehCardReiSemIdentidade()) {
+        enriched
+    } else {
+        atual.copy(
+            coverPath = enriched.coverPath,
+            coverUrl = enriched.coverUrl,
+            coverUrls = enriched.coverUrls,
+        )
+    }
+
+/** Patch so nos cards da mensagem; texto intacto. */
+fun reiPatchCardsMensagem(
+    message: ReiIaMessage,
+    indice: Int,
+    original: AiAnimeCard,
+    enriched: AiAnimeCard,
+): ReiIaMessage {
+    val atual = message.cards.getOrNull(indice)
+        ?: return message
+    val novo = reiCardPatchado(
+        atual, original, enriched,
+    )
+    if (novo == atual) return message
+    return message.copy(
+        cards = message.cards.mapIndexed { i, card ->
+            if (i == indice) novo else card
+        },
+    )
+}
 
 /**
  * Titulo normalizado p/ identidade de

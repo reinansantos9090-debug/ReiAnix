@@ -3058,21 +3058,13 @@ class AiLibraryGateway(
         // turno sem ordem de fonte.
         permitirAniList: Boolean = true,
         permitirKitsu: Boolean = true,
-    ): List<AiAnimeCard> = coroutineScope {
-        // Mesmo tamanho/ordem da entrada: o
-        // patch do historico casa por indice
-        // (zip). Dedup de publicacao+enrich
-        // fica na tela (reiDedupCards).
-        cards.map { card ->
-            async {
-                enrichCard(
-                    card, language,
-                    permitirShikimori,
-                    permitirAniList,
-                    permitirKitsu,
-                )
-            }
-        }.awaitAll()
+    ): List<AiAnimeCard> = enrichCardsSeguro(cards) { card ->
+        enrichCard(
+            card, language,
+            permitirShikimori,
+            permitirAniList,
+            permitirKitsu,
+        )
     }
 
     private suspend fun enrichCard(
@@ -3102,6 +3094,36 @@ class AiLibraryGateway(
                 card, language,
                 permitirAniList, permitirKitsu,
                 permitirShikimori,
+            )
+        }
+        // Grupo 3: card do modelo com titulo e
+        // metadados (detail/episodios/generos)
+        // mas sem id local/AniList tambem entra
+        // no resolvedor por titulo, antes do
+        // atalho de capa boa (capa sem id nao e
+        // identidade). So id/capa/ano que faltam
+        // sao fundidos; dados do modelo ficam.
+        // Card com fonte propria afirmada
+        // (Kitsu/AniList no detail) nao e
+        // re-resolvido: segue o caminho da
+        // propria fonte abaixo. Gates da
+        // pergunta e regra de adulto valem
+        // iguais aos do placeholder.
+        if (card.ehCardReiSemIdentidade() &&
+            !ReiFontes.cardPublico(card)
+        ) {
+            val resolvido = resolverPlaceholder(
+                card, language,
+                permitirAniList, permitirKitsu,
+                permitirShikimori,
+            )
+            return reiFundirIdentidadeCard(
+                card,
+                resolvido,
+                ReiAnixAdultArtworkPolicy
+                    .blocked(resolvido.genres) ||
+                    ReiAnixAdultArtworkPolicy
+                        .blocked(card.genres),
             )
         }
         // Capa so do Shikimori nao encerra o
@@ -3917,6 +3939,36 @@ class AiLibraryGateway(
                     0.0
                 }
             }
+        }
+
+        /**
+         * Enrich isolado por card (Grupo 3):
+         * supervisorScope + catch por card
+         * devolvendo o card original — um card
+         * ruim nao derruba o enrich dos outros
+         * nem a resposta ja publicada. Mesmo
+         * tamanho/ordem da entrada: o patch do
+         * historico casa por indice (zip).
+         * Cancelamento continua cancelamento.
+         */
+        internal suspend fun enrichCardsSeguro(
+            cards: List<AiAnimeCard>,
+            enrich: suspend (AiAnimeCard) -> AiAnimeCard,
+        ): List<AiAnimeCard> = supervisorScope {
+            cards.map { card ->
+                async {
+                    try {
+                        enrich(card)
+                    } catch (
+                        cancelled:
+                        CancellationException,
+                    ) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        card
+                    }
+                }
+            }.awaitAll()
         }
 
         /**

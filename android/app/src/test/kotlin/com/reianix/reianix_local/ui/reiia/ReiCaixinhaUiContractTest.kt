@@ -264,12 +264,17 @@ class ReiCaixinhaUiContractTest {
         assertTrue(
             fonte.contains("rei-parcial"),
         )
-        // QA B6: enrich do placeholder antes
-        // de publicar, teto curto.
+        // Grupo 3: publicar primeiro — texto
+        // pronto nao espera enrich/capa (sem
+        // espera pre-publicacao de 1,2s).
         assertTrue(
             fonte.contains(
-                "Enrich antes de publicar",
+                "Publicar primeiro (Grupo 3)",
             ),
+        )
+        assertFalse(
+            "sem espera de enrich pre-publicacao",
+            fonte.contains("1_200L"),
         )
         // Cards prontos antes do provedor: capa
         // pre-carrega enquanto o texto nao chega.
@@ -373,19 +378,56 @@ class ReiCaixinhaUiContractTest {
             "patch sem guarda de conversa",
             fonte.contains("conversaDoTurno"),
         )
+        // Grupo 3: guardas do patch moram no
+        // helper puro reiPatchCardsMensagem
+        // (ReiIaModels), testado em
+        // ReiGrupo3TelaCardTest; a tela delega.
+        assertTrue(
+            "tela delega patch ao helper",
+            fonte.contains("reiPatchCardsMensagem"),
+        )
+        var dirModelos: File? =
+            File(System.getProperty("user.dir"))
+        var modelos = ""
+        while (dirModelos != null && modelos.isEmpty()) {
+            for (candidate in listOf(
+                File(
+                    dirModelos,
+                    "app/src/main/kotlin/com/" +
+                        "reianix/reianix_local/" +
+                        "data/reiia/ReiIaModels.kt",
+                ),
+                File(
+                    dirModelos,
+                    "android/app/src/main/kotlin/" +
+                        "com/reianix/" +
+                        "reianix_local/data/reiia/" +
+                        "ReiIaModels.kt",
+                ),
+            )) {
+                if (candidate.isFile) {
+                    modelos = candidate.readText()
+                }
+            }
+            dirModelos = dirModelos.parentFile
+        }
+        assertTrue(
+            "ReiIaModels.kt nao encontrado",
+            modelos.isNotEmpty(),
+        )
         assertTrue(
             "patch sem guarda gone",
-            fonte.contains("atual.gone"),
+            modelos.contains("atual.gone"),
         )
         assertTrue(
             "patch sem guarda de id",
-            fonte.contains("atual.animeId") &&
-                fonte.contains("atual.aniListId"),
+            modelos.contains("atual.animeId") &&
+                modelos.contains("atual.aniListId"),
         )
         assertTrue(
             "patch so campos de capa",
-            fonte.contains("enriched.coverPath") &&
-                fonte.contains("enriched.coverUrls"),
+            modelos.contains("enriched.coverPath") &&
+                modelos.contains("enriched.coverUrls"),
         )
         assertTrue(
             "patch sem try/catch",
