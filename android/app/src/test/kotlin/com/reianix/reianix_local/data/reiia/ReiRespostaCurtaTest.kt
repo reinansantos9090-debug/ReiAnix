@@ -132,35 +132,21 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
-    fun opiniaoYourLieNota86SemInventar() {
-        val card = AiAnimeCard(
-            animeId = 0L,
-            title = "Your Lie in April",
-            year = 2014,
-            genres = listOf("Romance", "Drama"),
-            scoreLabel = "★ 8.6",
-            aniListId = 20665,
-            episodes = 22,
-        )
-        val resposta = ReiRespostaCurta
-            .respostaOpiniaoConfirmada(
-                "Your Lie in April é bom?",
-                listOf(card),
-            )
+    fun opiniaoDetectadaSemTemplateLocal() {
+        // Template local de opiniao foi removido:
+        // quem opina e o modelo da corrida, com
+        // card como apoio. Aqui so o sentido da
+        // pergunta e detectado, sem fala pronta
+        // nem personagem inventado.
         assertTrue(
-            "nota 8.6 confirmada: $resposta",
-            resposta.orEmpty().contains("8.6"),
-        )
-        // Opiniao em 2 frases; o terceiro
-        // ponto e o decimal da nota 8.6.
-        assertEquals(
-            3,
-            resposta.orEmpty()
-                .count { it == '.' },
+            ReiRespostaCurta.perguntaDeOpiniao(
+                "Your Lie in April é bom?",
+            ),
         )
         assertFalse(
-            resposta.orEmpty()
-                .contains("Kousei"),
+            ReiRespostaCurta.perguntaTotalEpisodios(
+                "Your Lie in April é bom?",
+            ),
         )
     }
 
@@ -257,65 +243,31 @@ class ReiRespostaCurtaTest {
         )
     }
 
-            @Test
-    fun opiniaoSimplesUsaSomenteMetadadosDoCard() {
-        val card = AiAnimeCard(
-            animeId = 0L,
-            title = "DARLING in the FRANXX",
-            genres = listOf("Drama", "Mecha", "Romance"),
-            detail = "Fonte: Kitsu · 24 episódios · Série",
-            episodes = 24,
-        )
-        val resposta = ReiRespostaCurta.respostaOpiniaoConfirmada(
-            "DARLING in the FRANXX é bom?",
-            listOf(card),
-        )
-        assertEquals(
-            "É bom, sim, se você curte " +
-                "Drama e Mecha. É uma boa pedida " +
-                "pra quem gosta desse tema.",
-            resposta,
-        )
-        assertFalse(resposta.orEmpty().contains("Hiro"))
-        assertFalse(resposta.orEmpty().contains("Zero Two"))
-        // Sentido exato: "o que acha" sem
-        // template forcado, modelo responde.
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaOpiniaoConfirmada(
-                "O que você acha de DARLING in the FRANXX sem spoilers?",
-                listOf(card),
+    @Test
+    fun opiniaoSentidoDetectadoSemTemplateLocal() {
+        // Sem resposta pronta local: "e bom?",
+        // "vale a pena?" e "o que acha?" sao
+        // opiniao pro modelo responder no mesmo
+        // sentido e variando a abertura; pergunta
+        // de personagem nao e opiniao.
+        assertTrue(
+            ReiRespostaCurta.perguntaDeOpiniao(
+                "DARLING in the FRANXX é bom?",
             ),
         )
         assertTrue(
-            ReiRespostaCurta
-                .respostaOpiniaoConfirmada(
-                    "DARLING in the FRANXX vale a pena?",
-                    listOf(card),
-                ).orEmpty()
-                .startsWith("Vale a pena, sim"),
-        )
-        // Pergunta com preferencia/restricao nao e reduzida
-        // a uma frase generica: continua no fluxo contextual.
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaOpiniaoConfirmada(
-                "Vale a pena se eu não gosto de romance?",
-                listOf(card),
+            ReiRespostaCurta.perguntaDeOpiniao(
+                "DARLING in the FRANXX vale a pena?",
             ),
         )
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaOpiniaoConfirmada(
+        assertTrue(
+            ReiRespostaCurta.perguntaDeOpiniao(
+                "O que você acha de DARLING in the FRANXX sem spoilers?",
+            ),
+        )
+        assertFalse(
+            ReiRespostaCurta.perguntaDeOpiniao(
                 "Quais são os personagens principais?",
-                listOf(card),
-            ),
-        )
-        assertEquals(
-            null,
-            ReiRespostaCurta.respostaOpiniaoConfirmada(
-                "DARLING in the FRANXX é bom?",
-                listOf(card.copy(genres = emptyList(), scoreLabel = null)),
             ),
         )
     }
@@ -1081,28 +1033,19 @@ class ReiRespostaCurtaTest {
                     .perguntaTotalEpisodios(q),
             )
         }
-        val horimiya = AiAnimeCard(
-            animeId = 0L,
-            title = "Horimiya",
-            year = 2021,
-            genres = listOf("Romance", "Drama"),
-            scoreLabel = "★ 8,2",
-            aniListId = 124080,
-            episodes = 13,
-        )
-        val combinado = ReiRespostaCurta
-            .respostaOpiniaoEEpisodiosConfirmados(
-                "Horimiya é bom tem quanto episodios?",
-                listOf(horimiya),
-            )
+        // Combinado do print: opiniao +
+        // episodios sao detectados juntos pro
+        // modelo responder as duas partes, sem
+        // template local roubando a voz dele.
         assertTrue(
-            "combinado print: $combinado",
-            combinado.orEmpty()
-                .startsWith("É bom, sim") &&
-                !combinado.orEmpty()
-                    .contains("Vale a pena") &&
-                combinado.orEmpty()
-                    .contains("13 episódios"),
+            ReiRespostaCurta.perguntaDeOpiniao(
+                "Horimiya é bom tem quanto episodios?",
+            ),
+        )
+        assertTrue(
+            ReiRespostaCurta.perguntaTotalEpisodios(
+                "Horimiya é bom tem quanto episodios?",
+            ),
         )
     }
 
