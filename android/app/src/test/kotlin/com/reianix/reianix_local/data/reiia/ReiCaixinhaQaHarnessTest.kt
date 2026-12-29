@@ -373,7 +373,7 @@ class ReiCaixinhaQaHarnessTest {
                 prompts += prompt
                 when {
                     "perguntas numeradas" in prompt ->
-                        1. É bom, sim: romance " +
+                        "1. É bom, sim: romance " +
                             "leve e direto ao ponto.\n" +
                             "2. Tem 13 episódios no total!"
                     // Modelo responde tambem no
@@ -387,7 +387,7 @@ class ReiCaixinhaQaHarnessTest {
                             "curtinho e dá pra " +
                             "maratonar sem cansar."
                     else ->
-                        É bom, sim: fantasia " +
+                        "É bom, sim: fantasia " +
                             "bonita e bem feita."
                 }
             }
