@@ -1873,6 +1873,13 @@ class AiLibraryGateway(
                 .ReiAnixWallpaperStore.from(it)
                 .state.value
         }
+        // Recompensa equipada vence na exibicao:
+        // wallpaper theme, avatar e moldura.
+        val recompensa = ctx?.let {
+            com.reianix.reianix_local.data.collector
+                .ReiAnixCollectorRewardStore.from(it)
+                .state.value
+        }
         val rows = runCatching {
             deps.sqliteLibraryRepository
                 .collectorSnapshot()
@@ -1989,16 +1996,27 @@ class AiLibraryGateway(
                 nome = perfil?.name.orEmpty(),
                 bio = perfil?.bio.orEmpty(),
                 avatarNome = ReiSabeTudo
-                    .nomeAvatar(perfil?.avatar),
+                    .nomeAvatar(
+                        recompensa?.avatar
+                            ?.takeIf { it.isNotBlank() }
+                            ?: perfil?.avatar,
+                    ),
                 fotoPropria = perfil?.photo != null,
                 molduraNome = ReiSabeTudo
-                    .nomeMoldura(perfil?.frame),
+                    .nomeMoldura(
+                        recompensa?.frame
+                            ?.takeIf { it.isNotBlank() }
+                            ?: perfil?.frame,
+                    ),
                 wallpaperNome = ReiSabeTudo
                     .nomeWallpaper(
-                        wallpaper?.presetId,
+                        recompensa?.theme
+                            ?.takeIf { it.isNotBlank() }
+                            ?: wallpaper?.presetId,
                     ),
                 wallpaperAplicado =
-                    wallpaper?.imageName != null,
+                    !recompensa?.theme.isNullOrBlank() ||
+                        wallpaper?.imageName != null,
                 animes = p.animeCount,
                 episodiosDisponiveis =
                     p.availableEpisodeCount,
