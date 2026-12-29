@@ -1013,23 +1013,36 @@ draft = ""
                             ).take(REI_MAX_CARDS)
                     }
                 }
-                // Fatos e opiniao simples: usa apenas metadados
-                // publicos ja enriquecidos (AniList/Kitsu). Nao faz
-                // pesquisa nem adiciona espera ao caminho da resposta.
-                // Opiniao+episodios da mesma obra
-                // primeiro (10930): atalho de fato
-                // unico nunca apaga a opiniao.
+                // Grupo 2: atalho de card e so
+                // fallback. Com modelo disponivel
+                // quem escreveu foi o modelo (card
+                // como dado no prompt); a tela nao
+                // troca a voz dele por template
+                // depois do enrich. So resgata
+                // quando a resposta e a falha
+                // humana (modelo falhou/pausou) e o
+                // card enriquecido agora confirma
+                // opiniao/episodios.
                 val respostaCard =
-                    ReiRespostaCurta
-                        .respostaOpiniaoEEpisodiosConfirmados(
-                            question, cardsMensagem,
-                        ) ?: ReiRespostaCurta
-                        .respostaEpisodiosConfirmados(
-                            question, cardsMensagem,
-                        ) ?: ReiRespostaCurta
-                        .respostaOpiniaoConfirmada(
-                            question, cardsMensagem,
+                    if (cleanText.isBlank() ||
+                        cleanText.startsWith(
+                            "Não consegui " +
+                                "responder agora",
                         )
+                    ) {
+                        ReiRespostaCurta
+                            .respostaOpiniaoEEpisodiosConfirmados(
+                                question, cardsMensagem,
+                            ) ?: ReiRespostaCurta
+                            .respostaEpisodiosConfirmados(
+                                question, cardsMensagem,
+                            ) ?: ReiRespostaCurta
+                            .respostaOpiniaoConfirmada(
+                                question, cardsMensagem,
+                            )
+                    } else {
+                        null
+                    }
                 respostaCard?.let { cleanText = it }
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
@@ -1278,24 +1291,42 @@ draft = ""
                                                     card
                                                 }
                                             }
-                                        // O enrich tardio corrige a resposta
-                                        // factual/opiniao no mesmo patch do card.
+                                        // Grupo 2: enrich tardio
+                                        // so resgata falha
+                                        // humana com o card
+                                        // confirmado; nunca
+                                        // sobrescreve a voz
+                                        // do modelo por
+                                        // template de atalho.
                                         val textoCard =
-                                            ReiRespostaCurta
-                                                .respostaOpiniaoEEpisodiosConfirmados(
-                                                    question,
-                                                    cardsAtualizados,
-                                                )
-                                                ?: ReiRespostaCurta
-                                                    .respostaEpisodiosConfirmados(
+                                            if (message.text
+                                                    .isBlank() ||
+                                                message.text
+                                                    .startsWith(
+                                                        "Não " +
+                                                            "consegui " +
+                                                            "responder " +
+                                                            "agora",
+                                                    )
+                                            ) {
+                                                ReiRespostaCurta
+                                                    .respostaOpiniaoEEpisodiosConfirmados(
                                                         question,
                                                         cardsAtualizados,
                                                     )
-                                                ?: ReiRespostaCurta
-                                                    .respostaOpiniaoConfirmada(
-                                                        question,
-                                                        cardsAtualizados,
-                                                    )
+                                                    ?: ReiRespostaCurta
+                                                        .respostaEpisodiosConfirmados(
+                                                            question,
+                                                            cardsAtualizados,
+                                                        )
+                                                    ?: ReiRespostaCurta
+                                                        .respostaOpiniaoConfirmada(
+                                                            question,
+                                                            cardsAtualizados,
+                                                        )
+                                            } else {
+                                                null
+                                            }
                                         message.copy(
                                             cards = cardsAtualizados,
                                             text = textoCard

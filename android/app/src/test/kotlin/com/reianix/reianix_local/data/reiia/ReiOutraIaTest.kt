@@ -30,11 +30,30 @@ class ReiOutraIaTest {
         assertTrue(
             p.contains("2 a 3 frases médias"),
         )
+        // Grupo 2: tamanho medio completo,
+        // nao o mais curto possivel; factual
+        // e frase completa natural e a
+        // identidade e a apresentacao do Rei.
         assertTrue(
             p.contains(
-                "pergunta factual simples " +
-                    "recebe só o dado pedido, " +
-                    "em uma frase",
+                "geralmente 2 frases médias",
+            ),
+        )
+        assertTrue(
+            p.contains(
+                "frase completa e natural",
+            ),
+        )
+        assertTrue(
+            p.contains(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix!",
+            ),
+        )
+        assertTrue(
+            p.contains(
+                "equipe do Reinan sem apagar",
             ),
         )
         assertTrue(
@@ -460,15 +479,15 @@ class ReiOutraIaTest {
 
     @Test
     fun tetoPadraoCurtoIgualPrompt() {
-        // Teto padrao curto aprovado: 450
-        // tokens / 1200 caracteres, igual ao
-        // "2 a 3 frases medias" do prompt.
+        // Teto padrao medio (Grupo 2): 650
+        // tokens / 1800 caracteres, sem
+        // forcar ultra-curto nem virar textao.
         assertEquals(
-            450,
+            650,
             ReiRespostaCurta.tetoTokens("oi"),
         )
         assertEquals(
-            1200,
+            1800,
             ReiRespostaCurta.tetoCaracteres("oi"),
         )
         assertEquals(

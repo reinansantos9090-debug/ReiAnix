@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 class ReiIaEpisodeCountFastPathTest {
 
     @Test
-    fun `numero confirmado no card responde naturalmente sem chamar Kilo`() =
+    fun `numero confirmado vai como dado e modelo responde`() =
         runBlocking {
             val gateway = ReiIaBrainHarnessTest.FakeGateway().apply {
                 factualCards = listOf(
@@ -32,14 +32,17 @@ class ReiIaEpisodeCountFastPathTest {
                 )
             }
             var chamadasKilo = 0
+            var promptModelo = ""
             val brain = ReiIaBrain(
                 gateway = gateway,
                 knowledge = ReiIaKnowledge(
                     RuntimeEnvironment.getApplication(),
                 ),
-                kiloAsk = {
+                kiloAsk = { prompt ->
                     chamadasKilo++
-                    "Ainda não tenho esse total confirmado."
+                    promptModelo = prompt
+                    "DARLING in the FRANXX tem " +
+                        "24 episódios no total."
                 },
                 kiloOnline = { true },
             )
@@ -53,11 +56,21 @@ class ReiIaEpisodeCountFastPathTest {
                 memoryEnabled = true,
             )
 
+            // Grupo 2: atalho nao rouba a voz
+            // do modelo; card e dado no prompt
+            // e a frase completa e do modelo.
             assertEquals(
-                "Tem 24 episódios no total!",
+                "DARLING in the FRANXX tem " +
+                    "24 episódios no total.",
                 resposta.text,
             )
-            assertEquals(0, chamadasKilo)
+            assertEquals(1, chamadasKilo)
+            org.junit.Assert.assertTrue(
+                "card no prompt: $promptModelo",
+                promptModelo.contains(
+                    "24 episodios",
+                ),
+            )
             assertEquals(1, resposta.cards.size)
             assertEquals(
                 "DARLING in the FRANXX",
@@ -113,7 +126,7 @@ class ReiIaEpisodeCountFastPathTest {
         }
 
     @Test
-    fun `um episodio usa singular sem chamar o Kilo`() =
+    fun `modelo falha e fallback usa singular do card`() =
         runBlocking {
             val gateway = ReiIaBrainHarnessTest.FakeGateway().apply {
                 factualCards = listOf(
@@ -134,7 +147,7 @@ class ReiIaEpisodeCountFastPathTest {
                 ),
                 kiloAsk = {
                     chamadasKilo++
-                    "Ainda não tenho esse total confirmado."
+                    null
                 },
                 kiloOnline = { true },
             )
@@ -149,6 +162,6 @@ class ReiIaEpisodeCountFastPathTest {
             )
 
             assertEquals("Tem 1 episódio no total!", resposta.text)
-            assertEquals(0, chamadasKilo)
+            assertEquals(1, chamadasKilo)
         }
 }

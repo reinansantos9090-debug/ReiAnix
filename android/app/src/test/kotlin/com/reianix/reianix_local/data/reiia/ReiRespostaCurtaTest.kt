@@ -380,7 +380,9 @@ class ReiRespostaCurtaTest {
             listOf(card),
         )
         assertEquals(
-            "Vale a pena, sim, se você curte Drama e Mecha.",
+            "Vale a pena, sim, se você curte " +
+                "Drama e Mecha. É uma boa pedida " +
+                "pra quem gosta desse tema.",
             resposta,
         )
         assertFalse(resposta.orEmpty().contains("Hiro"))
@@ -687,13 +689,13 @@ class ReiRespostaCurtaTest {
     @Test
     fun tetoGenerosoSemLimiteRigido() {
         assertEquals(
-            450,
+            650,
             ReiRespostaCurta.tetoTokens(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
         assertEquals(
-            1200,
+            1800,
             ReiRespostaCurta.tetoCaracteres(
                 "Pergunta atual: oi, tudo bem?",
             ),
@@ -966,12 +968,12 @@ class ReiRespostaCurtaTest {
                 "oi, tudo bem?",
             )
         assertEquals(
-            450,
+            650,
             ReiRespostaCurta
                 .tetoTokens(promptSimples),
         )
         assertEquals(
-            1200,
+            1800,
             ReiRespostaCurta
                 .tetoCaracteres(promptSimples),
         )
@@ -1242,13 +1244,13 @@ class ReiRespostaCurtaTest {
             ),
         )
         assertEquals(
-            300,
+            450,
             ReiRespostaCurta.tetoTokens(
                 "quantos episodios tem Frieren?",
             ),
         )
         assertEquals(
-            600,
+            900,
             ReiRespostaCurta.tetoCaracteres(
                 "quantos episodios tem Frieren?",
             ),
@@ -1319,5 +1321,70 @@ class ReiRespostaCurtaTest {
         }
         assertTrue(curto.contains("Made in Abyss"))
         assertTrue(curto.contains("[6]"))
+    }
+
+    // Grupo 2: fala natural do print e
+    // variacoes sao dica de card/fallback,
+    // nunca portao do modelo.
+    @Test
+    fun totalEpisodiosFalaNatural() {
+        for (q in listOf(
+            "Horimiya é bom tem quanto episodios?",
+            "Horimiya é bom tem quanto episodios",
+            "Horimiya é bom quantos episodios tem",
+            "Horimiya é bom tem qnt eps",
+            "quantos eps tem Horimiya",
+            "Horimiya tem quanto episodios",
+        )) {
+            assertTrue(
+                q,
+                ReiRespostaCurta
+                    .perguntaTotalEpisodios(q),
+            )
+        }
+        val horimiya = AiAnimeCard(
+            animeId = 0L,
+            title = "Horimiya",
+            year = 2021,
+            genres = listOf("Romance", "Drama"),
+            scoreLabel = "★ 8,2",
+            aniListId = 124080,
+            episodes = 13,
+        )
+        val combinado = ReiRespostaCurta
+            .respostaOpiniaoEEpisodiosConfirmados(
+                "Horimiya é bom tem quanto episodios?",
+                listOf(horimiya),
+            )
+        assertTrue(
+            "combinado print: $combinado",
+            combinado.orEmpty().contains("Vale a pena") &&
+                combinado.orEmpty()
+                    .contains("13 episódios"),
+        )
+    }
+
+    // Resposta media valida nao e cortada
+    // por limitarFrases; textao continua
+    // limitado em frases completas.
+    @Test
+    fun limitarFrasesNaoCortaMediaValida() {
+        val media = "Horimiya é bom, sim, porque " +
+            "o romance é leve e direto. O casal " +
+            "conversa de verdade, sem enrolação. " +
+            "Ele tem 13 episódios no total."
+        assertEquals(
+            media,
+            ReiRespostaCurta.limitarFrases(media, 2),
+        )
+        val textao = (1..40).joinToString(" ") {
+            "Frase numero $it com bastante " +
+                "conteudo pra passar do teto " +
+                "padrao de caracteres do Rei."
+        }
+        val cortado = ReiRespostaCurta
+            .limitarFrases(textao, 2)
+        assertTrue(cortado.length < textao.length)
+        assertTrue(cortado.endsWith("."))
     }
 }

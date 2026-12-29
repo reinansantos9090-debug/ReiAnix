@@ -650,12 +650,12 @@ class ReiModeloPrimeiroCardPretoTest {
     }
 
     @Test
-    fun retryComCardsGuardadosFallbackSemProvedor() {
-        // "Tenta de novo" com card ja resolvido
-        // (romaji no card, ingles digitado, outro
-        // card junto) e foco guardado: opiniao
-        // local do card em foco, zero chamada nova
-        // ao provedor e sem repesquisar.
+    fun retryComCardsGuardadosModeloResponde() {
+        // Grupo 2: "tenta de novo" com card ja
+        // resolvido e modelo disponivel: quem
+        // escreve e o modelo, com os cards
+        // guardados como dado e sem repesquisar.
+        // Atalho local so se o modelo falhar.
         val gw = ReiIaBrainHarnessTest.FakeGateway()
         val cards = listOf(
             AiAnimeCard(
@@ -704,14 +704,10 @@ class ReiModeloPrimeiroCardPretoTest {
             )
         }
         assertEquals(
-            "retry nao queima cota: " + r.text,
-            0, chamadas,
+            "modelo responde no retry: " + r.text,
+            1, chamadas,
         )
-        assertTrue(
-            "opiniao do card em foco: " + r.text,
-            r.text.contains("Vale a pena") &&
-                r.text.contains("8,5"),
-        )
+        assertEquals("voz do provedor", r.text)
         assertEquals(
             cards.map { it.title },
             r.cards.map { it.title },
@@ -1016,5 +1012,227 @@ class ReiModeloPrimeiroCardPretoTest {
                     anoBuscado = 2021,
                 )?.year,
         )
+    }
+
+    // Grupo 2: frase exata do print, sem
+    // pontuacao e com "quanto" singular.
+    // Modelo disponivel responde (card como
+    // dado no prompt); atalho combinado nao
+    // rouba a voz dele.
+    @Test
+    fun printHorimiyaModeloRespondeSemAtalho() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(
+                0, "Horimiya", 2021,
+                listOf("Romance", "Drama"), "8,2",
+                aniListId = 124080, episodes = 13,
+            ),
+        )
+        val prompts = mutableListOf<String>()
+        val vozModelo = "Horimiya é bom, sim: " +
+            "é um romance leve e bem direto, " +
+            "com um casal que conversa de " +
+            "verdade. Ele tem 13 episódios " +
+            "no total, então dá pra maratonar " +
+            "sem compromisso."
+        val r = runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                vozModelo
+            }.reply(
+                "Horimiya é bom tem quanto episodios?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(vozModelo, r.text)
+        assertEquals(1, prompts.size)
+        assertTrue(
+            "card/dado no prompt: " + prompts,
+            prompts.single().contains("Horimiya") &&
+                prompts.single().contains("13 episodios"),
+        )
+        assertEquals(
+            listOf("Horimiya"),
+            r.cards.map { it.title },
+        )
+        assertFalse(
+            "sem erro pelado: " + r.text,
+            r.text.contains("Não consegui"),
+        )
+    }
+
+    // Variacoes naturais da mesma pergunta:
+    // sem pontuacao, quanto/quantos/eps.
+    // Todas chegam ao modelo com o card.
+    @Test
+    fun variacoesNaturaisChegamAoModelo() {
+        for (q in listOf(
+            "Horimiya é bom tem quanto episodios",
+            "Horimiya é bom quantos episodios tem",
+            "Horimiya é bom tem qnt eps",
+            "horimiya e bom tem quanto eps?",
+            "quantos eps tem Horimiya",
+            "Horimiya tem quanto episodios",
+        )) {
+            val gw =
+                ReiIaBrainHarnessTest.FakeGateway()
+            gw.factualCards = listOf(
+                AiAnimeCard(
+                    0, "Horimiya", 2021,
+                    listOf("Romance"), "8,2",
+                    aniListId = 124080,
+                    episodes = 13,
+                ),
+            )
+            var chamadas = 0
+            val r = runBlocking {
+                brain(gw) {
+                    chamadas++
+                    "Resposta do modelo sobre " +
+                        "Horimiya, completa e " +
+                        "natural. Ele tem 13 " +
+                        "episódios no total."
+                }.reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(),
+                    true,
+                )
+            }
+            assertEquals("$q chamadas", 1, chamadas)
+            assertTrue(
+                "$q voz do modelo: " + r.text,
+                r.text.contains("Resposta do modelo"),
+            )
+            assertEquals(
+                "$q card",
+                listOf("Horimiya"),
+                r.cards.map { it.title },
+            )
+        }
+    }
+
+    // Todos pausados/falha total: fallback
+    // combinado com card confirmado, medio
+    // e completo, sem erro tecnico.
+    @Test
+    fun falhaTotalPrintFallbackComCard() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(
+                0, "Horimiya", 2021,
+                listOf("Romance", "Drama"), "8,2",
+                aniListId = 124080, episodes = 13,
+            ),
+        )
+        var chamadas = 0
+        val r = runBlocking {
+            brain(gw) {
+                chamadas++
+                null
+            }.reply(
+                "Horimiya é bom tem quanto episodios?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue("modelo tentado", chamadas >= 1)
+        assertTrue(
+            "opiniao+episodios fallback: " + r.text,
+            r.text.contains("Vale a pena") &&
+                r.text.contains("13 episódios"),
+        )
+        assertFalse(r.text.contains("Não consegui"))
+        assertEquals(
+            listOf("Horimiya"),
+            r.cards.map { it.title },
+        )
+    }
+
+    // Falha total sem card confirmado:
+    // placeholder do titulo citado, nunca
+    // erro pelado sem card.
+    @Test
+    fun falhaTotalSemCardPlaceholderTitulo() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        gw.failAni = true
+        val r = runBlocking {
+            brain(gw) { null }.reply(
+                "Horimiya é bom tem quanto episodios?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(
+            listOf("Horimiya"),
+            r.cards.map { it.title },
+        )
+        assertTrue(r.cards.single().ehPlaceholderRei())
+        assertTrue(
+            "mensagem media com retry: " + r.text,
+            r.text.contains("guardei os cards") &&
+                r.text.contains("Tenta de novo"),
+        )
+        assertEquals("Tenta de novo", r.chips.first())
+    }
+
+    // Identidade/criador: modelo disponivel
+    // responde; sem modelo, fallback medio
+    // completo com apresentacao e criador.
+    @Test
+    fun identidadeCriadorModeloEFallback() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        var chamadas = 0
+        val comModelo = runBlocking {
+            brain(gw) {
+                chamadas++
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix! Fui criado pela " +
+                    "equipe do Reinan pra te " +
+                    "ajudar a achar anime aqui " +
+                    "no app."
+            }.reply(
+                "quem é você quem criou voce?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(1, chamadas)
+        assertTrue(
+            comModelo.text.contains(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do ReiAnix!",
+            ),
+        )
+        val gw2 = ReiIaBrainHarnessTest.FakeGateway()
+        val semModelo = runBlocking {
+            brain(gw2) { null }.reply(
+                "quem é você quem criou voce?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "fallback identidade: " + semModelo.text,
+            semModelo.text.contains(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do ReiAnix!",
+            ) && semModelo.text.contains(
+                "equipe do Reinan",
+            ) && semModelo.text.contains("ajudar"),
+        )
+        assertFalse(
+            semModelo.text.contains("Não consegui"),
+        )
+        // Tamanho medio: 2 frases, sem textao.
+        assertEquals(
+            2,
+            semModelo.text.count {
+                it == '.' || it == '!'
+            },
+        )
+        assertTrue(semModelo.text.length < 400)
     }
 }

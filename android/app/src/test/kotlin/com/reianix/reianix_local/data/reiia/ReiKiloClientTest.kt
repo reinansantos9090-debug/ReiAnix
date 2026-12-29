@@ -51,9 +51,9 @@ class ReiKiloClientTest {
             ),
         )
         assertEquals("kilo-auto/free", json.getString("model"))
-        // Default e o teto padrao curto (450);
+        // Default e o teto padrao medio (650);
         // explicacao nao esfria a temperatura.
-        assertEquals(450, json.getInt("max_tokens"))
+        assertEquals(650, json.getInt("max_tokens"))
         assertEquals(
             0.8, json.getDouble("temperature"), 0.001,
         )
@@ -145,7 +145,7 @@ class ReiKiloClientTest {
         )
         // QA B1-B5: primeiro token 4,5s, trava
         // 3,5s, sistema curto sempre e teto de
-        // geracao do vencedor 450 no padrao.
+        // geracao do vencedor 650 no padrao.
         assertEquals(
             4_500L,
             ReiKiloClient.primeiroTokenMs(12_000L),
@@ -167,7 +167,7 @@ class ReiKiloClientTest {
             ),
         )
         assertEquals(
-            450,
+            650,
             ReiKiloClient.tetoTokensCorrida(
                 "Pergunta atual: Horimiya e bom?",
             ),
@@ -1080,7 +1080,7 @@ class ReiKiloClientTest {
             ReiKiloClient.SYSTEM_PROMPT_CURTO,
         )
         assertTrue(
-            ReiKiloClient.SYSTEM_PROMPT.length in 1600..1900,
+            ReiKiloClient.SYSTEM_PROMPT.length in 1600..2400,
         )
         // instrucaoCurta e so o delta do turno.
         assertEquals(
@@ -1110,7 +1110,7 @@ class ReiKiloClientTest {
             0.8, factual.getDouble("top_p"), 0.001,
         )
         assertEquals(
-            300,
+            450,
             ReiKiloClient.tetoTokensCorrida(
                 "quantos episodios tem Frieren?",
             ),
@@ -1130,7 +1130,7 @@ class ReiKiloClientTest {
             0.9, opiniao.getDouble("top_p"), 0.001,
         )
         assertEquals(
-            450,
+            650,
             ReiKiloClient.tetoTokensCorrida(
                 "qual sua opiniao, Frieren e bom?",
             ),

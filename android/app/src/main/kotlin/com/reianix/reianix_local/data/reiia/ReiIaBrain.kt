@@ -4436,11 +4436,15 @@ class ReiIaBrain(
         if (containsAny(
                 q, "sinopse de", "sinopse do", "sinopse da",
                 "quantos episodios tem", "quantos episodios de",
+                "quanto episodios", "qnt episodios",
+                "quantos eps", "quanto eps", "qnt eps",
                 "quando sai a", "quando sai o",
                 "protagonista de", "protagonista do",
                 "protagonista da",
             ) || (containsAny(
                 q, "sinopse", "quantos episodios",
+                "quanto episodios", "qnt episodios",
+                "quantos eps", "qnt eps",
                 "quando sai", "protagonista",
                 "esse anime", "essa anime",
             ) && (session.focusTitle != null ||
@@ -5098,7 +5102,32 @@ class ReiIaBrain(
      * alternativa nao pedida. Genero/generico
      * nao e titulo. */
     private fun tituloCitadoOpiniao(q: String): String? {
+        // Grupo 2: fala natural sem frase
+        // perfeita tambem cita titulo. O
+        // sufixo factual ("tem quanto
+        // episodios", "quantos eps") e dica
+        // de card, nunca portao do modelo:
+        // "horimiya e bom tem quanto
+        // episodios" cita Horimiya igual a
+        // forma pontuada.
         val padroes = listOf(
+            Regex(
+                """^(.+?) e bom(?: mesmo)?""" +
+                    """(?: pra .+| para .+)?""" +
+                    """(?:[?.! ]+.*)?$""",
+            ),
+            Regex(
+                """^(.+?)\s+(?:tem\s+)?""" +
+                    """(?:quantos?|quantas?|qnt|""" +
+                    """qtos)\s+(?:episodios?|""" +
+                    """eps?)\b.*$""",
+            ),
+            Regex(
+                """^(?:quantos?|quantas?|qnt|""" +
+                    """qtos)\s+(?:episodios?|eps?)""" +
+                    """\s+(?:tem\s+)?(?:o |a |de |""" +
+                    """do |da )?(.+)$""",
+            ),
             Regex(
                 """vale a pena (?:indicar|assistir|ver|""" +
                     """comecar)? ?(?:o |a )?(.+?)""" +
@@ -5110,10 +5139,6 @@ class ReiIaBrain(
             Regex(
                 """^(.+?) (?:vale a pena|vale apena|""" +
                     """compensa assistir)(?: .*)?$""",
-            ),
-            Regex(
-                """^(.+?) e bom(?: mesmo)?""" +
-                    """(?: pra .+| para .+)?$""",
             ),
             Regex(
                 """o que (?:voce )?acha (?:de|do|da) """ +
@@ -5133,6 +5158,15 @@ class ReiIaBrain(
             // senao a busca vai suja ("e o
             // horimiya") e o card nao casa.
             val titulo = bruto
+                .replace(
+                    Regex(
+                        """\s+(?:e\s+)?(?:tem\s+)?""" +
+                            """(?:quantos?|quantas?|""" +
+                            """qnt|qtos)\s+""" +
+                            """(?:episodios?|eps?)""" +
+                            """\b.*$""",
+                    ), "",
+                )
                 .substringAfterLast(". ")
                 .trim()
                 .replace(
@@ -5144,7 +5178,7 @@ class ReiIaBrain(
                 generosPedidos(titulo).isNotEmpty() ||
                 titulo in setOf(
                     "esse", "essa", "isso", "ele",
-                    "ela", "voce",
+                    "ela", "voce", "que", "o que",
                 ) ||
                 containsAny(
                     titulo,
@@ -5153,6 +5187,9 @@ class ReiIaBrain(
                     "reianix", "assistir",
                     "indicar", "recomenda",
                     "anime bom", "algo bom",
+                    "episodios", "quanto",
+                    "quantos", "qnt", "temporada",
+                    "o que",
                 )
             ) continue
             return titulo
@@ -5255,8 +5292,12 @@ class ReiIaBrain(
             containsAny(
                 q,
                 "nota", "quantos episodios",
+                "quanto episodios",
+                "qnt episodios", "quantos eps",
+                "quanto eps", "qnt eps",
                 "quantas temporadas",
-                "quantos ep", "sinopse",
+                "quantos ep", "quanto ep",
+                "qnt ep", "sinopse",
                 "autor", "autora", "estudio",
                 "quando sai", "quando lanca",
                 "data de lancamento", "ja saiu",
@@ -5697,13 +5738,15 @@ class ReiIaBrain(
         return ReiIaReply(
             text = if (card != null) {
                 "O anime citado e ${card.title}. " +
-                    "Responda curto e direto sobre " +
+                    "Responda em tamanho médio, " +
+                    "completo e natural sobre " +
                     "ele, sem oferecer alternativa " +
                     "que nao foi pedida."
             } else {
                 "Nao confirmei esse titulo na " +
-                    "pesquisa. Responda curto e " +
-                    "direto, sem inventar e sem " +
+                    "pesquisa. Responda em tamanho " +
+                    "médio, completo e natural, " +
+                    "sem inventar e sem " +
                     "oferecer alternativa que nao " +
                     "foi pedida."
             },
@@ -5739,22 +5782,22 @@ class ReiIaBrain(
                         "achei: " + r.value
                         .joinToString(", ") {
                             it.title
-                        } + ". Responda curto " +
-                        "e direto.",
+                        } + ". Responda em tamanho médio, " +
+                        "completo e natural.",
                     cards = r.value,
                     chips = defaultChips(),
                     originLabel = "Consulta ao Kitsu",
                 )
                 is AiResult.Empty -> ReiIaReply(
                     text = r.message +
-                        " Responda curto e direto.",
+                        " Responda em tamanho médio, completo e natural.",
                     chips = defaultChips(),
                     originLabel = "Consulta ao Kitsu",
                 )
                 is AiResult.Failure -> ReiIaReply(
                     text = "Nao consegui consultar " +
                         "o Kitsu agora. Responda " +
-                        "curto e direto, sem inventar.",
+                        "em tamanho médio, completo e natural, sem inventar.",
                     chips = defaultChips(),
                     originLabel = "Consulta ao Kitsu",
                 )
@@ -5785,7 +5828,7 @@ class ReiIaBrain(
                 text = "Pesquisei no Kitsu e " +
                     "achei: " + result.value
                     .joinToString(", ") { it.title } +
-                    ". Responda curto e direto, " +
+                    ". Responda em tamanho médio, completo e natural, " +
                     "sem explicar o Kitsu.",
                 cards = result.value,
                 chips = defaultChips(),
@@ -5793,14 +5836,14 @@ class ReiIaBrain(
             )
             is AiResult.Empty -> ReiIaReply(
                 text = result.message +
-                    " Responda curto e direto.",
+                    " Responda em tamanho médio, completo e natural.",
                 chips = defaultChips(),
                 originLabel = "Consulta ao Kitsu",
             )
             is AiResult.Failure -> ReiIaReply(
                 text = "Nao consegui pesquisar " +
                     "no Kitsu agora. Responda " +
-                    "curto e direto, sem inventar.",
+                    "em tamanho médio, completo e natural, sem inventar.",
                 chips = defaultChips(),
                 originLabel = "Consulta ao Kitsu",
             )
@@ -5870,6 +5913,9 @@ class ReiIaBrain(
                 "voce conhece", "conhece o anime",
                 "conhece esse anime",
                 "sinopse", "quantos episodios",
+                "quanto episodios", "qnt episodios",
+                "quantos eps", "quanto eps",
+                "qnt eps",
                 "quantas temporadas", "qual a nota",
                 "nota de", "nota do", "nota da",
                 "generos de", "genero de",
@@ -5919,7 +5965,8 @@ class ReiIaBrain(
             appendLine(
                 "Fonte: dados locais do app, " +
                     "consultados no aparelho e nao " +
-                    "enviados. Responda curto " +
+                    "enviados. Responda em tamanho " +
+                    "médio, completo e natural " +
                     "confirmando a consulta e " +
                     "apontando os cards anexados, " +
                     "sem inventar numero, titulo, " +
@@ -6276,15 +6323,15 @@ class ReiIaBrain(
                         "e achei: " + r.value
                         .joinToString(", ") {
                             it.title
-                        } + ". Responda curto e " +
-                        "direto, so com essa fonte.",
+                        } + ". Responda em tamanho médio, " +
+                        "completo e natural, so com essa fonte.",
                     cards = r.value,
                     chips = defaultChips(),
                     originLabel = "Consulta ao AniList",
                 )
                 is AiResult.Empty -> ReiIaReply(
                     text = r.message +
-                        " Responda curto e direto, " +
+                        " Responda em tamanho médio, completo e natural, " +
                         "so com essa fonte.",
                     chips = defaultChips(),
                     originLabel = "Consulta ao AniList",
@@ -6292,7 +6339,7 @@ class ReiIaBrain(
                 is AiResult.Failure -> ReiIaReply(
                     text = "Nao consegui consultar " +
                         "o AniList agora. Responda " +
-                        "curto e direto, sem inventar " +
+                        "em tamanho médio, completo e natural, sem inventar " +
                         "e sem usar outra fonte.",
                     chips = defaultChips(),
                     originLabel = "Consulta ao AniList",
@@ -6324,7 +6371,7 @@ class ReiIaBrain(
                 text = "Pesquisei so no AniList e " +
                     "achei: " + result.value
                     .joinToString(", ") { it.title } +
-                    ". Responda curto e direto, " +
+                    ". Responda em tamanho médio, completo e natural, " +
                     "so com essa fonte.",
                 cards = result.value,
                 chips = defaultChips(),
@@ -6332,7 +6379,7 @@ class ReiIaBrain(
             )
             is AiResult.Empty -> ReiIaReply(
                 text = result.message +
-                    " Responda curto e direto, " +
+                    " Responda em tamanho médio, completo e natural, " +
                     "so com essa fonte.",
                 chips = defaultChips(),
                 originLabel = "Consulta ao AniList",
@@ -6340,7 +6387,7 @@ class ReiIaBrain(
             is AiResult.Failure -> ReiIaReply(
                 text = "Nao consegui pesquisar " +
                     "no AniList agora. Responda " +
-                    "curto e direto, sem inventar " +
+                    "em tamanho médio, completo e natural, sem inventar " +
                     "e sem usar outra fonte.",
                 chips = defaultChips(),
                 originLabel = "Consulta ao AniList",
@@ -7735,20 +7782,16 @@ class ReiIaBrain(
             // somar outra espera de provedor.
             diretoFalhouEmMs =
                 System.currentTimeMillis()
-            // Sinal confiavel existente: o cliente
-            // so registra "em pausa por limite"
-            // quando nenhum candidato esta livre
-            // (cooldown 402/429/403). Exige falha
-            // deste turno pra motivo velho de outro
-            // turno nao pular a recuperacao. O
-            // motivo/codigo nunca vai pra tela.
+            // Grupo 2: pausa total e fato do
+            // cliente (whitelist inteira sem
+            // candidato livre), nao substring do
+            // motivo da falha. Havendo candidato
+            // livre, a 2a chamada/retry dentro
+            // do orcamento atual continua
+            // permitida; motivo/codigo nunca
+            // vai pra tela.
             diretoPausaTotal =
-                ReiKiloClient.lastFailureAtMs >=
-                    inicioTurnoMs &&
-                    ReiKiloClient.lastFailureReason
-                        ?.contains(
-                            "em pausa por limite",
-                        ) == true
+                !ReiKiloClient.temCandidatoLivre()
             // A segunda chamada nao comeca aqui:
             // primeiro a ferramenta aproveita a
             // janela compartilhada para preparar
@@ -7791,7 +7834,7 @@ class ReiIaBrain(
                         "consultei nenhuma das duas " +
                         "fontes e nao tenho cards " +
                         "delas neste turno. " +
-                        "Responda curto e direto " +
+                        "Responda em tamanho médio, completo e natural " +
                         "com essa honestidade, sem " +
                         "afirmar que pesquisou no " +
                         "AniList ou no Kitsu, sem " +
@@ -7842,7 +7885,7 @@ class ReiIaBrain(
                     "fizer sentido; se voce mandar " +
                     "so um deles, respeito so a " +
                     "fonte pedida, sem fallback. " +
-                    "Responda curto e direto, " +
+                    "Responda em tamanho médio, completo e natural, " +
                     "sem explicar demais.",
                 chips = defaultChips(),
                 originLabel = "Consulta ao Kitsu",
@@ -8158,7 +8201,7 @@ class ReiIaBrain(
                             "Nao achei anime que " +
                                 "caiba exatamente " +
                                 "nesses filtros. " +
-                                "Responda curto e direto."
+                                "Responda em tamanho médio, completo e natural."
                         } else {
                             "Achei esses: " +
                                 bons2.joinToString(", ") {
@@ -8202,7 +8245,7 @@ class ReiIaBrain(
                     "Nao achei anime que caiba " +
                         "exatamente nesses filtros " +
                         "na fonte pesquisada. " +
-                        "Responda curto e direto."
+                        "Responda em tamanho médio, completo e natural."
                 } else {
                     "Achei esses: " +
                         bons.joinToString(", ") {
@@ -8224,7 +8267,7 @@ class ReiIaBrain(
                         "Pesquisei no AniList e nao " +
                             "achei anime que caiba " +
                             "nesses filtros. " +
-                            "Responda curto e direto."
+                            "Responda em tamanho médio, completo e natural."
                     } else {
                         "Achei esses: " +
                             semCardsKitsu.joinToString(
@@ -8249,7 +8292,7 @@ class ReiIaBrain(
                         "Pesquisei no Kitsu e nao " +
                             "achei anime que caiba " +
                             "nesses filtros. " +
-                            "Responda curto e direto."
+                            "Responda em tamanho médio, completo e natural."
                     } else {
                         "Achei esses: " +
                             semCardsAni.joinToString(
@@ -8481,117 +8524,36 @@ class ReiIaBrain(
                     ?: session.context,
             ))
         }
-        // Opiniao+episodios da mesma obra (10930):
-        // compoe os dois do card confirmado; sem
-        // genero/nota, cai no fluxo completo e
-        // nunca responde so o fato.
+        // Grupo 2 (ordem do Rei): configuracao,
+        // atalho, classificador e card NAO
+        // bloqueiam nem substituem o modelo.
+        // Combinado/fato/opiniao confirmados
+        // pelo card sao calculados aqui so
+        // como FALLBACK: com modelo disponivel
+        // o card vai como dado no prompt e
+        // quem escreve e o modelo, em tamanho
+        // medio completo e natural. O atalho
+        // so responde se o modelo falhar ou
+        // estiver pausado de verdade (abaixo,
+        // resposta == null).
         val respostaCombinada = tool?.let {
             ReiRespostaCurta
                 .respostaOpiniaoEEpisodiosConfirmados(
                     rawQuestion, it.cards,
                 )
         }
-        if (respostaCombinada != null && tool != null &&
-            (diretoFalhouEmMs == null ||
-                diretoPausaTotal ||
-                reusoCards != null)
-        ) {
-            notificarCardsProntos(tool.cards)
-            return comAcaoMulti(
-                tool.copy(
-                    text = respostaCombinada,
-                    chips = ReiRespostaCurta
-                        .sugestoesContextuais(
-                            rawQuestion,
-                            session.history,
-                            tool.cards,
-                            tool.chips,
-                        ),
-                ),
-            )
-        }
-        // Pergunta factual simples: quando o próprio card
-        // já traz a quantidade estruturada e confirmada,
-        // o Rei responde com a própria voz sem pedir ao Kilo
-        // para repetir um dado que o app já conhece.
         val respostaEpisodios = respostaContagemEpisodios(
             rawQuestion, session, tool,
         )
-        if (respostaEpisodios != null) {
-            notificarCardsProntos(
-                respostaEpisodios.cards,
-            )
-            Log.i(
-                "ReiTurno",
-                "turnoMs=" +
-                    (System.currentTimeMillis() -
-                        inicioTurnoMs) +
-                    " respostaFactualCard=true",
-            )
-            return comAcaoMulti(respostaEpisodios)
-        }
-        // Opiniao simples: usa apenas genero/nota que ja estao
-        // confirmados no card publico. Evita o modelo inventar elenco
-        // ou historia numa pergunta que so pediu "é bom?".
-        // Foco so amplia o casamento quando o
-        // provedor ja falhou em pausa total ou no
-        // retry com cards guardados; no caminho
-        // normal vale o casamento estrito de antes.
-        val focoOpiniao = if (
-            diretoPausaTotal || reusoCards != null
-        ) {
-            tool?.focusTitle
-                ?: session.context.focusTitle
-        } else {
-            null
-        }
+        // Foco amplia o casamento do fallback
+        // (card romaji x nome digitado); a
+        // guarda de outro card citado continua
+        // dentro de opiniaoLocalConfirmada.
+        val focoOpiniao = tool?.focusTitle
+            ?: session.context.focusTitle
         val respostaOpiniao = tool?.let {
             opiniaoLocalConfirmada(
                 rawQuestion, it.cards, focoOpiniao,
-            )
-        }
-        if (respostaOpiniao != null && tool != null &&
-            (diretoFalhouEmMs == null ||
-                diretoPausaTotal ||
-                reusoCards != null)
-        ) {
-            notificarCardsProntos(tool.cards)
-            // Caminho normal intacto; pausa total
-            // ou retry com cards guardados nao
-            // chama provedor de novo e os chips
-            // nao repetem o ja perguntado.
-            return comAcaoMulti(
-                if (diretoFalhouEmMs == null &&
-                    reusoCards == null
-                ) {
-                    tool.copy(text = respostaOpiniao)
-                } else {
-                    tool.copy(
-                        text = respostaOpiniao,
-                        chips = ReiRespostaCurta
-                            .sugestoesContextuais(
-                                rawQuestion,
-                                session.history,
-                                tool.cards,
-                                tool.chips,
-                            ),
-                        focusTitle = focoOpiniao
-                            ?: tool.focusTitle,
-                        context = (
-                            tool.context
-                                ?: session.context
-                            ).copy(
-                            pendingRequest = null,
-                            fallbackStreak = 0,
-                            focusTitle = focoOpiniao
-                                ?: session.context
-                                    .focusTitle,
-                            seedTitle = focoOpiniao
-                                ?: session.context
-                                    .seedTitle,
-                        ),
-                    )
-                },
             )
         }
         // Fonte wiki exclusiva sem resultado
@@ -8634,10 +8596,13 @@ class ReiIaBrain(
             tool?.cards.orEmpty(),
         )
         val resposta = (
-            if (diretoPausaTotal) {
-                // Todos pausados ja na 1a chamada:
-                // sem 2a chamada ao provedor, cai
-                // direto no fallback/mensagem abaixo.
+            if (diretoPausaTotal &&
+                !ReiKiloClient.temCandidatoLivre()
+            ) {
+                // Todos pausados de verdade (sem
+                // candidato livre na whitelist):
+                // sem 2a chamada, cai no fallback
+                // local/mensagem abaixo.
                 null
             } else if (diretoFalhouEmMs != null) {
                 // Orcamento unico (QA B2): segunda
@@ -8698,37 +8663,44 @@ class ReiIaBrain(
                 chips = defaultChips(),
                 context = session.context,
             )
-            // Fallback local antes da falha (build
-            // 10927): direto falhou por pausa e a
-            // 2a chamada tambem, mas o card ja tem
-            // genero/nota confirmados. Sem a trava
-            // do direto, responde opiniao (ou
-            // opiniao+episodios) com os mesmos
-            // cards, sem inventar e sem repetir a
+            // Grupo 2: modelo falhou/pausou de
+            // verdade, so agora o atalho local
+            // responde, com os dados do card e
+            // tamanho medio completo: combinado
+            // (opiniao+episodios), opiniao e/ou
+            // fato, sem inventar e sem repetir a
             // pergunta nos chips.
-            val opiniaoFallback =
-                respostaCombinada
-                    ?: opiniaoLocalConfirmada(
-                        rawQuestion, base.cards,
-                        tool?.focusTitle
-                            ?: session.context
-                                .focusTitle
-                                .takeIf {
-                                    reusoCards != null
-                                },
-                    )
-            if (opiniaoFallback != null) {
-                notificarCardsProntos(base.cards)
+            val textoFallback = respostaCombinada
+                ?: listOfNotNull(
+                    respostaOpiniao
+                        ?: opiniaoLocalConfirmada(
+                            rawQuestion, base.cards,
+                            focoOpiniao,
+                        ),
+                    respostaEpisodios?.text,
+                ).distinct().joinToString(" ")
+                    .takeIf { it.isNotBlank() }
+            if (textoFallback != null) {
+                val cardsFallback =
+                    respostaEpisodios?.cards
+                        ?.takeIf {
+                            respostaCombinada == null &&
+                                respostaOpiniao == null
+                        } ?: base.cards
+                notificarCardsProntos(cardsFallback)
                 return comAcaoMulti(base.copy(
-                    text = opiniaoFallback,
+                    text = textoFallback,
+                    cards = cardsFallback,
                     chips = ReiRespostaCurta
                         .sugestoesContextuais(
                             rawQuestion,
                             session.history,
-                            base.cards,
+                            cardsFallback,
                             base.chips,
                         ),
-                    focusTitle = titulo,
+                    focusTitle = titulo
+                        ?: cardsFallback
+                            .firstOrNull()?.title,
                     context = (
                         base.context
                             ?: session.context
@@ -8736,11 +8708,55 @@ class ReiIaBrain(
                         pendingRequest = null,
                         fallbackStreak = 0,
                         focusTitle = titulo
+                            ?: cardsFallback
+                                .firstOrNull()?.title
                             ?: session.context
                                 .focusTitle,
                         seedTitle = titulo
+                            ?: cardsFallback
+                                .firstOrNull()?.title
                             ?: session.context
                                 .seedTitle,
+                    ),
+                ))
+            }
+            // Identidade/criador sem modelo:
+            // apresentacao completa em tamanho
+            // medio, nunca erro pelado nem frase
+            // seca. Quem criou entra sem apagar
+            // quem o Rei e nem pra que ele ajuda.
+            val qIdentidade = qNormFontes
+            if (containsAny(
+                    qIdentidade,
+                    "quem e voce", "quem voce e",
+                    "quem criou voce",
+                    "quem te criou", "seu nome",
+                    "como voce se chama",
+                ) && !containsAny(
+                    qIdentidade,
+                    "recomenda", "indica",
+                    "episodio", "nota de",
+                    "sinopse", "biblioteca",
+                )
+            ) {
+                return comAcaoMulti(base.copy(
+                    text = "Eu sou o Rei, o " +
+                        "mascote e assistente " +
+                        "virtual do ReiAnix! " +
+                        "Fui criado pela equipe " +
+                        "do Reinan pra te ajudar " +
+                        "aqui no app a achar " +
+                        "anime, cuidar da sua " +
+                        "biblioteca e ler a " +
+                        "comunidade do AniList " +
+                        "pra você.",
+                    chips = defaultChips(),
+                    context = (
+                        base.context
+                            ?: session.context
+                        ).copy(
+                        pendingRequest = null,
+                        fallbackStreak = 0,
                     ),
                 ))
             }
@@ -8751,16 +8767,47 @@ class ReiIaBrain(
                         "wikidata" in it.lowercase()
                 }
                 .joinToString("\n")
-            // Mensagem humana curta: sem motivo
+            // Falha total com titulo provavel:
+            // nunca erro pelado. Resolve o card
+            // se ele veio; se nao veio, o
+            // placeholder do titulo citado
+            // acompanha a mensagem media e o
+            // enrich da tela resolve depois,
+            // igual ao card preto do direto.
+            val tituloCitadoFallback =
+                tituloCitadoTurno
+                    ?: tituloDireto
+            val placeholderFallback =
+                if (base.cards.isEmpty() &&
+                    tituloCitadoFallback != null
+                ) {
+                    listOf(
+                        AiAnimeCard(
+                            animeId = 0,
+                            title =
+                                tituloDaPerguntaOriginal(
+                                    rawQuestion,
+                                    tituloCitadoFallback,
+                                ),
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+            val cardsFalha = base.cards
+                .ifEmpty { placeholderFallback }
+            val tituloFalha = titulo
+                ?: cardsFalha.firstOrNull()?.title
+            // Mensagem humana media: sem motivo
             // tecnico, sem codigo e sem rotulo de
-            // provedor na tela. Cards e retry
-            // guardados do mesmo jeito de antes.
+            // provedor na tela. Cards/placeholder
+            // e retry guardados do mesmo jeito.
             return comAcaoMulti(base.copy(
                 text = (if (fatoWiki.isBlank()) {
                     ""
                 } else {
                     fatoWiki + "\n"
-                }) + if (base.cards.isNotEmpty()) {
+                }) + if (cardsFalha.isNotEmpty()) {
                     "Não consegui responder agora, " +
                         "mas guardei os cards aqui. " +
                         "Tenta de novo daqui a " +
@@ -8771,19 +8818,20 @@ class ReiIaBrain(
                         "Tenta de novo daqui a " +
                         "pouquinho que eu respondo."
                 },
+                cards = cardsFalha,
                 chips = (
                     listOf("Tenta de novo") + base.chips
                     ).distinct().take(3),
-                focusTitle = titulo,
+                focusTitle = tituloFalha,
                 context = (
                     base.context ?: session.context
                     ).copy(
                     pendingRequest =
                         rawQuestion.trim().take(300),
                     fallbackStreak = 0,
-                    focusTitle = titulo
+                    focusTitle = tituloFalha
                         ?: session.context.focusTitle,
-                    seedTitle = titulo
+                    seedTitle = tituloFalha
                         ?: session.context.seedTitle,
                 ),
             ))
@@ -8860,7 +8908,7 @@ class ReiIaBrain(
     ): Boolean {
         val q = normalizeInformal(rawQuestion)
         val pedeTotal = Regex(
-            """\bquantos?\s+(?:episodios|eps?)\b|""" +
+            """\b(?:quantos?|quantas?|qnt|qtos)\s+(?:episodios?|eps?)\b|""" +
                 """\b(?:total|quantidade|numero)\s+""" +
                 """de\s+(?:episodios|eps?)\b""",
         ).containsMatchIn(q)
@@ -9140,7 +9188,18 @@ class ReiIaBrain(
         orcamentoMs: Long? = null,
     ): String? {
         val ask = kiloAsk ?: return null
-        if (!kiloEstaOnline() || kiloTentado) {
+        // Grupo 2: kiloTentado e trava de uma
+        // tentativa, nao portao absoluto. Com
+        // candidato livre na whitelist e
+        // orcamento explicito do turno, a nova
+        // tentativa cabe; sem isso, a trava
+        // continua valendo igual.
+        if (!kiloEstaOnline() || (kiloTentado &&
+                !(orcamentoMs != null &&
+                    orcamentoMs >= 2_500L &&
+                    ReiKiloClient
+                        .temCandidatoLivre()))
+        ) {
             return null
         }
         // Defesa (rodada 3): rota privada/memoria

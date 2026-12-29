@@ -18,8 +18,12 @@ import java.text.Normalizer
  */
 object ReiRespostaCurta {
 
+    // Dica de card/fallback, nunca portao do
+    // modelo (Grupo 2): aceita a fala natural
+    // sem pontuacao e com quanto/qnt/eps
+    // ("Horimiya e bom tem quanto episodios").
     private val REGEX_TOTAL_EPISODIOS = Regex(
-        """\bquantos\s+(?:episodios?|eps?)\b|\b(?:numero|total)\s+de\s+episodios?\b|\bepisodios?\s+tem\b|\btem\s+quantos\s+episodios?\b""",
+        """\b(?:quantos?|quantas?|qnt|qtos)\s+(?:episodios?|eps?)\b|\b(?:numero|total|quantidade)\s+de\s+(?:episodios?|eps?)\b|\b(?:episodios?|eps?)\s+tem\b|\btem\s+(?:quantos?|qnt|qtos)\s+(?:episodios?|eps?)\b""",
     )
 
     data class ItemNumerado(
@@ -27,14 +31,18 @@ object ReiRespostaCurta {
         val texto: String,
     )
 
-    // Tetos curtos por tipo de pergunta:
-    // factual 1 frase, padrao 2-3 frases
-    // medias, explicacao um pouco maior;
-    // detalhe e multi mantem os tetos deles.
-    const val TETO_TOKENS_FACTUAL = 300
-    const val TETO_CHARS_FACTUAL = 600
-    const val TETO_TOKENS_PADRAO = 450
-    const val TETO_CHARS_PADRAO = 1200
+    // Tetos por tipo de pergunta (Grupo 2):
+    // curto/direto nao e o mais curto
+    // possivel. Factual e frase completa
+    // natural, padrao geralmente 2 frases
+    // medias e opiniao 2-3, sem textao;
+    // explicacao um pouco maior e detalhe/
+    // multi mantem os tetos deles. Teto e
+    // limite, nao meta: nao atrasa a corrida.
+    const val TETO_TOKENS_FACTUAL = 450
+    const val TETO_CHARS_FACTUAL = 900
+    const val TETO_TOKENS_PADRAO = 650
+    const val TETO_CHARS_PADRAO = 1800
     const val TETO_TOKENS_EXPLICACAO = 800
     const val TETO_CHARS_EXPLICACAO = 2500
     const val TETO_TOKENS_DETALHE = 6000
@@ -166,7 +174,7 @@ object ReiRespostaCurta {
                     "me da|me fala|me conta|" +
                     "mostra|traz|arruma|separa|" +
                     "lista|vale a pena|compensa|" +
-                    "quantos|quantas|qual|quais|" +
+                    "quantos|quanto|quantas|qnt|qual|quais|" +
                     "quem|quando|onde|como|" +
                     "por que|o que|explica|" +
                     "compara|favorita\\w*|" +
@@ -405,13 +413,13 @@ object ReiRespostaCurta {
             ).containsMatchIn(q)
         ) return false
         return Regex(
-            "\\b(quantos|quantas|quando|ano|" +
+            "\\b(quantos?|quantas?|qnt|quando|ano|" +
                 "nota|estudio|autor|autora|" +
                 "generos?|duracao|status|data|" +
                 "quem fez|quem criou|criou|" +
                 "escreveu|dubla|dublador|" +
                 "dubladora|onde assistir|" +
-                "temporadas?|episodios tem)\\b",
+                "temporadas?|episodios tem|eps tem)\\b",
         ).containsMatchIn(q)
     }
 
@@ -653,11 +661,18 @@ object ReiRespostaCurta {
                     "bem avaliado pra quem " +
                     "gosta do tema."
             } else {
-                "Vale a pena, sim, se você curte $lista."
+                "Vale a pena, sim, se você " +
+                    "curte $lista. É uma boa " +
+                    "pedida pra quem gosta " +
+                    "desse tema."
             }
         }
         return nota?.let {
-            "A nota no catálogo é $it; pode valer a pena se o tema te interessa."
+            "Pode valer a pena, sim, se o " +
+                "tema te interessa. A nota " +
+                "no catálogo é $it, então é " +
+                "bem avaliado por quem " +
+                "assistiu."
         }
     }
 
@@ -795,7 +810,9 @@ object ReiRespostaCurta {
             "protagonista", "protagonistas",
         )
         val episodios = jaPerguntou(
-            "episodio", "episodios", "quantos ep", "quantas ep",
+            "episodio", "episodios", "quantos ep",
+            "quanto ep", "quantas ep", "qnt ep",
+            "quantos eps", "quanto eps", "qnt eps",
         )
         val historia = jaPerguntou(
             "me conta mais", "conta mais", "me fala sobre",
@@ -842,7 +859,10 @@ object ReiRespostaCurta {
                 (onde && (c.contains("onde assistir") || c.contains("onde ver"))) ||
                     (parecido && listOf("parecido", "semelhante", "similar", "mais opcoes").any { it in c }) ||
                     (personagens && listOf("personagem", "elenco", "protagonista").any { it in c }) ||
-                    (episodios && listOf("episodio", "quantos ep").any { it in c }) ||
+                    (episodios && listOf(
+                        "episodio", "quantos ep",
+                        "quanto ep", "qnt ep",
+                    ).any { it in c }) ||
                     (historia && listOf("me conta mais", "conta mais", "sinopse", "historia", "enredo").any { it in c }) ||
                     (opiniao && listOf("vale a pena", "e bom", "compensa").any { it in c })
             }.distinct().take(3)
@@ -1339,11 +1359,21 @@ object ReiRespostaCurta {
         }
     }
 
-    /** Corta em no maximo [max] frases completas. */
+    /**
+     * Corta em no maximo [max] frases
+     * completas, mas nunca apaga uma
+     * resposta media valida (Grupo 2):
+     * dentro do teto padrao de caracteres
+     * o texto fica inteiro, mesmo com uma
+     * frase a mais que [max].
+     */
     fun limitarFrases(
         texto: String,
         max: Int,
     ): String {
+        if (texto.trim().length <=
+            TETO_CHARS_PADRAO
+        ) return texto.trim()
         val frases = texto.split(
             Regex("(?<=[.!?])\\s+"),
         ).map { it.trim() }.filter {
