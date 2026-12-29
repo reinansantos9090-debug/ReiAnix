@@ -42,7 +42,7 @@ internal fun ReiOnlineConsentDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     stringResource(
-                        R.string.reiia_cancel,
+                        R.string.locale_cancel,
                     ),
                 )
             }
