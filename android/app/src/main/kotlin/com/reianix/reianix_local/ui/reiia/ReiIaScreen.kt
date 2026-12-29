@@ -2159,12 +2159,9 @@ private fun ReiIaHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                // Marcador discreto de build (run do CI =
-                // versionCode): prova qual APK foi testado.
-                (if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
+                if (busy && thinkingLong) stringResource(R.string.reiia_thinking_more)
                 else if (busy) stringResource(R.string.reiia_consulting)
-                else stringResource(R.string.reiia_subtitle)) +
-                    " · build " + BuildConfig.VERSION_CODE,
+                else stringResource(R.string.reiia_subtitle),
                 style = ReiAnixTokens.TypographyTokens.secondary.copy(fontFamily = FontFamily.SansSerif),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
