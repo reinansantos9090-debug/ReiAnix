@@ -1964,14 +1964,10 @@ class ReiIaBrain(
                 text = if (criador) CRIADOR_REI else when {
                     q.contains("ia") ||
                         q.contains("robo") ->
-                        "Sou uma IA sim — eu sou o Rei, " +
-                            "o mascote e assistente " +
-                            "virtual do ReiAnix, criado " +
-                            "pela equipe do Reinan."
+                        "Sou uma IA sim — " +
+                            IDENTIDADE_REI
                     else -> IDENTIDADE_REI
-                } + " Leio sua biblioteca local e vejo " +
-                    "nota, reviews, fórum e feed da " +
-                    "comunidade do AniList.",
+                },
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -56344,10 +56340,14 @@ class ReiIaBrain(
         // Frente8: identidade canonica, fonte unica
         // dos ramos principais (so quando perguntada;
         // sem "com orgulho", so "Rei", 1a pessoa).
+        // Redacao exata aprovada pelo Rei
+        // (2026-12-29).
         const val IDENTIDADE_REI =
-            "Eu sou o Rei, o mascote e assistente " +
-                "virtual do ReiAnix, criado pela " +
-                "equipe do Reinan."
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui."
 
         // Criador (Reinan 2026-12-25, print A15
         // build 10676): so quem criou, no que
@@ -56412,16 +56412,7 @@ class ReiIaBrain(
                 "e da Kitsu continuam aqui no " +
                 "ReiAnix. Sem internet, respondo " +
                 "com meu entendimento local."
-        const val CRIADOR_REI =
-            "Eu sou o Rei, o mascote e " +
-                "assistente virtual do ReiAnix! " +
-                "Fui criado pela equipe do " +
-                "Reinan pra te ajudar aqui no " +
-                "app a achar um anime, ver sua " +
-                "biblioteca e ler nota, reviews, " +
-                "fórum e feed da comunidade do " +
-                "AniList. Como posso te ajudar " +
-                "hoje?"
+        const val CRIADOR_REI = IDENTIDADE_REI
 
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",
