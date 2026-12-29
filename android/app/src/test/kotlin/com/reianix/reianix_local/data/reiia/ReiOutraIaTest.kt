@@ -50,22 +50,22 @@ class ReiOutraIaTest {
         // verdade confirmada sobre o app.
         assertTrue(
             p.contains(
-                "você é o Rei, mascote e " +
+                "Eu sou o Rei, o mascote e " +
                     "assistente virtual do " +
-                    "ReiAnix",
+                    "ReiAnix, fui criado pela " +
+                    "equipe do ReiAnix para " +
+                    "ajudar você com tudo o que " +
+                    "precisar por aqui.",
             ),
         )
-        assertTrue(p.contains("ajuda só com anime"))
         assertTrue(
             p.contains(
                 "Sobre Rei/ReiAnix, só verdade " +
                     "confirmada",
             ),
         )
-        assertTrue(
-            p.contains(
-                "equipe do Reinan sem apagar",
-            ),
+        assertFalse(
+            p.contains("equipe do Reinan"),
         )
         assertTrue(
             p.contains("Sugestão só se útil e nova"),

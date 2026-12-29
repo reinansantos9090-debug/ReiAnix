@@ -617,20 +617,22 @@ class ReiIaBrainHarnessTest {
         assertEstilo("quem te criou", criado, maxFrases = 3, maxChars = 340)
         assertTrue(criado.text,
             criado.text.contains(
-                "Fui criado pela equipe do Reinan"))
+                "Fui criado pela equipe do ReiAnix"))
         assertTrue(criado.text, criado.text.contains(
-            "Como posso te ajudar hoje?"))
+            "tudo o que precisar por aqui."))
         assertTrue(criado.text, criado.text.contains(
             "mascote e assistente virtual do ReiAnix"))
-        assertTrue(criado.text, criado.text.contains("no app"))
+        assertTrue(criado.text, criado.text.contains("ReiAnix"))
         assertFalse(criado.text, criado.text.contains(
             "plataforma", true))
         val quem = ask(FakeGateway(), "quem e voce")
         assertEstilo("quem e voce", quem, maxChars = 200)
         assertTrue(quem.text, quem.text.contains(
             "Eu sou o Rei, o mascote e assistente " +
-                "virtual do ReiAnix, criado pela " +
-                "equipe do Reinan."))
+                "virtual do ReiAnix, fui criado " +
+                "pela equipe do ReiAnix para " +
+                "ajudar você com tudo o que " +
+                "precisar por aqui."))
         println("HARNESS estilo-identidade PASS")
     }
 
@@ -660,10 +662,9 @@ class ReiIaBrainHarnessTest {
             assertSemTravei(q, r)
             assertTrue("$q -> ${r.text}",
                 r.text.contains(
-                    "Fui criado pela equipe do Reinan") &&
-                    r.text.contains("biblioteca") &&
+                    "Fui criado pela equipe do ReiAnix") &&
                     r.text.endsWith(
-                        "Como posso te ajudar hoje?"))
+                        "tudo o que precisar por aqui."))
             assertTrue("$q mascote: ${r.text}",
                 r.text.contains("mascote e assistente virtual do ReiAnix"))
             assertFalse("$q plataforma: ${r.text}",
@@ -1303,7 +1304,7 @@ class ReiIaBrainHarnessTest {
         val rId = ask(FakeGateway(), "quem criou você?")
         assertTrue("identidade intacta: ${rId.text}",
             rId.text.contains(
-                "criado pela equipe do Reinan", true))
+                "criado pela equipe do ReiAnix", true))
     }
 
     // Kilo no controle online (Reinan 2026-12-27):
@@ -2029,7 +2030,7 @@ class ReiIaBrainHarnessTest {
         )
         assertTrue(
             idOffline.text.contains(
-                "criado pela equipe do Reinan", true,
+                "criado pela equipe do ReiAnix", true,
             ),
         )
         assertEquals(diretas.size + 2, chamadasKilo)
@@ -10009,7 +10010,7 @@ class ReiIaBrainHarnessTest {
     // Identidade/capacidade multi-pergunta (print Reinan
     // 2026-12-23 18:18): todas as facetas respondidas em
     // 2 frases, Rei = mascote e assistente virtual do
-    // ReiAnix criado pela equipe do Reinan, nunca
+    // ReiAnix criado pela equipe do ReiAnix, nunca
     // "me trouxe pra ca" (parece trazido de outro lugar).
     @Test
     fun `identidade capacidade multi pergunta responde tudo`() {
@@ -10018,34 +10019,34 @@ class ReiIaBrainHarnessTest {
             "voce consegue fazer mesmo? quais seu nome? e quem te criou?" to
                 listOf("Consigo sim", "eu sou o Rei",
                     "mascote e assistente virtual do ReiAnix",
-                    "criado pela equipe do Reinan",
+                    "criado pela equipe do ReiAnix",
                     "biblioteca", "AniList"),
             "qual seu nome e quem te criou?" to
                 listOf("eu sou o Rei",
                     "mascote e assistente virtual do ReiAnix",
-                    "criado pela equipe do Reinan"),
+                    "criado pela equipe do ReiAnix"),
             "quem é você e o que você faz?" to
                 listOf("eu sou o Rei",
                     "mascote e assistente virtual do ReiAnix",
                     "biblioteca", "AniList"),
             "o que você consegue fazer e quem te criou?" to
                 listOf("Consigo sim",
-                    "criado pela equipe do Reinan",
+                    "criado pela equipe do ReiAnix",
                     "biblioteca", "AniList"),
             "você é uma IA? qual seu nome?" to
                 listOf("Sou uma IA sim", "eu sou o Rei",
                     "mascote e assistente virtual do ReiAnix"),
             "você é a Nyx? quem te criou?" to
                 listOf("Não sou a Nyx não", "eu sou o Rei",
-                    "criado pela equipe do Reinan"),
+                    "criado pela equipe do ReiAnix"),
             "quem te criou?" to
-                listOf("fui criado pela equipe do Reinan",
+                listOf("fui criado pela equipe do ReiAnix",
                     "biblioteca", "AniList",
                     "como posso te ajudar hoje?"),
             "quem é você?" to
                 listOf("eu sou o Rei",
                     "mascote e assistente virtual do ReiAnix",
-                    "criado pela equipe do Reinan"),
+                    "criado pela equipe do ReiAnix"),
             "qual seu nome?" to
                 listOf("Rei",
                     "mascote e assistente virtual do ReiAnix"),
@@ -10087,7 +10088,7 @@ class ReiIaBrainHarnessTest {
 
     // Orgulho (reforco Reinan 2026-12-23 18:23): Rei fala
     // do ReiAnix como mascote/assistente virtual criado
-    // pela equipe do Reinan, com orgulho, 1a pessoa,
+    // pela equipe do ReiAnix, com orgulho, 1a pessoa,
     // 1-2 frases, sem inventar funcao e sem copiar a Nyx.
     // Capacidade cita biblioteca local + acesso ao
     // AniList/comunidade; limite vira convite.
@@ -10103,7 +10104,7 @@ class ReiIaBrainHarnessTest {
             for (t in listOf(
                 "eu sou o Rei",
                 "mascote e assistente virtual do ReiAnix",
-                "criado pela equipe do Reinan",
+                "criado pela equipe do ReiAnix",
                 "biblioteca local", "AniList",
             )) assertTrue("$q falta [$t]: ${r.text}",
                 r.text.contains(t, true))
@@ -10138,7 +10139,7 @@ class ReiIaBrainHarnessTest {
         assertSemTravei("multi orgulho", multi)
         for (t in listOf(
             "consigo sim", "eu sou o Rei",
-            "criado pela equipe do Reinan",
+            "criado pela equipe do ReiAnix",
             "biblioteca local", "AniList", "feed da comunidade do AniList",
         )) assertTrue("multi falta [$t]: ${multi.text}",
             multi.text.contains(t, true))
@@ -10150,7 +10151,7 @@ class ReiIaBrainHarnessTest {
         val criador = ask(FakeGateway(), "quem te criou?")
         assertSemTravei("criador", criador)
         for (t in listOf(
-            "fui criado pela equipe do Reinan",
+            "fui criado pela equipe do ReiAnix",
             "biblioteca", "comunidade do AniList",
             "como posso te ajudar hoje?",
         )) assertTrue("criador falta [$t]: ${criador.text}",
@@ -10163,7 +10164,7 @@ class ReiIaBrainHarnessTest {
         assertSemTravei("nyx", nyx)
         for (t in listOf(
             "não sou a nyx não", "eu sou o Rei",
-            "criado pela equipe do Reinan",
+            "criado pela equipe do ReiAnix",
             "biblioteca local", "comunidade do AniList",
         )) assertTrue("nyx falta [$t]: ${nyx.text}",
             nyx.text.contains(t, true))
@@ -10176,7 +10177,7 @@ class ReiIaBrainHarnessTest {
         for (t in listOf(
             "sou uma ia sim",
             "mascote e assistente virtual do ReiAnix",
-            "criado pela equipe do Reinan",
+            "criado pela equipe do ReiAnix",
         )) assertTrue("ia falta [$t]: ${ia.text}",
             ia.text.contains(t, true))
         // Limite offline vira convite local, sem prometer
@@ -11334,7 +11335,7 @@ class ReiIaBrainHarnessTest {
                 r15.text.contains(
                     "assistente virtual do ReiAnix", true) &&
                 r15.text.contains(
-                    "equipe do Reinan", true),
+                    "equipe do ReiAnix", true),
         )
         assertFalse(
             "passo15 com orgulho: ${r15.text}",

@@ -3521,6 +3521,28 @@ object ReiKiloClient {
         semThink = semThink.replace(
             Regex("""\[\[retenir:[^\]]*]]"""), "",
         )
+        // Identidade aprovada canonizada:
+        // modelo mandou ela com negrito ou
+        // aspas, sai exatamente a redacao
+        // aprovada, sem negrito nem card.
+        val semNegrito = semThink.replace("**", "")
+            .trim().trim('"', '“', '”').trim()
+        if (ReiRespostaCurta.norm(semNegrito) ==
+            ReiRespostaCurta.norm(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix, fui criado pela " +
+                    "equipe do ReiAnix para " +
+                    "ajudar você com tudo o que " +
+                    "precisar por aqui.",
+            )
+        ) {
+            return "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui."
+        }
         // Rei/ReiAnix/Reinan nunca sao titulo
         // de anime: negrito deles sai, fala fica.
         semThink = semThink.replace(
