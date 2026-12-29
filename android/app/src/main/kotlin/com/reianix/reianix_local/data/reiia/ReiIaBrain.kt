@@ -7545,6 +7545,216 @@ class ReiIaBrain(
         )
     }
 
+    // Quebra anti-DEX (gate 240 registradores):
+    // comAcaoMulti era local de
+    // kiloRespondeTudoOnline (266 no DEX) e
+    // virou membro, corpo verbatim.
+    private fun comAcaoMultiTurno(
+        acaoMultiClausula: ReiIaReply?,
+        reply: ReiIaReply,
+    ): ReiIaReply {
+        val local = acaoMultiClausula
+        if (local == null) {
+            // QA 10837 B3: turno simples
+            // sem acao local tambem limpa
+            // alegacao sempre. Alegacao so
+            // fica com acaoPreparada real
+            // anexada a propria resposta.
+            if (reply.acaoPreparada !=
+                null
+            ) return reply
+            val limpo = ReiAcao
+                .semAlegacaoAcao(reply.text)
+            return reply.copy(
+                text = limpo.ifBlank {
+                    if (reply.text
+                            .isBlank()
+                    ) {
+                        reply.text
+                    } else {
+                        "Ainda não mexi " +
+                            "nos seus " +
+                            "favoritos nem " +
+                            "preparei ação " +
+                            "nenhuma."
+                    }
+                },
+                acaoPreparada = null,
+            )
+        }
+        val textoProvedor = ReiAcao
+            .semAlegacaoAcao(reply.text)
+        return reply.copy(
+            text = listOf(
+                textoProvedor,
+                local.text.trim(),
+            ).filter { it.isNotBlank() }
+                .joinToString("\n\n"),
+            cards = (
+                local.cards + reply.cards
+                ).distinctBy {
+                    it.aniListId
+                        ?: it.title.lowercase()
+                }.take(REI_MAX_CARDS),
+            acaoPreparada =
+                local.acaoPreparada,
+        )
+    }
+
+    // Quebra anti-DEX (gate 240 registradores):
+    // ferramentaPrincipal era local suspend de
+    // kiloRespondeTudoOnline (266 no DEX) e
+    // virou membro com parametros explicitos,
+    // corpo verbatim, sem mudar comportamento.
+    private suspend fun ferramentaPrincipalTurno(
+        rawQuestion: String,
+        personality: ReiIaPersonality,
+        session: ReiIaSession,
+        memories: List<String>,
+        memoryEnabled: Boolean,
+        perguntaFicha: Boolean,
+        reusoCards: List<AiAnimeCard>?,
+        privadaTurno: Boolean,
+        semAmbasFontes: Boolean,
+        soWikipedia: Boolean,
+        soWikidata: Boolean,
+        soKitsu: Boolean,
+        soAniList: Boolean,
+        semAniList: Boolean,
+        semKitsu: Boolean,
+        pesquisaExterna: Boolean,
+        precisaWiki: Boolean,
+        qNormFontes: String,
+        tituloDireto: String?,
+        fonteUnicaNula: Boolean,
+    ): ReiIaReply? =
+        if (perguntaFicha) {
+            // Sem ferramenta, sem pesquisa,
+            // sem limite: modelo + ficha.
+            null
+        } else if (reusoCards != null) {
+            ReiIaReply(
+                text = "Resultados: " +
+                    reusoCards.joinToString(", ") {
+                        it.title
+                    } + ".",
+                chips = defaultChips(),
+                cards = reusoCards,
+            )
+        } else if (privadaTurno) {
+            kiloToolMode = true
+            try {
+                reply(
+                    rawQuestion, personality,
+                    session, memories,
+                    memoryEnabled,
+                )
+            } finally {
+                kiloToolMode = false
+            }
+        } else if (semAmbasFontes &&
+            !soWikipedia && !soWikidata
+        ) {
+            // Texto honesto (rodada 4): nao
+            // afirma fonte excluida, sem card
+            // nem originLabel de AniList/Kitsu.
+            // Wiki pedida sozinha segue no ramo
+            // dela abaixo, tambem sem as duas.
+            ReiIaReply(
+                text = "Voce pediu sem AniList " +
+                    "e sem Kitsu, entao nao " +
+                    "consultei nenhuma das duas " +
+                    "fontes e nao tenho cards " +
+                    "delas neste turno. " +
+                    "Responda em tamanho médio, completo e natural " +
+                    "com essa honestidade, sem " +
+                    "afirmar que pesquisou no " +
+                    "AniList ou no Kitsu, sem " +
+                    "inventar nota, episodios " +
+                    "ou titulos de la, e " +
+                    "ofereca pesquisar se eu " +
+                    "liberar uma das fontes.",
+                chips = defaultChips(),
+            )
+        } else if (
+        soKitsu || pedidoKitsu(qNormFontes) ||
+        (semAniList && pesquisaExterna)
+    ) {
+        kitsuToolReply(rawQuestion)
+    } else if (soAniList ||
+        (semKitsu && pesquisaExterna)
+    ) {
+        anilistToolReply(rawQuestion)
+    } else if (soWikipedia) {
+        wikiToolReply(
+            rawQuestion, session, "wikipedia",
+        )
+    } else if (soWikidata) {
+        wikiToolReply(
+            rawQuestion, session, "wikidata",
+        )
+    } else if (precisaWiki && !pesquisaExterna) {
+        // Definicao/autor/data puros (B3): a
+        // wiki extra e a fonte; principal nao
+        // busca AniList/Kitsu no escuro.
+        null
+    } else if (
+        "kitsu" in qNormFontes &&
+        containsAny(
+            qNormFontes,
+            "consegue", "pode", "da pra",
+            "funcao", "diferenca",
+        )
+    ) {
+        ReiIaReply(
+            text = "Consigo pesquisar no Kitsu " +
+                "sim. AniList e Kitsu sao " +
+                "complementares: o AniList e " +
+                "minha fonte principal e o " +
+                "Kitsu completa quando ele " +
+                "falha, vem vazio ou falta " +
+                "vaga, e o contrario quando " +
+                "fizer sentido; se voce mandar " +
+                "so um deles, respeito so a " +
+                "fonte pedida, sem fallback. " +
+                "Responda em tamanho médio, completo e natural, " +
+                "sem explicar demais.",
+            chips = defaultChips(),
+            originLabel = "Consulta ao Kitsu",
+        )
+    } else if (
+        tituloDireto != null &&
+        !privadaTurno && !semAniList &&
+        !pedidoKitsu(qNormFontes) &&
+        fonteUnicaNula
+    ) {
+        // Titulo citado: card AniList dele
+        // junto da resposta, sem alternativa.
+        tituloCitadoToolReply(
+            tituloDireto!!,
+            permitirFallbackKitsu =
+                ReiFontes.fallbackKitsuPermitido(
+                    qNormFontes,
+                ),
+        )
+    } else if (
+        kiloPrecisaFerramenta(rawQuestion, session) ||
+        privadaTurno
+    ) {
+        kiloToolMode = true
+        try {
+            reply(
+                rawQuestion, personality, session,
+                memories, memoryEnabled,
+            )
+        } finally {
+            kiloToolMode = false
+        }
+    } else {
+        null
+    }
+
+
     /** Voz unica online: Kilo como Rei. A ferramenta
      * local/AniList/Kitsu pode buscar dado e card,
      * mas quem escreve a resposta e sempre o Kilo.
@@ -7600,54 +7810,10 @@ class ReiIaBrain(
                 ReiAcao.acaoNegada(qNormMulti)
         fun comAcaoMulti(
             reply: ReiIaReply,
-        ): ReiIaReply {
-            val local = acaoMultiClausula
-            if (local == null) {
-                // QA 10837 B3: turno simples
-                // sem acao local tambem limpa
-                // alegacao sempre. Alegacao so
-                // fica com acaoPreparada real
-                // anexada a propria resposta.
-                if (reply.acaoPreparada !=
-                    null
-                ) return reply
-                val limpo = ReiAcao
-                    .semAlegacaoAcao(reply.text)
-                return reply.copy(
-                    text = limpo.ifBlank {
-                        if (reply.text
-                                .isBlank()
-                        ) {
-                            reply.text
-                        } else {
-                            "Ainda não mexi " +
-                                "nos seus " +
-                                "favoritos nem " +
-                                "preparei ação " +
-                                "nenhuma."
-                        }
-                    },
-                    acaoPreparada = null,
-                )
-            }
-            val textoProvedor = ReiAcao
-                .semAlegacaoAcao(reply.text)
-            return reply.copy(
-                text = listOf(
-                    textoProvedor,
-                    local.text.trim(),
-                ).filter { it.isNotBlank() }
-                    .joinToString("\n\n"),
-                cards = (
-                    local.cards + reply.cards
-                    ).distinctBy {
-                        it.aniListId
-                            ?: it.title.lowercase()
-                    }.take(REI_MAX_CARDS),
-                acaoPreparada =
-                    local.acaoPreparada,
+        ): ReiIaReply =
+            comAcaoMultiTurno(
+                acaoMultiClausula, reply,
             )
-        }
         val inicioTurnoMs = System.currentTimeMillis()
         // Velocidade: aquece a conexao com o Kilo
         // enquanto a pesquisa roda, sem gastar cota.
@@ -8156,132 +8322,17 @@ class ReiIaBrain(
             ) && fonteUnica == null &&
                 !precisaWiki
         suspend fun ferramentaPrincipal(): ReiIaReply? =
-            if (perguntaFicha) {
-                // Sem ferramenta, sem pesquisa,
-                // sem limite: modelo + ficha.
-                null
-            } else if (reusoCards != null) {
-                ReiIaReply(
-                    text = "Resultados: " +
-                        reusoCards.joinToString(", ") {
-                            it.title
-                        } + ".",
-                    chips = defaultChips(),
-                    cards = reusoCards,
-                )
-            } else if (privadaTurno) {
-                kiloToolMode = true
-                try {
-                    reply(
-                        rawQuestion, personality,
-                        session, memories,
-                        memoryEnabled,
-                    )
-                } finally {
-                    kiloToolMode = false
-                }
-            } else if (semAmbasFontes &&
-                !soWikipedia && !soWikidata
-            ) {
-                // Texto honesto (rodada 4): nao
-                // afirma fonte excluida, sem card
-                // nem originLabel de AniList/Kitsu.
-                // Wiki pedida sozinha segue no ramo
-                // dela abaixo, tambem sem as duas.
-                ReiIaReply(
-                    text = "Voce pediu sem AniList " +
-                        "e sem Kitsu, entao nao " +
-                        "consultei nenhuma das duas " +
-                        "fontes e nao tenho cards " +
-                        "delas neste turno. " +
-                        "Responda em tamanho médio, completo e natural " +
-                        "com essa honestidade, sem " +
-                        "afirmar que pesquisou no " +
-                        "AniList ou no Kitsu, sem " +
-                        "inventar nota, episodios " +
-                        "ou titulos de la, e " +
-                        "ofereca pesquisar se eu " +
-                        "liberar uma das fontes.",
-                    chips = defaultChips(),
-                )
-            } else if (
-            soKitsu || pedidoKitsu(qNormFontes) ||
-            (semAniList && pesquisaExterna)
-        ) {
-            kitsuToolReply(rawQuestion)
-        } else if (soAniList ||
-            (semKitsu && pesquisaExterna)
-        ) {
-            anilistToolReply(rawQuestion)
-        } else if (soWikipedia) {
-            wikiToolReply(
-                rawQuestion, session, "wikipedia",
+            ferramentaPrincipalTurno(
+                rawQuestion, personality, session,
+                memories, memoryEnabled,
+                perguntaFicha, reusoCards,
+                privadaTurno, semAmbasFontes,
+                soWikipedia, soWikidata, soKitsu,
+                soAniList, semAniList, semKitsu,
+                pesquisaExterna, precisaWiki,
+                qNormFontes, tituloDireto,
+                fonteUnica == null,
             )
-        } else if (soWikidata) {
-            wikiToolReply(
-                rawQuestion, session, "wikidata",
-            )
-        } else if (precisaWiki && !pesquisaExterna) {
-            // Definicao/autor/data puros (B3): a
-            // wiki extra e a fonte; principal nao
-            // busca AniList/Kitsu no escuro.
-            null
-        } else if (
-            "kitsu" in qNormFontes &&
-            containsAny(
-                qNormFontes,
-                "consegue", "pode", "da pra",
-                "funcao", "diferenca",
-            )
-        ) {
-            ReiIaReply(
-                text = "Consigo pesquisar no Kitsu " +
-                    "sim. AniList e Kitsu sao " +
-                    "complementares: o AniList e " +
-                    "minha fonte principal e o " +
-                    "Kitsu completa quando ele " +
-                    "falha, vem vazio ou falta " +
-                    "vaga, e o contrario quando " +
-                    "fizer sentido; se voce mandar " +
-                    "so um deles, respeito so a " +
-                    "fonte pedida, sem fallback. " +
-                    "Responda em tamanho médio, completo e natural, " +
-                    "sem explicar demais.",
-                chips = defaultChips(),
-                originLabel = "Consulta ao Kitsu",
-            )
-        } else if (
-            tituloDireto != null &&
-            !privadaTurno && !semAniList &&
-            !pedidoKitsu(qNormFontes) &&
-            fonteUnica == null
-        ) {
-            // Titulo citado: card AniList dele
-            // junto da resposta, sem alternativa.
-            tituloCitadoToolReply(
-                tituloDireto!!,
-                permitirFallbackKitsu =
-                    ReiFontes.fallbackKitsuPermitido(
-                        qNormFontes,
-                    ),
-            )
-        } else if (
-            kiloPrecisaFerramenta(rawQuestion, session) ||
-            privadaTurno
-        ) {
-            kiloToolMode = true
-            try {
-                reply(
-                    rawQuestion, personality, session,
-                    memories, memoryEnabled,
-                )
-            } finally {
-                kiloToolMode = false
-            }
-        } else {
-            null
-        }
-
         // Ordem do Reinan (2026-12-27, outra IA
         // sem excecoes): AniList principal e
         // Kitsu complementar (falha/vazio/
