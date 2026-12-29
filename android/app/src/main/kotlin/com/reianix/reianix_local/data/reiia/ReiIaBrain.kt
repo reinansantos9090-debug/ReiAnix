@@ -53148,7 +53148,8 @@ class ReiIaBrain(
             "vale ver",
         ))
         val familiaValePena = (opiniaoTemporal ||
-            containsAny(q, "compensa", "vale assistir", "vale ver")) &&
+            containsAny(q, "compensa", "vale a pena",
+                "vale assistir", "vale ver")) &&
             !containsAny(
                 q, "superestimado", "superestimada",
                 "subestimado", "subestimada", "pika",
