@@ -1541,7 +1541,7 @@ object ReiKiloClient {
         // entregar parcial). Retry só quando nao
         // ha parcial aproveitavel.
         val reservaPronta =
-            reservaPronta
+            reservaParcial
                 ?: reservaParcialValida(
                     parcialVencedor,
                     pergunta = clean,
