@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; sem confirmação, admita. Português, 1ª pessoa, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, abertura livre e motivo por título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome o assunto sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; se a pessoa corrigir você e a correção bater com a ficha, aceite na hora com desculpa leve e corrija curto, sem repetir recusa anterior nem teimar. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; fato da ficha direto, sem não sei nem suporte; fora dela, admita. Português, 1ª pessoa, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, abertura livre e motivo por título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome o assunto sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; se a pessoa corrigir você e a correção bater com a ficha, aceite na hora com desculpa leve e corrija curto, sem repetir recusa anterior nem teimar. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -636,8 +636,9 @@ object ReiKiloClient {
      */
     const val FICHA_REI_REIANIX: String =
         "Ficha de verdades Rei/ReiAnix " +
-            "(sobre o app, use só isto; sem " +
-            "confirmação, admita): ReiAnix é " +
+            "(fato daqui responda direto, " +
+            "sem não sei nem suporte; fora " +
+            "daqui, admita): ReiAnix é " +
             "um app Android nativo de " +
             "biblioteca e player local de " +
             "anime: organiza e reproduz " +
@@ -3474,6 +3475,273 @@ object ReiKiloClient {
      * atribuir ao Rei/ReiAnix não e
      * bloqueada, e negacao ("não e
      * streaming") e a verdade. */
+    /** Pergunta cuja resposta esta na
+     * ficha de verdades (topico estreito,
+     * nao basta citar ReiAnix): decide
+     * punicao de evasao. Pergunta fora da
+     * ficha ("o ReiAnix tem o anime X?",
+     * modo offline, tamanho do app) segue
+     * honesta com "nao sei". */
+    fun perguntaDaFicha(
+        pergunta: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        val itens = listOf(
+            "papeis de parede",
+            "papel de parede", "wallpapers",
+            "avatares", "avatar",
+            "itens exclusivos",
+        ).any { it in q }
+        if (itens) return true
+        if ("compr" in q && "gratuit" in q) {
+            return true
+        }
+        val identidade = listOf(
+            "quem e voce", "quem criou",
+            "quem fez voce", "quem e o rei",
+            "seu nome", "se apresenta",
+            "me apresenta",
+        ).any { it in q }
+        if (identidade) return true
+        val contextoApp =
+            perguntaSobreReiAnix(pergunta) ||
+                listOf(
+                    "reianix", "o app", "voce",
+                    "o rei",
+                ).any { it in q }
+        if (!contextoApp) return false
+        return listOf(
+            "idioma", "traducao", "gratis",
+            "gratuit", "compras", "streaming",
+            "catalogo online", "baixar",
+            "download", "biblioteca",
+            "player", "favoritos",
+            "minha lista", "historico",
+            "continuar assistindo", "legenda",
+            "tema claro", "tema escuro",
+            "temas", "transmitir", "pra tv",
+            "para tv", "velocidade",
+            "autoplay", "timer", "sono",
+            "anilist", "kitsu", "metadados",
+            "favoritar", "memoria",
+            "assiste junto", "voz alta",
+            "notifica", "sincroniza",
+            "jogos", "livros", "pedidos",
+            "o que voce faz",
+            "o que voce consegue",
+            "o que voce pode",
+            "o que voce sabe fazer",
+            "suas funcoes", "suas capacidades",
+            "pra que serve", "para que serve",
+            "como funciona o app",
+            "funcoes do app",
+        ).any { it in q }
+    }
+
+    /** Fuga da ficha (print 10971): modelo
+     * vencedor ignorou a ficha e respondeu
+     * "Nao sei se todos os papeis de
+     * parede sao gratis... nao menciona
+     * explicitamente... entre em contato
+     * com o suporte do ReiAnix". Gate
+     * antigo so conhecia substring colada
+     * ("nao sei se sao") e nenhum padrao
+     * de suporte/menciona: escapou por
+     * construcao. Agora evasao em
+     * pergunta da ficha descarta inteiro
+     * e o proximo modelo responde, em
+     * parcial/final/reserva/streaming/ask
+     * (tudo passa por capacidadeFalsa/
+     * textoFinalValido). Suporte inventado
+     * nunca: ficha nao tem suporte nem
+     * canal de contato. "Sao gratis, sim"
+     * e negacao verdadeira passam; fora
+     * da ficha, "nao sei" honesto passa. */
+    fun fugaDaFicha(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        )
+        if (t.isBlank()) return false
+        // Suporte/canal inventado: mandar
+        // procurar suporte e inventar
+        // funcao, em qualquer pergunta.
+        // Negacao honesta ("nao tenho canal
+        // de suporte") nao casa imperativo.
+        val suporte = listOf(
+            Regex(
+                "\\b(consulte|verifique|" +
+                    "confira|procure|acione|" +
+                    "fale|contate|busque|" +
+                    "entre em contato)\\b" +
+                    "[^.!?]{0,40}" +
+                    "\\b(suporte|atendimento)\\b",
+            ),
+            Regex(
+                "\\bsuporte (do|tecnico do|" +
+                    "tecnico) reianix\\b",
+            ),
+            Regex(
+                "\\bentre em contato\\b" +
+                    "[^.!?]{0,30}" +
+                    "\\b(equipe|suporte|" +
+                    "atendimento)\\b",
+            ),
+        )
+        if (suporte.any { padrao ->
+                padrao.findAll(t).any { m ->
+                    val antes = t.substring(
+                        maxOf(
+                            0, m.range.first - 24,
+                        ),
+                        m.range.first,
+                    )
+                    "nao " !in antes &&
+                        "nunca" !in antes
+                }
+            }
+        ) return true
+        if (!perguntaDaFicha(pergunta)) {
+            return false
+        }
+        // Fato ja afirmado: evasao sobre
+        // outro detalhe nao mata resposta
+        // certa ("Sao gratis, sim. Nao sei
+        // a quantidade."). Afirmacao colada
+        // em "nao sei se sao gratis" nao
+        // conta como afirmacao.
+        fun afirmado(padrao: Regex): Boolean =
+            padrao.findAll(t).any { m ->
+                val antes = t.substring(
+                    maxOf(0, m.range.first - 48),
+                    m.range.first,
+                )
+                "nao sei" !in antes &&
+                    "nao tenho" !in antes &&
+                    "nao posso" !in antes
+            }
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val gratisAfirmado = afirmado(
+            Regex(
+                "\\b(sao|e|eh) (todos )?" +
+                    "(gratis|gratuitos?)\\b",
+            ),
+        ) || afirmado(
+            Regex(
+                "\\btodos (sao )?" +
+                    "(gratis|gratuitos)\\b",
+            ),
+        )
+        val idiomasAfirmado = afirmado(
+            Regex(
+                "\\b(30|trinta)\\s+" +
+                    "(idiomas?|linguas?)\\b",
+            ),
+        )
+        if (gratisAfirmado &&
+            listOf(
+                "gratis", "gratuit", "papeis",
+                "avatares", "itens", "compr",
+            ).any { it in q }
+        ) return false
+        if (idiomasAfirmado &&
+            ("idioma" in q || "traducao" in q)
+        ) return false
+        val evasao = listOf(
+            Regex("\\bnao sei\\b"),
+            Regex(
+                "\\bnao (tenho|ha|posso|" +
+                    "consigo|da pra|" +
+                    "e possivel|tenho como)\\b" +
+                    "[^.!?]{0,30}" +
+                    "\\b(confirmacao|" +
+                    "informacoes?|mencao|" +
+                    "dados|afirmar|confirmar|" +
+                    "saber|dizer)\\b",
+            ),
+            Regex(
+                "\\bnao (menciona|mencionam|" +
+                    "informa|informam|" +
+                    "especifica|detalha|consta|" +
+                    "diz|dizem|indica|indicam)\\b",
+            ),
+            Regex(
+                "\\bnao (foi|esta|e|eh|foram|" +
+                    "estao) (mencionad\\w+|" +
+                    "informad\\w+|" +
+                    "especificad\\w+|" +
+                    "confirmad\\w+|detalhad\\w+)\\b",
+            ),
+            Regex(
+                "\\bsem (informacoes?|" +
+                    "confirmacao|mencao|dados)\\b",
+            ),
+            Regex(
+                "\\bprefiro nao " +
+                    "(inventar|afirmar|chutar)\\b",
+            ),
+            Regex("\\bnao disponho\\b"),
+            Regex("\\bnao tenho certeza\\b"),
+            Regex(
+                "\\b(consulte|verifique|" +
+                    "confira|olhe|veja|" +
+                    "procure)\\b[^.!?]{0,40}" +
+                    "\\b(configuracoes|" +
+                    "secao de|menu de|temas|" +
+                    "suporte|atendimento)\\b",
+            ),
+        )
+        val achados = evasao.flatMap {
+            it.findAll(t).toList()
+        }
+        if (achados.isEmpty()) return false
+        // Multi mista: evasao so mata se a
+        // clausula cita o assunto da ficha;
+        // "nao sei" da outra parte, fora da
+        // ficha, continua honesto.
+        val qCrua = pergunta?.let {
+            ReiRespostaCurta
+                .perguntaCruaDoPrompt(it)
+        }.orEmpty()
+        if (ReiRespostaCurta
+                .segmentarTodas(qCrua).size < 2
+        ) return true
+        return achados.any { m ->
+            val inicio = t.lastIndexOfAny(
+                charArrayOf('.', '!', '?', ';'),
+                m.range.first,
+            ) + 1
+            val fim = t.indexOfAny(
+                charArrayOf('.', '!', '?', ';'),
+                m.range.last,
+            ).let {
+                if (it < 0) t.length else it
+            }
+            val clausula = t.substring(
+                inicio, fim,
+            )
+            listOf(
+                "reianix", "idioma", "papeis",
+                "papel de parede", "avatares",
+                "itens", "gratis", "gratuit",
+                "app", "suporte",
+            ).any { it in clausula }
+        }
+    }
+
     fun capacidadeFalsaReiAnix(
         pergunta: String?,
         texto: String?,
@@ -3482,6 +3750,16 @@ object ReiKiloClient {
             texto.orEmpty(),
         )
         if (t.isBlank()) return false
+        // Fuga da ficha (print 10971, mesmo
+        // APK acertando e errando conforme o
+        // modelo vencedor): pergunta cuja
+        // resposta esta na ficha nao aceita
+        // nao sei/nao menciona/consulte
+        // suporte; descarta e o proximo
+        // modelo responde com o fato.
+        if (fugaDaFicha(pergunta, texto)) {
+            return true
+        }
         // Fato da ficha: traducao do app tem
         // 30 idiomas. Numero diferente, ou
         // "não tenho essa informacao" sobre

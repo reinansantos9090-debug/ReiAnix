@@ -3282,6 +3282,132 @@ class ReiKiloClientTest {
         )
     }
 
+    // Print 10971, mesmo APK acertando e
+    // errando conforme o modelo vencedor:
+    // papéis grátis respondido com "não
+    // sei se todos... não menciona...
+    // entre em contato com o suporte do
+    // ReiAnix". Fuga da ficha descarta e
+    // o próximo modelo responde o fato.
+    @Test
+    fun fugaDaFichaSuportePrint10971() {
+        val pergunta = "os papéis de parede " +
+            "são todos grátis no ReiAnix?"
+        val fuga = "Não sei se todos os " +
+            "papéis de parede são grátis no " +
+            "ReiAnix, pois o app destaca o " +
+            "suporte a 30 idiomas e recursos " +
+            "de player, mas não menciona " +
+            "explicitamente a disponibilidade " +
+            "ou custo dos wallpapers. Se " +
+            "quiser confirmar, consulte a " +
+            "seção de temas ou entre em " +
+            "contato com o suporte do ReiAnix."
+        assertTrue(
+            ReiKiloClient.fugaDaFicha(
+                pergunta, fuga,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                fuga, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                "Não sei se todos os papéis " +
+                    "de parede são grátis no " +
+                    "ReiAnix.",
+                pergunta,
+            ),
+        )
+        // Idiomas: fuga igual descarta.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não sei quantos idiomas o " +
+                    "ReiAnix tem, verifique " +
+                    "nas configurações.",
+                "o ReiAnix tem suporte a " +
+                    "quantos idiomas?",
+            ),
+        )
+        // Fato afirmado e negação
+        // verdadeira passam.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. O ReiAnix " +
+                    "não tem compras, então os " +
+                    "papéis de parede são todos " +
+                    "gratuitos.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Não são pagos: papéis de " +
+                    "parede e avatares são " +
+                    "todos gratuitos.",
+                pergunta,
+            ),
+        )
+        // Fora da ficha, "não sei"
+        // honesto continua válido.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Não sei se o ReiAnix tem " +
+                    "modo offline, isso eu não " +
+                    "tenho confirmado por aqui.",
+                "o ReiAnix tem modo offline?",
+            ),
+        )
+        // Corrida: quem foge da ficha não
+        // vence nem aparece; próximo limpo
+        // entrega o fato.
+        ReiKiloClient.transporteTeste =
+            { candidato, _ ->
+                if (candidato.provedor ==
+                    ReiKiloClient.PROVEDOR_OVH
+                ) {
+                    Thread.sleep(50L)
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "São grátis, " +
+                                "sim. O ReiAnix " +
+                                "não tem compras, " +
+                                "então os papéis " +
+                                "de parede são " +
+                                "todos gratuitos.",
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200, texto = fuga,
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith(
+                "São grátis, sim",
+            ) == true,
+        )
+        assertFalse(
+            parciais.any {
+                "suporte do ReiAnix" in it ||
+                    "Não sei" in it
+            },
+        )
+    }
+
     // Rei 2026-12-29: parcial exibido
     // sumia e virava "nao consegui".
     // Vencedor contamina depois do parcial

@@ -10261,8 +10261,6 @@ class ReiIaBrain(
             .replace(
                 "feed do AniList",
                 "feed da comunidade do AniList",
-            ), "feed da comunidade do AniList",
-            ), "forum da comunidade do AniList",
             )
             // Frente4: intro de comunidade nomeia a
             // fonte na 1a frase, sem "o pessoal" solto
@@ -52593,7 +52591,7 @@ class ReiIaBrain(
                         "E um genero que prende explorando."
                     "Horror" -> "terror bom e quando o clima pesa antes do susto. " +
                         "So jump scare um atras do outro e fraco."
-                    else -> ${genrePt(opiniaoGenero)} bom e quando e bem feito, " +
+                    else -> "${genrePt(opiniaoGenero)} bom e quando e bem feito, " +
                         "sem enrolar. É um gênero que eu recomendo de boa pra quem gosta."
                 },
                 chips = defaultChips(),
