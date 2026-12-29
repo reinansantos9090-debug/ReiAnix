@@ -1519,6 +1519,10 @@ object ReiKiloClient {
                                     recomendacaoForaDoPedido(
                                         clean,
                                         evento.texto,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
+                                        clean,
+                                        evento.texto,
                                     )
                                 ) {
                                     contaminadosStream +=

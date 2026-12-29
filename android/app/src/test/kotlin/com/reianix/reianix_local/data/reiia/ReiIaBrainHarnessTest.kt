@@ -7238,9 +7238,14 @@ class ReiIaBrainHarnessTest {
                     "de tempo?")
             // Opiniao presta curta, sem nota/review.
             assertTrue("opiniao alta recomenda ${rAlta.text}",
-                rAlta.text.contains(
-                    "Vale a pena sim", true) &&
-                    rAlta.text.contains("é bom", true) &&
+                (rAlta.text.contains(
+                    "Presta demais", true) ||
+                    rAlta.text.contains(
+                        "Presta sim", true)) &&
+                    (rAlta.text.contains(
+                        "é excelente", true) ||
+                        rAlta.text.contains(
+                            "é muito bom", true)) &&
                     !rAlta.text.contains("presta", true) &&
                     rAlta.text.contains("★") &&
                     rAlta.text.contains("AniList", true))

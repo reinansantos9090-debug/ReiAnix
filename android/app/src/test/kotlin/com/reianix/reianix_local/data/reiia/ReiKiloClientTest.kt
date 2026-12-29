@@ -81,13 +81,20 @@ class ReiKiloClientTest {
         val prompt = ReiKiloClient.SYSTEM_PROMPT
         assertTrue(prompt.contains("é um app de biblioteca e player local"))
         assertTrue(prompt.contains("nunca o chame de plataforma"))
-        assertTrue(prompt.contains("“é bom?” → “É bom, sim...”"))
-        // Rei (print 10964): exemplo vale
-        // a pena removido do prompt pra nao
-        // vazar como abertura generica.
+        // Rei: abertura variada pela
+        // qualidade, sem molde repetido.
         assertTrue(
             prompt.contains(
-                "vale a pena só se perguntarem isso",
+                "varie a abertura pela qualidade",
+            ),
+        )
+        assertTrue(
+            prompt.contains("sem molde nem exagero"),
+        )
+        assertFalse(prompt.contains("É bom, sim"))
+        assertTrue(
+            prompt.contains(
+                "vale a pena só se perguntarem",
             ),
         )
         assertTrue(
@@ -1532,6 +1539,105 @@ class ReiKiloClientTest {
                 "**Naruto** tem a melhor " +
                     "reputação. Vale a pena ver " +
                     "os dois com calma.",
+            ),
+        )
+    }
+
+    // Abertura variada (Rei): mesmo
+    // sentido sem repetir sempre o molde;
+    // vale a pena fora do sentido cai.
+    @Test
+    fun aberturaVariadaMesmoSentido() {
+        for (resposta in listOf(
+            "É ótimo, romance leve e direto.",
+            "Ele é muito bom, romance leve.",
+            "É perfeita pra quem curte romance.",
+            "É excelente, comédia romântica afiada.",
+            "É bom, sim, romance leve.",
+        )) {
+            assertFalse(
+                resposta,
+                ReiKiloClient.aberturaForaDoSentido(
+                    "Horimiya é bom?",
+                    resposta,
+                ),
+            )
+        }
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Horimiya é bom?",
+                "Vale a pena, sim, romance leve.",
+            ),
+        )
+        // Variacao tambem e abertura fora do
+        // sentido em comparacao/reputacao.
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "entre Naruto e dragon ball z " +
+                    "qual tem a melhor reputação?",
+                "É excelente. Naruto tem " +
+                    "reputação mais consolidada.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Frieren vale a pena?",
+                "Vale muito a pena, mesmo lento.",
+            ),
+        )
+    }
+
+    // Recomendacao repetida varia o
+    // conjunto (print 10971 x Nyx):
+    // mesmo pedido, mesmos 4 cai e o
+    // proximo modelo responde diferente.
+    @Test
+    fun recomendacaoRepetidaVariaConjunto() {
+        val pergunta = "Pergunta atual: me " +
+            "recomenda 4 animes de comédia " +
+            "romântica que eu possa gostar\n\n" +
+            "Responda direto como Rei. " +
+            "Titulos ja mostrados nesta " +
+            "conversa, nao repita nenhum " +
+            "deles havendo outro bom do " +
+            "genero pedido: " +
+            "Kaguya-sama: Love is War? | " +
+            "Gurren Lagann | DAN DA DAN | " +
+            "My Dress-Up Darling " +
+            "fim dos ja mostrados."
+        val repetida = "Separei quatro comédias " +
+            "românticas pra você: " +
+            "**Kaguya-sama: Love is War?**, " +
+            "**Gurren Lagann**, " +
+            "**DAN DA DAN** e " +
+            "**My Dress-Up Darling**. " +
+            "Todas misturam romance e humor."
+        val variada = "Separei quatro comédias " +
+            "românticas pra você: " +
+            "**Horimiya**, **Toradora!**, " +
+            "**Lovely Complex** e " +
+            "**Monthly Girls' Nozaki-kun**. " +
+            "Todas misturam romance e humor."
+        assertTrue(
+            ReiKiloClient
+                .recomendacaoRepetiuMostrados(
+                    pergunta, repetida,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient
+                .recomendacaoRepetiuMostrados(
+                    pergunta, variada,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                repetida, pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                variada, pergunta,
             ),
         )
     }
