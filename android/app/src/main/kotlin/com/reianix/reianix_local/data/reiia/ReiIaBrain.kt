@@ -5220,6 +5220,13 @@ class ReiIaBrain(
                 """o que (?:voce )?acha (?:de|do|da) """ +
                     """(?:o |a )?(.+)$""",
             ),
+            Regex(
+                """^(?:qual (?:e )?a ordem """ +
+                    """(?:pra|para) (?:assistir|ver)|""" +
+                    """ordem (?:pra|para) """ +
+                    """(?:assistir|ver)) """ +
+                    """(?:o |a )?(.+)$""",
+            ),
         )
         for (padrao in padroes) {
             val bruto = padrao.find(q)
@@ -5377,10 +5384,16 @@ class ReiIaBrain(
             "qual", "melhor", "reputacao",
             "presta", "vale", "comecar",
             "diferenca", "compara", " vs ",
-            "versus", "contra",
+            "versus", "contra", "vejo",
+            "assisto",
         )
         if (!criterio) return emptyList()
         val padroes = listOf(
+            Regex(
+                """^(?:vejo|assisto|comeco """ +
+                    """(?:pelo|por|com)) (.+?) ou """ +
+                    """(?:o |a )?(.+)$""",
+            ),
             Regex(
                 """^(?:qual (?:e )?(?:a )?""" +
                     """diferenca entre|diferenca """ +
