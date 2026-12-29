@@ -614,10 +614,7 @@ class ReiKiloClientTest {
         )
         // Identidade limpa segue valida e sem
         // negrito de Rei/ReiAnix.
-        val limpa = "Eu sou o Rei, o mascote e " +
-            "assistente virtual do ReiAnix! Fui " +
-            "criado pela equipe do Reinan pra te " +
-            "ajudar aqui no app."
+        val limpa = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."
         assertTrue(ReiKiloClient.parcialValido(limpa))
         assertTrue(ReiKiloClient.textoFinalValido(limpa))
         assertEquals(
@@ -625,9 +622,10 @@ class ReiKiloClientTest {
             ReiKiloClient.sanitize(
                 "Eu sou o **Rei**, o mascote e " +
                     "assistente virtual do " +
-                    "**ReiAnix**! Fui criado pela " +
-                    "equipe do **Reinan** pra te " +
-                    "ajudar aqui no app.",
+                    "**ReiAnix**, fui criado pela " +
+                    "equipe do **ReiAnix** para ajudar " +
+                    "você com tudo o que precisar " +
+                    "por aqui.",
             ),
         )
         // Titulo em ingles em frase PT nao reprova.
@@ -652,11 +650,7 @@ class ReiKiloClientTest {
                 Thread.sleep(50L)
                 ReiKiloClient.RespostaTransporteTeste(
                     code = 200,
-                    texto = "Eu sou o Rei, o mascote " +
-                        "e assistente virtual do " +
-                        "ReiAnix! Fui criado pela " +
-                        "equipe do Reinan pra te " +
-                        "ajudar aqui no app.",
+                    texto = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
                 )
             } else {
                 ReiKiloClient.RespostaTransporteTeste(
@@ -735,12 +729,7 @@ class ReiKiloClientTest {
             ),
         )
         // Identidade limpa, so anime, aceita.
-        val limpa = "Eu sou o Rei, o mascote e " +
-            "assistente virtual do ReiAnix! " +
-            "Fui criado pela equipe do Reinan " +
-            "pra te ajudar com anime na " +
-            "biblioteca, no player local e " +
-            "nas recomendações."
+        val limpa = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."
         assertFalse(
             ReiKiloClient.capacidadeFalsaReiAnix(
                 pergunta, limpa,
@@ -849,13 +838,7 @@ class ReiKiloClientTest {
                 Thread.sleep(50L)
                 ReiKiloClient.RespostaTransporteTeste(
                     code = 200,
-                    texto = "Eu sou o Rei, o " +
-                        "mascote e assistente " +
-                        "virtual do ReiAnix! Fui " +
-                        "criado pela equipe do " +
-                        "Reinan pra te ajudar " +
-                        "com anime na biblioteca " +
-                        "e no player local.",
+                    texto = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
                 )
             } else {
                 ReiKiloClient.RespostaTransporteTeste(
@@ -996,12 +979,7 @@ class ReiKiloClientTest {
             ),
         )
         // Identidade limpa segue valida.
-        val limpa = "Eu sou o Rei, o mascote " +
-            "e assistente virtual do " +
-            "ReiAnix! Fui criado pela equipe " +
-            "do Reinan pra te ajudar com " +
-            "anime na biblioteca e no player " +
-            "local."
+        val limpa = "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."
         assertTrue(
             ReiKiloClient.textoFinalValido(
                 limpa,
@@ -1876,18 +1854,16 @@ class ReiKiloClientTest {
                 c[0], agora + 61_000L,
             ),
         )
-        // 402 num modelo pausa os irmaos do MESMO
-        // provedor so pela pausa curta de 3min:
-        // depois dela o irmao volta, enquanto o
-        // modelo que deu 402 segue fora por 30min.
-        // Os outros provedores nao sao afetados.
+        // 402 pausa SO o modelo que falhou por
+        // 30min; irmao do mesmo provedor segue
+        // livre na corrida.
         val outroKilo = c.first {
             it.provedor == "Kilo" && it != c[0]
         }
-        assertTrue(
+        assertFalse(
             ReiKiloClient.emCooldown(outroKilo, agora + 1),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.emCooldown(
                 outroKilo, agora + 2 * 60_000L,
             ),
@@ -2764,15 +2740,35 @@ class ReiKiloClientTest {
                     ReiKiloClient.PROVEDOR_KILO
             } > 1,
         )
-        // BlockRun: 429 e so do modelo chamado, a
-        // reserva minimax continua livre.
+        // BlockRun: 429 e so do modelo chamado.
+        // Deterministico: registra 429 num modelo
+        // e a reserva minimax continua livre.
+        val agoraMistura = System.currentTimeMillis()
+        val blockChamado = ReiKiloClient.Candidato(
+            ReiKiloClient.PROVEDOR_BLOCKRUN,
+            ReiKiloClient.ENDPOINT_BLOCKRUN,
+            ReiKiloClient.BLOCKRUN_MODELS[0], 0L,
+        )
         val blockReserva = ReiKiloClient.Candidato(
             ReiKiloClient.PROVEDOR_BLOCKRUN,
             ReiKiloClient.ENDPOINT_BLOCKRUN,
             ReiKiloClient.BLOCKRUN_MODELS[3], 0L,
         )
+        ReiKiloClient.limparCooldowns()
+        ReiKiloClient.registrarCooldown(
+            blockChamado,
+            ReiKiloClient.TipoFalha.HTTP_429,
+            agoraMistura,
+        )
+        assertTrue(
+            ReiKiloClient.emCooldown(
+                blockChamado, agoraMistura + 1,
+            ),
+        )
         assertFalse(
-            ReiKiloClient.emCooldown(blockReserva),
+            ReiKiloClient.emCooldown(
+                blockReserva, agoraMistura + 1,
+            ),
         )
     }
 

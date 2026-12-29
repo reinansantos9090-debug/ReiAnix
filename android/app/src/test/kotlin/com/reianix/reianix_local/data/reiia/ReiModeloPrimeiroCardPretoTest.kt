@@ -136,10 +136,10 @@ class ReiModeloPrimeiroCardPretoTest {
             prompts.single().contains("negrito"),
         )
         assertTrue(
-            "tamanho proporcional: " +
+            "tamanho curto controlado: " +
                 prompts.single(),
             prompts.single()
-                .contains("proporcional"),
+                .contains("2 frases médias"),
         )
         assertEquals(
             listOf("Horimiya", "Fruits Basket"),
@@ -1211,11 +1211,9 @@ class ReiModeloPrimeiroCardPretoTest {
             ),
         )
         assertFalse(comModelo.text.contains("plataforma", true))
-        assertTrue(
-            comModelo.text.contains(
-                "Eu sou o Rei, o mascote e " +
-                    "assistente virtual do ReiAnix!",
-            ),
+        assertEquals(
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            comModelo.text,
         )
         val gw2 = ReiIaBrainHarnessTest.FakeGateway()
         val semModelo = runBlocking {
@@ -1225,14 +1223,10 @@ class ReiModeloPrimeiroCardPretoTest {
                 ReiIaSession(), emptyList(), true,
             )
         }
-        assertTrue(
+        assertEquals(
             "fallback identidade: " + semModelo.text,
-            semModelo.text.contains(
-                "Eu sou o Rei, o mascote e " +
-                    "assistente virtual do ReiAnix!",
-            ) && semModelo.text.contains(
-                "equipe do ReiAnix",
-            ) && semModelo.text.contains("ajudar"),
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            semModelo.text,
         )
         assertFalse(
             semModelo.text.contains("Não consegui"),
