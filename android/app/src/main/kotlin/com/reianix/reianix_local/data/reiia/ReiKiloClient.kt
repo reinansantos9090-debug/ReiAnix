@@ -907,7 +907,12 @@ object ReiKiloClient {
                 tipo = tipoHttp(resp.code),
             )
         }
-        val texto = sanitize(resp.texto.orEmpty())
+        // Cru antes do sanitize: meta no cru
+        // descarta o candidato, nunca limpa
+        // rascunho pra fingir fala limpa.
+        val texto = resp.texto
+            ?.takeUnless { vazamentoMeta(it, question) }
+            ?.let { sanitize(it) }
             ?.takeIf {
                 textoFinalValido(it, question)
             }
@@ -1202,7 +1207,9 @@ object ReiKiloClient {
                 ) {
                     fim = Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "cancelado",
                         tipo = TipoFalha.CANCELADO,
                         completo = false,
@@ -1216,7 +1223,9 @@ object ReiKiloClient {
                     }
                     fim = Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "timeout",
                         tipo = TipoFalha.TIMEOUT,
                         completo = false,
@@ -1229,7 +1238,9 @@ object ReiKiloClient {
                     }
                     fim = Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "rede (${e.javaClass.simpleName})",
                         tipo = TipoFalha.REDE,
                         completo = false,
@@ -1242,7 +1253,9 @@ object ReiKiloClient {
                     // cooldown nem acelera reserva.
                     val resultado = fim ?: Tentativa(
                         candidato,
-                        sanitize(ultimoParcial),
+                        ultimoParcial.takeUnless {
+                            vazamentoMeta(it, clean)
+                        }?.let { sanitize(it) },
                         "cancelado",
                         tipo = TipoFalha.CANCELADO,
                         completo = false,
@@ -1303,15 +1316,15 @@ object ReiKiloClient {
                             // descartado, proximo larga.
                             // Se era o vencedor, morre e
                             // o retry chama não tentado.
-                            // Planejamento cru mata;
-                            // meta removivel e apagada
-                            // pelo sanitize e nao mata
-                            // opiniao valida.
+                            // Planejamento/meta no cru
+                            // mata, mesmo removivel pelo
+                            // sanitize: nunca limpar
+                            // rascunho (print 10971).
                             val vazou =
-                                vazamentoPlanejamento(
-                                    evento.texto,
+                                vazamentoMeta(
+                                    evento.texto, clean,
                                 ) ||
-                                    vazamentoMeta(limpo)
+                                    vazamentoMeta(limpo, clean)
                             val capacidadeFalsa =
                                 capacidadeFalsaReiAnix(
                                     clean, evento.texto,
@@ -1446,7 +1459,7 @@ object ReiKiloClient {
                                         evento.candidato,
                                     )
                                 if (vazamentoMeta(
-                                        evento.texto,
+                                        evento.texto, clean,
                                     ) ||
                                     capacidadeFalsaReiAnix(
                                         clean,
@@ -1477,7 +1490,7 @@ object ReiKiloClient {
                                 val textoFinal =
                                     evento.texto
                                         ?.takeIf {
-                                            !vazamentoMeta(it) &&
+                                            !vazamentoMeta(it, clean) &&
                                                 textoFinalValido(
                                                     it, clean,
                                                 )
@@ -1986,11 +1999,15 @@ object ReiKiloClient {
                     onPartial(acumulado.toString())
                 }
             }
-            val texto = sanitize(
-                acumulado.toString(),
-                teto = ReiRespostaCurta
-                    .tetoCaracteres(question),
-            )
+            val texto = acumulado.toString()
+                .takeUnless { vazamentoMeta(it, question) }
+                ?.let {
+                    sanitize(
+                        it,
+                        teto = ReiRespostaCurta
+                            .tetoCaracteres(question),
+                    )
+                }
                 ?.takeIf {
                     textoFinalValido(it, question)
                 }
@@ -2892,7 +2909,9 @@ object ReiKiloClient {
                         tipo = TipoFalha.NAO_TEXTUAL,
                     )
                 }
-                val texto = sanitize(content, teto = teto)
+                val texto = content
+                    .takeUnless { vazamentoMeta(it, pergunta) }
+                    ?.let { sanitize(it, teto = teto) }
                     ?.takeIf {
                         textoFinalValido(it, pergunta)
                     }
@@ -2933,11 +2952,12 @@ object ReiKiloClient {
             val textoChoice = first
                 ?.opt("text") as? String
             if (!textoChoice.isNullOrBlank()) {
-                val texto = sanitize(
-                    textoChoice, teto = teto,
-                )?.takeIf {
-                    textoFinalValido(it, pergunta)
-                }
+                val texto = textoChoice
+                    .takeUnless { vazamentoMeta(it, pergunta) }
+                    ?.let { sanitize(it, teto = teto) }
+                    ?.takeIf {
+                        textoFinalValido(it, pergunta)
+                    }
                 if (texto != null) {
                     return ResultadoParse(
                         texto, "", completo = true,
@@ -2952,6 +2972,7 @@ object ReiKiloClient {
             )
         }
         val parcial = extrairContentParcial(body)
+            ?.takeUnless { vazamentoMeta(it, pergunta) }
             ?.let { sanitize(it, teto = teto) }
             ?.takeIf {
                 textoFinalValido(it, pergunta)
@@ -3101,6 +3122,7 @@ object ReiKiloClient {
      * nunca e fala do Rei. */
     fun vazamentoPlanejamento(
         texto: String?,
+        pergunta: String? = null,
     ): Boolean {
         val t = texto.orEmpty()
         // Planejamento vazado (print 10941):
@@ -3111,9 +3133,58 @@ object ReiKiloClient {
         // Detectar = descartar o candidato e deixar
         // o proximo modelo responder; nunca limpar
         // o rascunho e fingir que foi fala limpa.
+        // Print 10971: "We need 2 sentences?"
+        // no fim da fala boa e planejamento
+        // inteiro nos papeis de parede
+        // (": first phrase verdict: ... Then
+        // justification: mention that ... Keep
+        // it to 2-3 sentences. Must be one
+        // paragraph only. No extra. Must be
+        // friendly, warm, patient."). Os
+        // padroes antigos exigiam "must be N
+        // sentences"/"first sentence" e nao
+        // conheciam essas formas.
         if (Regex(
                 "(?i)(must be \\d+(?:\\s*-\\s*\\d+)?" +
                     " sentences|let'?s craft|" +
+                    "(?:we|i) need (?:to )?" +
+                    "(?:\\d+|two|three|a few)? ?" +
+                    "sentences|need (?:\\d+|two|" +
+                    "three)(?:\\s*-\\s*\\d+)? " +
+                    "sentences|keep it to|" +
+                    "keep (?:it|this|the answer|" +
+                    "the response) (?:to|under|" +
+                    "short|brief)|must be (?:one|" +
+                    "a single|1) paragraph|" +
+                    "one paragraph only|" +
+                    "single paragraph|must be " +
+                    "(?:friendly|warm|patient|" +
+                    "short|brief|concise|direct|" +
+                    "natural|careful)|" +
+                    "(?:first|second|third) phrase|" +
+                    "phrase verdict|" +
+                    "(?:verdict|justification)\\s*:|" +
+                    "then justification|" +
+                    "mention that the|no extra\\s*[.!]|" +
+                    "we need to (?:keep|make|" +
+                    "ensure|write|say|mention|" +
+                    "include|avoid|start|end|be)|" +
+                    "i need to (?:keep|make|ensure|" +
+                    "write|say|mention|include|" +
+                    "avoid|start|end|be)|" +
+                    "should be (?:\\d+|two|three|" +
+                    "one paragraph|short|brief)|" +
+                    "(?:primeira|segunda|terceira) " +
+                    "frase\\s*:|(?:veredito|" +
+                    "justificativa)\\s*:|" +
+                    "(?:precisa|deve|tem que) " +
+                    "(?:ser|ter) (?:uma?|\\d+|" +
+                    "duas|três|tres) (?:frases?|" +
+                    "parágrafos?|paragrafos?)|" +
+                    "manter (?:em|com) (?:\\d+|" +
+                    "duas|três|tres) frases|" +
+                    "um parágrafo só|um paragrafo " +
+                    "so|" +
                     "let me (?:craft|think)|" +
                     "\\(?(?:first|second|third) sentence" +
                     "\\s*[:.)]|that'?s (?:two|three|\\d+)" +
@@ -3134,6 +3205,42 @@ object ReiKiloClient {
         ) {
             return true
         }
+        // Rascunho comecando com dois-pontos
+        // (": first phrase verdict: ..."):
+        // fala do Rei nunca comeca assim.
+        if (Regex("^\\s*:\\s").containsMatchIn(t)) {
+            return true
+        }
+        // Imperativo instrucional em ingles
+        // com palavra meta, misturado ou nao
+        // com portugues: "mention that ...",
+        // "keep ... sentences". Titulo em
+        // ingles, citacao e ensinar traducao
+        // ("Use \"good morning\" para...")
+        // nao tem palavra meta e nao morrem.
+        val qNorm = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val pediuIngles = listOf(
+            "ingles", "english", "tradu",
+            "como se diz", "como fala",
+            "in english",
+        ).any { it in qNorm }
+        if (!pediuIngles && Regex(
+                "(?i)(?:^|[.!?]\\s+)(?:mention|" +
+                    "note|remember|make sure|" +
+                    "ensure|keep|avoid|include|" +
+                    "add|start|begin|end)\\b" +
+                    "[^.!?]{0,70}\\b(?:sentence|" +
+                    "sentences|paragraph|verdict|" +
+                    "justification|friendly|warm|" +
+                    "patient|portuguese|markdown)" +
+                    "\\b",
+            ).containsMatchIn(t)
+        ) return true
         // Rascunho citado + veredito em ingles
         // (print idiomas): Use "..." Good.
         if (Regex(
@@ -3186,9 +3293,12 @@ object ReiKiloClient {
         return false
     }
 
-    fun vazamentoMeta(texto: String?): Boolean {
+    fun vazamentoMeta(
+        texto: String?,
+        pergunta: String? = null,
+    ): Boolean {
         val t = texto.orEmpty()
-        if (vazamentoPlanejamento(t)) {
+        if (vazamentoPlanejamento(t, pergunta)) {
             return true
         }
         return Regex(
@@ -3300,6 +3410,9 @@ object ReiKiloClient {
                 ).any { it in qIdiomas }
         if (perguntaGratis && listOf(
                 "nao tenho confirmacao",
+                "nao ha confirmacao",
+                "sem confirmacao sobre",
+                "nao posso confirmar",
                 "nao posso afirmar",
                 "nao tenho essa informacao",
                 "nao tenho informacao",
@@ -3624,7 +3737,9 @@ object ReiKiloClient {
             return false
         }
         if (limpo.none { it.isLetter() }) return false
-        if (vazamentoMeta(limpo)) return false
+        if (vazamentoMeta(limpo, pergunta)) {
+            return false
+        }
         if (capacidadeFalsaReiAnix(
                 pergunta, limpo,
             )
@@ -3982,6 +4097,11 @@ object ReiKiloClient {
     ): String? {
         val limpo = texto?.trim().orEmpty()
         if (limpo.length < 40) return null
+        // Reserva nunca nasce de rascunho
+        // limpo pelo sanitize.
+        if (vazamentoMeta(limpo, pergunta)) {
+            return null
+        }
         val cortado = sanitize(
             limpo, truncado = true, teto = teto,
         )

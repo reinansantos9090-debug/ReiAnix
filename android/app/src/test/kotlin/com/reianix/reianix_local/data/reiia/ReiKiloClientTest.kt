@@ -2974,6 +2974,134 @@ class ReiKiloClientTest {
         )
     }
 
+    // Print 10971 (2 vazamentos): Witch
+    // terminando "We need 2 sentences?" e
+    // papeis de parede com planejamento
+    // inteiro em ingles. Descarta inteiro,
+    // nunca limpa rascunho, proximo modelo
+    // limpo ganha e parcial vazado nao
+    // aparece.
+    @Test
+    fun vazamentoPlanejamentoPrint10971() {
+        val witch = "É bom, sim. Ele combina " +
+            "um clima acolhedor e encantador " +
+            "com uma história de crescimento " +
+            "e magia que agrada quem curte " +
+            "slice of life e fantasia leve, " +
+            "especialmente se você gosta de " +
+            "atmosferas fofas e personagens " +
+            "carismáticos. We need 2 " +
+            "sentences?"
+        val papeis = ": first phrase " +
+            "verdict: \"Não sei.\" Then " +
+            "justification: mention that the " +
+            "app oferece temas claros e " +
+            "escuros, mas não há confirmação " +
+            "sobre a gratuidade dos papéis " +
+            "de parede. Keep it to 2–3 " +
+            "sentences. Must be one " +
+            "paragraph only. No extra. Must " +
+            "be friendly, warm, patient."
+        val perguntaPapeis = "os papéis de " +
+            "parede no ReiAnix são todos " +
+            "grátis?"
+        assertTrue(ReiKiloClient.vazamentoMeta(witch))
+        assertTrue(
+            ReiKiloClient.vazamentoMeta(
+                papeis, perguntaPapeis,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(witch),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(witch),
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(papeis),
+                perguntaPapeis,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                papeis, pergunta = perguntaPapeis,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.parseContent(
+                "{\"choices\":[{\"message\":" +
+                    "{\"content\":\"" +
+                    papeis.replace("\"", "\\\"") +
+                    "\"}}]}",
+                perguntaPapeis,
+            ),
+        )
+        // Limpo segue valido: titulo em
+        // ingles, ensinar traducao e fala
+        // certa dos papeis.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "**The Apothecary Diaries** é " +
+                    "bom, sim: mistura mistério " +
+                    "e humor.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Use \"good morning\" para " +
+                    "cumprimentar de manhã.",
+                "como se diz bom dia em inglês?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim: o ReiAnix " +
+                    "não tem compras.",
+                perguntaPapeis,
+            ),
+        )
+        // Corrida: vazado perde, limpo do
+        // proximo modelo ganha sem vazar
+        // parcial.
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "São grátis, sim: o " +
+                        "ReiAnix não tem compras.",
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200, texto = papeis,
+                )
+            }
+        }
+        val parciais = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                perguntaPapeis,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("São grátis") ==
+                true,
+        )
+        assertFalse(
+            parciais.any {
+                "first phrase" in it ||
+                    "Keep it" in it
+            },
+        )
+    }
+
     @Test
     fun identidadeSomenteFraseExataPrint10971() {
         val pergunta = "quem é você quem criou voce?"
