@@ -8150,6 +8150,11 @@ class ReiIaBrain(
             // realmente sobrar decide se a
             // recuperacao rapida ainda cabe.
         }
+        val perguntaFicha =
+            ReiKiloClient.perguntaDaFicha(
+                rawQuestion,
+            ) && fonteUnica == null &&
+                !precisaWiki
         suspend fun ferramentaPrincipal(): ReiIaReply? =
             if (perguntaFicha) {
                 // Sem ferramenta, sem pesquisa,
@@ -8299,11 +8304,6 @@ class ReiIaBrain(
         // desculpa na tela). Fonte
         // exclusiva/wiki pedida continua
         // valendo como ordem da pessoa.
-        val perguntaFicha =
-            ReiKiloClient.perguntaDaFicha(
-                rawQuestion,
-            ) && fonteUnica == null &&
-                !precisaWiki
         val precisaPesquisa = reusoCards == null &&
             !perguntaFicha && (
             kiloPrecisaFerramenta(rawQuestion, session) ||
