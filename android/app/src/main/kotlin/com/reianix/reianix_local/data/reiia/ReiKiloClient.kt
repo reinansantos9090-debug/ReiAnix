@@ -675,7 +675,15 @@ object ReiKiloClient {
             "sem compras, os papéis de " +
             "parede, avatares e itens " +
             "exclusivos do ReiAnix são " +
-            "todos gratuitos."
+            "todos gratuitos. Papéis de " +
+            "parede, avatares e itens " +
+            "exclusivos não são inspirados " +
+            "em animes nem têm coleção " +
+            "temática de anime; sobre eles, " +
+            "só afirme que são gratuitos, " +
+            "sem inventar tema, quantidade " +
+            "ou origem nem citar anime do " +
+            "contexto."
 
     /** Pergunta sobre Rei/ReiAnix/capacidade
      * /ajuda do app: recebe a ficha. Anime
@@ -3276,6 +3284,59 @@ object ReiKiloClient {
                 "nao sei dizer",
             ).any { it in t }
         ) return true
+        // Detalhe inventado do app fora da
+        // ficha (print 10971): acertou gratis,
+        // mas inventou colecao de wallpapers
+        // inspirados em animes populares como
+        // Horimiya, puxando anime do contexto.
+        // Papeis/avatares/itens nao sao
+        // inspirados em anime; afirmar isso,
+        // colecao/tema de anime ou quantidade
+        // inventada descarta e o proximo
+        // modelo responde. Negacao verdadeira
+        // ("nao sao inspirados") passa.
+        val perguntaItens = listOf(
+            "papeis de parede",
+            "papel de parede", "avatares",
+            "itens exclusivos", "wallpapers",
+        ).any { it in qIdiomas }
+        val textoItens = listOf(
+            "papeis de parede",
+            "papel de parede", "avatares",
+            "itens exclusivos", "wallpapers",
+        ).any { it in t }
+        if ((perguntaItens || textoItens) &&
+            perguntaSobreReiAnix(pergunta)
+        ) {
+            val detalhes = listOf(
+                "inspirad\\w+ em animes?",
+                "basead\\w+ em animes?",
+                "colecao[^.!?]{0,40}animes?",
+                "tematic\\w+ de animes?",
+                "tema de animes?",
+                "animes populares",
+                "personagens de animes?",
+                "\\d+\\s+(papeis de parede|" +
+                    "wallpapers|avatares)",
+            )
+            val inventado = detalhes.any { d ->
+                Regex("\\b$d\\b")
+                    .findAll(t).any { m ->
+                        val antes = t.substring(
+                            maxOf(
+                                0,
+                                m.range.first - 32,
+                            ),
+                            m.range.first,
+                        )
+                        !Regex(
+                            "\\b(nao|nunca|nem|" +
+                                "sem)\\b[^.!?]*$",
+                        ).containsMatchIn(antes)
+                    }
+            }
+            if (inventado) return true
+        }
         val termos = listOf(
             "jogos?", "jogar", "games?",
             "livros?", "pedidos?",

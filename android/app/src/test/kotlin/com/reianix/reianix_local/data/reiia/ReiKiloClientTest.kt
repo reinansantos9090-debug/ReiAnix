@@ -2980,4 +2980,52 @@ class ReiKiloClientTest {
             ),
         )
     }
+
+    @Test
+    fun papeisSemDetalheInventadoPrint10971() {
+        // Sequencia Witch -> Horimiya -> papeis:
+        // acertou gratis, inventou colecao
+        // inspirada em anime do contexto.
+        val pergunta = "os papéis de parede " +
+            "no ReiAnix são todos grátis?"
+        assertTrue(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains(
+                    "não são inspirados " +
+                        "em animes",
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Sim, os papéis de parede no " +
+                    "ReiAnix são gratuitos — " +
+                    "o app oferece uma coleção " +
+                    "de wallpapers inspirados " +
+                    "em animes populares, como " +
+                    "Horimiya, para você " +
+                    "personalizar a tela do " +
+                    "seu dispositivo sem custo " +
+                    "adicional.",
+                pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. O ReiAnix " +
+                    "não tem compras, então " +
+                    "os papéis de parede são " +
+                    "todos gratuitos.",
+                pergunta,
+            ),
+        )
+        // Negacao verdadeira passa.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. Os papéis " +
+                    "de parede não são " +
+                    "inspirados em animes.",
+                pergunta,
+            ),
+        )
+    }
 }
