@@ -219,4 +219,52 @@ class ReiSabeTudoTest {
             ),
         )
     }
+
+    @Test
+    fun fichaCobreTelasEAjustes() {
+        assertTrue(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "onde fica o Rei online?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "como uso as coleções do app?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "Horimiya é bom?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains("30 idiomas"),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Não sei se o ReiAnix tem " +
+                    "coleções, isso não " +
+                    "menciona. Entre em " +
+                    "contato com o suporte " +
+                    "do ReiAnix.",
+                "o app tem coleções?",
+            ),
+        )
+    }
+
+    @Test
+    fun tituloDitoNoPedido() {
+        assertEquals(
+            "horimiya",
+            ReiSabeTudo.tituloDoPedido(
+                "adiciona Horimiya na minha lista",
+            ),
+        )
+        assertNull(
+            ReiSabeTudo.tituloDoPedido(
+                "adiciona isso na minha lista",
+            ),
+        )
+    }
 }
