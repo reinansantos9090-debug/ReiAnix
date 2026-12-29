@@ -82,7 +82,20 @@ class ReiKiloClientTest {
         assertTrue(prompt.contains("é um app de biblioteca e player local"))
         assertTrue(prompt.contains("nunca o chame de plataforma"))
         assertTrue(prompt.contains("“é bom?” → “É bom, sim...”"))
-        assertTrue(prompt.contains("“vale a pena?” → “Vale a pena, sim...”"))
+        // Rei (print 10964): exemplo vale
+        // a pena removido do prompt pra nao
+        // vazar como abertura generica.
+        assertTrue(
+            prompt.contains(
+                "vale a pena só se perguntarem isso",
+            ),
+        )
+        assertTrue(
+            prompt.contains(
+                "comparação abre com o vencedor/critério",
+            ),
+        )
+        assertFalse(prompt.contains("Vale a pena, sim"))
         assertTrue(prompt.contains("não é streaming"))
         assertTrue(
             prompt.contains(
@@ -113,7 +126,7 @@ class ReiKiloClientTest {
         assertTrue(prompt.contains("Veredito direto já na primeira frase"))
         assertTrue(prompt.contains("se você gosta de..."))
         assertTrue(prompt.contains("Negativo suavizado"))
-        assertTrue(prompt.contains("Factual: dado confirmado primeiro"))
+        assertTrue(prompt.contains("Factual: dado primeiro"))
         assertTrue(prompt.contains("\"Que tal X, Y e Z?\""))
         assertTrue(prompt.contains("cumprindo restrições"))
         assertTrue(prompt.contains("sem repetir cumprimentos nem card"))
@@ -1456,6 +1469,152 @@ class ReiKiloClientTest {
             ReiKiloClient.lastFailureReason !=
                 null,
         )
+    }
+
+    // Sentido exato (Rei, print 10964):
+    // vale a pena so se perguntaram,
+    // e bom so se perguntaram, comparacao
+    // abre com o vencedor.
+    @Test
+    fun aberturaSentidoExatoTresCasos() {
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Frieren vale a pena?",
+                "Vale a pena, sim, mesmo lento.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Horimiya é bom?",
+                "É bom, sim, romance leve.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Horimiya é bom?",
+                "Vale a pena, sim, romance leve.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                "Frieren vale a pena?",
+                "É bom, sim, fantasia calma.",
+            ),
+        )
+        val comparacao =
+            "entre Naruto e dragon ball z " +
+                "qual tem a melhor reputação?"
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "Vale a pena, sim. Naruto tem " +
+                    "reputação mais consolidada.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "É bom, sim. Naruto tem " +
+                    "reputação mais consolidada.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "**Naruto** tem a melhor " +
+                    "reputação entre os dois.",
+            ),
+        )
+        // Vale a pena no meio nao e abertura.
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                comparacao,
+                "**Naruto** tem a melhor " +
+                    "reputação. Vale a pena ver " +
+                    "os dois com calma.",
+            ),
+        )
+    }
+
+    // Comparacao: abertura errada nao
+    // vence nem aparece; proximo modelo
+    // com veredito ganha, streaming e ask.
+    @Test
+    fun comparacaoAberturaErradaProximoGanha() {
+        val errada = "Vale a pena, sim. " +
+            "Naruto tem uma reputação mais " +
+            "consolidada entre fãs, com arco " +
+            "longo e impacto cultural."
+        val certa = "**Naruto** tem a melhor " +
+            "reputação entre os dois, com " +
+            "arco longo e impacto cultural. " +
+            "**Dragon Ball Z** é mais " +
+            "celebrado pela ação intensa e " +
+            "pela influência pioneira."
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200, texto = certa,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200, texto = errada,
+                    )
+            }
+        }
+        val pergunta =
+            "entre Naruto e dragon ball z " +
+                "qual tem a melhor reputação?"
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(certa, resposta)
+        assertFalse(
+            parciais.any {
+                it.contains("Vale a pena")
+            },
+        )
+        ReiKiloClient.limparCooldowns()
+        val respostaAsk = runBlocking {
+            ReiKiloClient.ask(pergunta)
+        }
+        assertEquals(certa, respostaAsk)
+    }
+
+    // Todos abrem fora do sentido:
+    // reserva sai, nunca null tendo
+    // resposta substantiva na mao.
+    @Test
+    fun comparacaoTodosAberturaErradaReservaSai() {
+        val errada = "Vale a pena, sim. " +
+            "Naruto tem uma reputação mais " +
+            "consolidada entre fãs, com arco " +
+            "longo e impacto cultural."
+        ReiKiloClient.transporteTeste = {
+                _, _ ->
+            ReiKiloClient.RespostaTransporteTeste(
+                code = 200, texto = errada,
+            )
+        }
+        val resposta = runBlocking {
+            ReiKiloClient.ask(
+                "entre Naruto e dragon ball z " +
+                    "qual tem a melhor " +
+                    "reputação?",
+            )
+        }
+        assertEquals(errada, resposta)
     }
 
     // B8/QA B3: cooldown max(atual, novo), curto

@@ -387,12 +387,22 @@ class ReiRespostaCurtaTest {
         )
         assertFalse(resposta.orEmpty().contains("Hiro"))
         assertFalse(resposta.orEmpty().contains("Zero Two"))
+        // Sentido exato: "o que acha" sem
+        // template forcado, modelo responde.
         assertEquals(
-            resposta,
+            null,
             ReiRespostaCurta.respostaOpiniaoConfirmada(
                 "O que você acha de DARLING in the FRANXX sem spoilers?",
                 listOf(card),
             ),
+        )
+        assertTrue(
+            ReiRespostaCurta
+                .respostaOpiniaoConfirmada(
+                    "DARLING in the FRANXX vale a pena?",
+                    listOf(card),
+                ).orEmpty()
+                .startsWith("Vale a pena, sim"),
         )
         // Pergunta com preferencia/restricao nao e reduzida
         // a uma frase generica: continua no fluxo contextual.
@@ -1358,7 +1368,10 @@ class ReiRespostaCurtaTest {
             )
         assertTrue(
             "combinado print: $combinado",
-            combinado.orEmpty().contains("Vale a pena") &&
+            combinado.orEmpty()
+                .startsWith("É bom, sim") &&
+                !combinado.orEmpty()
+                    .contains("Vale a pena") &&
                 combinado.orEmpty()
                     .contains("13 episódios"),
         )

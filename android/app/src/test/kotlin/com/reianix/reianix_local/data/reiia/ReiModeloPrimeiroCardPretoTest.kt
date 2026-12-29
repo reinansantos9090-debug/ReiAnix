@@ -1406,4 +1406,220 @@ class ReiModeloPrimeiroCardPretoTest {
             )
         }
     }
+
+    // Print 10964: comparacao Naruto x
+    // Dragon Ball Z apos sequencia longa
+    // respondia sem nenhum card, abertura
+    // vale a pena e sugestao do Witch.
+    // Os dois cards nascem junto do
+    // texto e sugestoes sao do assunto
+    // atual.
+    @Test
+    fun comparacaoDoisCardsESugestoes() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val prompts = mutableListOf<String>()
+        val sessao = ReiIaSession(
+            history = listOf(
+                ReiIaMessage(
+                    "u1", true,
+                    "Witch Hat Atelier é bom ou ruim?",
+                ),
+                ReiIaMessage(
+                    "r1", false,
+                    "É bom, sim. Witch Hat Atelier " +
+                        "é fantasia com magia de " +
+                        "desenho e mundo rico.",
+                    cards = listOf(
+                        AiAnimeCard(
+                            0, "Witch Hat Atelier",
+                            2026, listOf("Fantasy"),
+                            "8,5", aniListId = 170577,
+                        ),
+                    ),
+                ),
+                ReiIaMessage(
+                    "u2", true,
+                    "o ReiAnix tem tradução pra " +
+                        "quantos idiomas no total?",
+                ),
+                ReiIaMessage(
+                    "r2", false,
+                    "É 30 idiomas no aplicativo.",
+                ),
+            ),
+            focusTitle = "Witch Hat Atelier",
+            context = ReiConversationContext(
+                focusTitle = "Witch Hat Atelier",
+                seedTitle = "Witch Hat Atelier",
+            ),
+        )
+        val r = runBlocking {
+            brain(gw) { pergunta ->
+                prompts += pergunta
+                "**Naruto** tem a melhor " +
+                    "reputação entre os dois, " +
+                    "com arco longo e impacto " +
+                    "cultural. **Dragon Ball Z** " +
+                    "é mais celebrado pela ação " +
+                    "intensa e pela influência " +
+                    "pioneira no shounen."
+            }.reply(
+                "entre Naruto e dragon ball z " +
+                    "qual tem a melhor reputação?",
+                ReiIaPersonality.AMIGAVEL,
+                sessao, emptyList(), true,
+            )
+        }
+        assertEquals(
+            listOf("Naruto", "dragon ball z"),
+            r.cards.map { it.title },
+        )
+        assertTrue(
+            "sem gateway antes do modelo: " +
+                gw.calls,
+            gw.calls.isEmpty(),
+        )
+        assertTrue(
+            "chips dos dois: " + r.chips,
+            r.chips.any {
+                it.contains("Naruto")
+            } && r.chips.any {
+                it.contains("dragon ball z")
+            },
+        )
+        assertTrue(
+            "sem sugestao Witch: " + r.chips,
+            r.chips.none {
+                it.contains("Witch")
+            },
+        )
+        assertFalse(
+            r.text.startsWith("Vale a pena"),
+        )
+        assertTrue(
+            "foco do prompt e a comparacao",
+            prompts.any {
+                it.contains(
+                    "em foco é Naruto e " +
+                        "dragon ball z",
+                )
+            },
+        )
+
+        // Outro par, anti-hardcode.
+        val r2 = runBlocking {
+            brain(gw) {
+                "**Hunter x Hunter** é melhor " +
+                    "pra começar, com arco " +
+                    "fechado e ritmo direto. " +
+                    "**Bleach** demora mais pra " +
+                    "engrenar no começo."
+            }.reply(
+                "Qual é melhor pra começar: " +
+                    "Bleach ou Hunter x Hunter?",
+                ReiIaPersonality.AMIGAVEL,
+                sessao, emptyList(), true,
+            )
+        }
+        assertEquals(
+            listOf("Bleach", "Hunter x Hunter"),
+            r2.cards.map { it.title },
+        )
+        assertTrue(
+            "sem sugestao antiga: " + r2.chips,
+            r2.chips.none {
+                it.contains("Witch") ||
+                    it.contains("Naruto")
+            },
+        )
+    }
+
+    // Falha total na comparacao guarda
+    // os dois cards e o retry manual
+    // responde com eles, sem sugestao
+    // do anime anterior.
+    @Test
+    fun comparacaoFalhaERetryComDoisCards() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val pergunta =
+            "entre Naruto e dragon ball z " +
+                "qual tem a melhor reputação?"
+        val sessao = ReiIaSession(
+            focusTitle = "Witch Hat Atelier",
+            context = ReiConversationContext(
+                focusTitle = "Witch Hat Atelier",
+                seedTitle = "Witch Hat Atelier",
+            ),
+        )
+        val falha = runBlocking {
+            brain(gw) { null }.reply(
+                pergunta,
+                ReiIaPersonality.AMIGAVEL,
+                sessao, emptyList(), true,
+            )
+        }
+        assertTrue(
+            "mensagem humana: " + falha.text,
+            falha.text.contains(
+                "Não consegui responder agora",
+            ),
+        )
+        assertEquals(
+            listOf("Naruto", "dragon ball z"),
+            falha.cards.map { it.title },
+        )
+        assertEquals(
+            "Tenta de novo", falha.chips.first(),
+        )
+        assertTrue(
+            "sem sugestao Witch: " + falha.chips,
+            falha.chips.none {
+                it.contains("Witch")
+            },
+        )
+        val sessaoRetry = ReiIaSession(
+            history = listOf(
+                ReiIaMessage("u1", true, pergunta),
+                ReiIaMessage(
+                    "r1", false, falha.text,
+                    cards = falha.cards,
+                ),
+            ),
+            focusTitle = falha.focusTitle,
+            context = ReiConversationContext(
+                focusTitle = falha.focusTitle,
+                seedTitle = falha.focusTitle,
+                pendingRequest = pergunta,
+            ),
+        )
+        val r = runBlocking {
+            brain(gw) {
+                "**Naruto** tem a melhor " +
+                    "reputação entre os dois, " +
+                    "com arco longo e impacto " +
+                    "cultural. **Dragon Ball Z** " +
+                    "é mais celebrado pela ação " +
+                    "intensa e pioneira."
+            }.reply(
+                "Tenta de novo",
+                ReiIaPersonality.AMIGAVEL,
+                sessaoRetry, emptyList(), true,
+            )
+        }
+        assertTrue(
+            "respondeu no retry: " + r.text,
+            r.text.contains("Naruto"),
+        )
+        assertEquals(
+            listOf("Naruto", "dragon ball z"),
+            r.cards.map { it.title },
+        )
+        assertTrue(
+            "sem sugestao antiga: " + r.chips,
+            r.chips.none {
+                it.contains("Witch") ||
+                    it.contains("Tenta de novo")
+            },
+        )
+    }
 }
