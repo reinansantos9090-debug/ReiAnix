@@ -7803,15 +7803,18 @@ class ReiIaBrain(
                         "Comparacao entre " +
                         titulosCompOriginais
                             .joinToString(" e ") +
-                        ": primeira frase com " +
-                        "o resultado da " +
-                        "comparacao no criterio " +
-                        "perguntado, vencedor so " +
-                        "com base, empate ou sem " +
-                        "confirmacao dito direto, " +
-                        "segunda " +
-                        "justificando os dois " +
-                        "lados. Nunca abra com " +
+                        ": se for reputacao, " +
+                        "popularidade ou legado, " +
+                        "resposta equilibrada, " +
+                        "forca de cada um, sem " +
+                        "declarar vencedor nem " +
+                        "indicar um lado. So " +
+                        "escolha lado se pedirem " +
+                        "qual assistir primeiro " +
+                        "ou criterio objetivo " +
+                        "com dado, com resultado " +
+                        "pelo criterio. Nunca " +
+                        "abra com " +
                         "vale a pena nem e bom, " +
                         "ninguem perguntou isso. " +
                         "Nunca invente nota, " +

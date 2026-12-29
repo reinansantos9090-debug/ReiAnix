@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; sem confirmação, admita. Português, 1ª pessoa, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação pelo critério, vencedor só com base, empate ou sem confirmação dito direto, nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, abertura livre e motivo por título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome o assunto sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; se a pessoa corrigir você e a correção bater com a ficha, aceite na hora com desculpa leve e corrija curto, sem repetir recusa anterior nem teimar. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você, responda exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função ou capacidade; sem confirmação, admita. Português, 1ª pessoa, amigável. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito; saudação só respondendo a saudação da pessoa, curta. Geralmente 2 frases médias; 2 a 3 em opinião difícil, sinopse ou final. Opinião: veredito na primeira frase, justificativa e pra quem funciona na segunda. Sentido exato: é bom ou não é conforme perguntado; vale a pena só se perguntarem; compensa, presta e o que acha nesses termos; comparação: reputação, popularidade ou legado entre clássicos é equilibrada, força de cada um sem declarar vencedor nem indicar um lado; só escolhe lado se pedirem qual assistir primeiro ou critério objetivo com dado; nunca vale a pena nem é bom. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: quantidade pedida, ou 2 a 3, abertura livre e motivo por título, cumprindo restrições. Responda tudo; multi numerada, um item por linha; retome o assunto sem repetir card mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens; sem confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; se a pessoa corrigir você e a correção bater com a ficha, aceite na hora com desculpa leve e corrija curto, sem repetir recusa anterior nem teimar. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu complementares, AniList primeiro; fonte exclusiva sem fallback; Wikipedia/Wikidata só se pedidos. ReiAnix é app de biblioteca e player local, nunca plataforma nem streaming, sem catálogo online nem baixar episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -1319,7 +1319,20 @@ object ReiKiloClient {
                                     capacidadeFalsaReiAnix(
                                         clean, limpo,
                                     )
-                            if (vazou || capacidadeFalsa) {
+                            // Reputacao entre
+                            // classicos escolhendo
+                            // lado tambem nunca
+                            // vence nem aparece.
+                            val escolheuLado =
+                                comparacaoReputacaoEscolheuLado(
+                                    clean, evento.texto,
+                                ) ||
+                                    comparacaoReputacaoEscolheuLado(
+                                        clean, limpo,
+                                    )
+                            if (vazou || capacidadeFalsa ||
+                                escolheuLado
+                            ) {
                                 registrarCooldown(
                                     evento.candidato,
                                     TipoFalha.INVALIDA,
@@ -1337,6 +1350,11 @@ object ReiKiloClient {
                                         if (vazou) {
                                             ": vazamento de " +
                                                 "raciocinio"
+                                        } else if (
+                                            escolheuLado
+                                        ) {
+                                            ": reputacao " +
+                                                "escolheu lado"
                                         } else {
                                             ": capacidade " +
                                                 "falsa sobre " +
@@ -1405,6 +1423,7 @@ object ReiKiloClient {
                                 !vencedorMorreu &&
                                 !vazou &&
                                 !capacidadeFalsa &&
+                                !escolheuLado &&
                                 !limpo.isNullOrBlank() &&
                                 limpo != parcialVencedor
                             ) {
@@ -1430,6 +1449,10 @@ object ReiKiloClient {
                                         evento.texto,
                                     ) ||
                                     capacidadeFalsaReiAnix(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    comparacaoReputacaoEscolheuLado(
                                         clean,
                                         evento.texto,
                                     )
@@ -3614,6 +3637,10 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (comparacaoReputacaoEscolheuLado(
+                pergunta, limpo,
+            )
+        ) return false
         return !inglesObvio(limpo)
     }
 
@@ -3710,7 +3737,8 @@ object ReiKiloClient {
      * "Vale a pena, sim" so se
      * perguntaram vale a pena; "E bom,
      * sim" so se perguntaram e bom;
-     * comparacao abre com o vencedor.
+     * comparacao nunca abre vale a pena
+     * nem e bom sem perguntarem.
      * Nao e descarte seco: vira reserva
      * e o proximo modelo assume; sem
      * nada melhor, a reserva sai.
@@ -3767,6 +3795,115 @@ object ReiKiloClient {
         return (abreVale && !pediuVale) ||
             (abreBom && !pediuBom) ||
             (abreMolde && !pediuRecomendacao)
+    }
+
+    /** Comparacao de reputacao/
+     * popularidade/legado entre classicos
+     * (Rei, print 10971 x Nyx): resposta
+     * equilibrada, forca de cada um, sem
+     * declarar vencedor nem indicar lado.
+     * Candidato que escolhe lado descarta
+     * inteiro e o proximo modelo responde
+     * (parcial/final/reserva/streaming/ask
+     * passam por textoFinalValido). So
+     * escolhe lado se pedirem qual assistir
+     * primeiro/recomendacao ou criterio
+     * objetivo com dado (nota, episodios,
+     * duracao): esses nao sao punidos. */
+    fun comparacaoReputacaoEscolheuLado(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val reputacao = listOf(
+            "reputacao", "popularidade",
+            "mais popular", "legado",
+            "mais famoso", "fama",
+            "impacto historico",
+            "peso historico",
+        ).any { it in q }
+        if (!reputacao) return false
+        val comparando = listOf(
+            " entre ", " vs ", " versus ",
+            " ou ",
+        ).any { it in " $q " }
+        if (!comparando) return false
+        // Pedido de escolha ou criterio
+        // objetivo com dado: pode escolher.
+        val podeEscolher = listOf(
+            "assistir primeiro",
+            "ver primeiro",
+            "comecar por qual",
+            "qual comecar",
+            "pra comecar", "para comecar",
+            "recomenda", "indica",
+            "nota", "episodio", "duracao",
+            "mais curto", "mais longo",
+            "temporada", "quantos anos",
+            "lancou", "estreou",
+        ).any { it in q }
+        if (podeEscolher) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).replace("**", "")
+        val escolheu = listOf(
+            Regex(
+                "\\btem a melhor " +
+                    "(reputacao|popularidade|" +
+                    "fama|legado)\\b",
+            ),
+            Regex(
+                "\\btem maior " +
+                    "(reputacao|popularidade|" +
+                    "fama|legado)\\b",
+            ),
+            Regex(
+                "\\bmelhor " +
+                    "(reputacao|popularidade|" +
+                    "legado) (e|eh) " +
+                    "(de|do|da)\\b",
+            ),
+            Regex(
+                "\\be mais " +
+                    "(popular|famoso|conhecido|" +
+                    "lembrado)\\b",
+            ),
+            Regex("\\be o melhor\\b"),
+            Regex(
+                "\\b(vence|vencedor|ganha|" +
+                    "ganhou|leva essa)\\b",
+            ),
+            Regex(
+                "\\beu (indico|sugiro|" +
+                    "recomendo|iria de|" +
+                    "escolho|prefiro)\\b",
+            ),
+        )
+        return escolheu.any { padrao ->
+            padrao.findAll(t).any { achado ->
+                // Negacao verdadeira nao escolhe
+                // lado: "nenhum vence", "nao da
+                // pra dizer que um tem a melhor
+                // reputacao".
+                val antes = t.substring(
+                    maxOf(0, achado.range.first - 36),
+                    achado.range.first,
+                )
+                listOf(
+                    "nao ", "nenhum", "nenhuma",
+                    "sem declarar", "nem ",
+                ).none { it in antes }
+            }
+        }
     }
 
     /** Parcial ainda e prefixo de

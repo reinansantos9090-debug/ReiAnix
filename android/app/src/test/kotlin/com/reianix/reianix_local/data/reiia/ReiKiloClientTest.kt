@@ -92,7 +92,7 @@ class ReiKiloClientTest {
         )
         assertTrue(
             prompt.contains(
-                "comparação abre com o vencedor/critério",
+                "sem declarar vencedor nem indicar um lado",
             ),
         )
         assertFalse(prompt.contains("Vale a pena, sim"))
@@ -1474,7 +1474,7 @@ class ReiKiloClientTest {
     // Sentido exato (Rei, print 10964):
     // vale a pena so se perguntaram,
     // e bom so se perguntaram, comparacao
-    // abre com o vencedor.
+    // nunca abre vale a pena nem e bom.
     @Test
     fun aberturaSentidoExatoTresCasos() {
         assertFalse(
@@ -1545,12 +1545,15 @@ class ReiKiloClientTest {
             "Naruto tem uma reputação mais " +
             "consolidada entre fãs, com arco " +
             "longo e impacto cultural."
-        val certa = "**Naruto** tem a melhor " +
-            "reputação entre os dois, com " +
-            "arco longo e impacto cultural. " +
-            "**Dragon Ball Z** é mais " +
-            "celebrado pela ação intensa e " +
-            "pela influência pioneira."
+        val certa = "Os dois são clássicos " +
+            "enormes e a reputação de cada " +
+            "um vem de um lugar diferente. " +
+            "**Dragon Ball Z** abriu caminho " +
+            "pro anime no mundo com ação e " +
+            "batalhas icônicas, enquanto " +
+            "**Naruto** marcou uma geração " +
+            "com personagens, laços e " +
+            "superação."
         ReiKiloClient.transporteTeste = {
                 candidato, _ ->
             if (candidato.provedor ==
@@ -1615,6 +1618,128 @@ class ReiKiloClientTest {
             )
         }
         assertEquals(errada, resposta)
+    }
+
+    // Reputacao entre classicos (Rei,
+    // print 10971 x Nyx): equilibrada,
+    // sem declarar vencedor nem indicar
+    // lado. Texto exato do print cai e
+    // o proximo modelo responde; pedir
+    // qual assistir primeiro ou criterio
+    // objetivo pode escolher.
+    @Test
+    fun reputacaoEquilibradaSemVencedor() {
+        val pergunta =
+            "entre Naruto e dragon ball z " +
+                "qual tem a melhor reputação?"
+        val print10971 =
+            "Naruto tem a melhor reputação " +
+                "entre os dois, pois costuma " +
+                "ser mais lembrado pela " +
+                "construção de personagens e " +
+                "pela jornada emocional ao " +
+                "longo dos anos. Dragon Ball Z " +
+                "é um marco clássico de ação e " +
+                "batalhas icônicas, ideal se " +
+                "você gosta de confrontos " +
+                "diretos e poder crescente. Se " +
+                "o critério é impacto narrativo " +
+                "e vínculo com o elenco, eu " +
+                "indico Naruto."
+        assertTrue(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    pergunta, print10971,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print10971, pergunta,
+            ),
+        )
+        val equilibrada =
+            "Os dois são clássicos enormes " +
+                "e a reputação de cada um vem " +
+                "de um lugar diferente. " +
+                "Dragon Ball Z abriu caminho " +
+                "pro anime no mundo com ação " +
+                "e batalhas icônicas, enquanto " +
+                "Naruto marcou uma geração com " +
+                "personagens, laços e " +
+                "superação."
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    pergunta, equilibrada,
+                ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                equilibrada, pergunta,
+            ),
+        )
+        // Qual assistir primeiro: pode
+        // escolher lado.
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    "entre Naruto e Dragon " +
+                        "Ball Z, qual assistir " +
+                        "primeiro pela reputação?",
+                    "Eu indico Naruto primeiro, " +
+                        "pela jornada dos " +
+                        "personagens.",
+                ),
+        )
+        // Criterio objetivo com dado: pode
+        // declarar o maior.
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoEscolheuLado(
+                    "entre Naruto e Dragon " +
+                        "Ball Z, qual tem a maior " +
+                        "nota e melhor reputação?",
+                    "Dragon Ball Z tem a melhor " +
+                        "reputação no card, com " +
+                        "nota maior que Naruto.",
+                ),
+        )
+        // Streaming: quem escolheu lado nao
+        // vence nem aparece; equilibrada
+        // do proximo modelo ganha.
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = equilibrada,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = print10971,
+                    )
+            }
+        }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(equilibrada, resposta)
+        assertFalse(
+            parciais.any {
+                it.contains("eu indico Naruto")
+            },
+        )
     }
 
     // B8/QA B3: cooldown max(atual, novo), curto
