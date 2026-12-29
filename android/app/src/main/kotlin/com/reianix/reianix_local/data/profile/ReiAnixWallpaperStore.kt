@@ -14,6 +14,9 @@ import java.util.UUID
 /** Independent local image crop settings for the app wallpaper. */
 data class ReiAnixWallpaper(
     val imageName: String? = null,
+    /** Preset aplicado pelo Rei/perfil, pra
+     * responder o wallpaper atual pelo nome. */
+    val presetId: String? = null,
     val zoom: Float = 1f,
     val positionX: Float = 0.5f,
     val positionY: Float = 0.5f,
@@ -41,6 +44,7 @@ class ReiAnixWallpaperStore private constructor(context: Context) {
 
     private fun read() = ReiAnixWallpaper(
         imageName = prefs.getString("image", null),
+        presetId = prefs.getString("preset", null),
         zoom = prefs.getFloat("zoom", 1f),
         positionX = prefs.getFloat("x", 0.5f),
         positionY = prefs.getFloat("y", 0.5f),
@@ -76,6 +80,7 @@ class ReiAnixWallpaperStore private constructor(context: Context) {
             require(clean.imageName == null || file(clean.imageName)?.isFile == true) { "Imagem indisponível." }
             val previous = current.value
             check(prefs.edit().putString("image", clean.imageName)
+                .putString("preset", clean.presetId)
                 .putFloat("zoom", clean.zoom).putFloat("x", clean.positionX).putFloat("y", clean.positionY)
                 .remove("dim").remove("blur").commit()) {
                 "Não foi possível salvar o papel de parede."
