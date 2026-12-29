@@ -6165,7 +6165,7 @@ class ReiIaBrain(
         if (cardsResumo.isNotEmpty()) {
             appendLine(
                 "Cards que ja serao anexados " +
-                    "(use so estes titulos e fatos):",
+                    "(cite todos estes titulos, so estes, em 2 frases medias sem explicar um por um):",
             )
             cardsResumo.take(REI_MAX_CARDS)
                 .forEachIndexed { index, card ->
@@ -7862,10 +7862,13 @@ class ReiIaBrain(
                         "nenhuma." + semViolencia
                 }
                 else -> {
-                    // Tamanho escala com a
-                    // quantidade: resposta curta
-                    // e um motivo por titulo,
-                    // sem introducao desnecessaria.
+                    // Curta tipo Nyx em qualquer
+                    // quantidade (Rei, print
+                    // 10971 x Nyx): 2 frases
+                    // medias no total, motivo
+                    // geral, sem explicar
+                    // titulo a titulo nem lista
+                    // de 1 frase por titulo.
                     val tamanho = when {
                         quantidadeDireta <= 1 ->
                             "resposta direta em " +
@@ -7873,22 +7876,17 @@ class ReiIaBrain(
                                 "titulo e motivo ligado " +
                                 "ao criterio, sem " +
                                 "veredito forcado"
-                        quantidadeDireta <= 3 ->
-                            "um paragrafo so, sem " +
-                                "lista: abertura livre " +
-                                "no sentido do pedido, " +
-                                "titulos reais e " +
-                                "justificativa curta " +
-                                "cumprindo as " +
-                                "restricoes pedidas"
                         else ->
-                            "lista direta: abertura " +
-                                "de 1 frase e motivo " +
-                                "curto de 1 frase " +
-                                "por titulo, total " +
-                                "proporcional a " +
-                                "quantidade, sem " +
-                                "textao por titulo"
+                            "um paragrafo so, sem " +
+                                "lista, em 2 frases " +
+                                "médias no total: " +
+                                "abertura livre no " +
+                                "sentido do pedido, " +
+                                "titulos reais e " +
+                                "motivo geral curto " +
+                                "sem explicar titulo " +
+                                "a titulo, cumprindo " +
+                                "as restricoes pedidas"
                     }
                     "Responda direto como Rei " +
                         "escolhendo voce os " +
@@ -9163,12 +9161,82 @@ class ReiIaBrain(
                         titulosCompOriginais,
                     )
                 } else {
-                    tool.cards
+                    // Texto e cards batendo
+                    // (Rei, print 10971):
+                    // pediu 4, texto citou 3
+                    // e card intruso nao
+                    // citado entrou. Em
+                    // recomendacao, card so
+                    // fica se citado no texto
+                    // e no teto da quantidade
+                    // pedida; nenhum citado
+                    // (texto curto tipo Nyx
+                    // sem nomear) mantem
+                    // todos, nunca zera.
+                    val distintos = tool.cards
                         .distinctBy {
                             it.aniListId
                                 ?: it.title.lowercase()
                         }
-                        .ifEmpty { placeholderNovo }
+                    val recomendacaoTurno =
+                        tituloDireto == null &&
+                            containsAny(
+                                qNormFontes,
+                                "recomenda", "indica",
+                                "sugere",
+                                "quero um anime",
+                                "algo pra assistir",
+                                "algo para assistir",
+                                "anime de",
+                                "animes de",
+                            )
+                    if (recomendacaoTurno &&
+                        distintos.size > 1
+                    ) {
+                        val textoNorm =
+                            normalizeInformal(
+                                resposta,
+                            )
+                        val citados =
+                            distintos.filter { card ->
+                                val tituloNorm =
+                                    normalizeInformal(
+                                        card.title,
+                                    )
+                                val cabeca =
+                                    normalizeInformal(
+                                        card.title
+                                            .substringBefore(
+                                                ":",
+                                            )
+                                            .substringBefore(
+                                                " - ",
+                                            ),
+                                    )
+                                tituloNorm in
+                                    textoNorm ||
+                                    (cabeca.length >= 4 &&
+                                        cabeca in
+                                            textoNorm)
+                            }
+                        val baseCards =
+                            citados.ifEmpty {
+                                distintos
+                            }
+                        baseCards.take(
+                            parseQuantity(
+                                qNormFontes,
+                            )?.coerceIn(
+                                1, REI_MAX_CARDS,
+                            ) ?: baseCards.size,
+                        ).ifEmpty {
+                            placeholderNovo
+                        }
+                    } else {
+                        distintos.ifEmpty {
+                            placeholderNovo
+                        }
+                    }
                 }
             return comAcaoMulti(tool.copy(
                 text = resposta,
@@ -9798,7 +9866,7 @@ class ReiIaBrain(
         }
         if (cards.isNotEmpty()) {
             partes += "Cards que ja serao anexados " +
-                "(use so estes titulos e fatos):"
+                "(cite todos estes titulos, so estes, em 2 frases medias sem explicar um por um):"
             partes += cards
         }
         if (resto.isNotBlank()) {
