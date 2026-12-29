@@ -2076,7 +2076,7 @@ class ReiKiloClientTest {
             """{"choices":[{"message":{"content":["oi"]}}]}""",
         )
         assertNull(array.texto)
-        assertTrue(array.motivo.contains("nao textual"))
+        assertTrue(array.motivo.contains("não textual"))
         val length = ReiKiloClient.parseContentDetalhado(
             """{"choices":[{"finish_reason":"length","message":{"content":"Frase cortada no meio da explicacao longa"}}]}""",
         )
