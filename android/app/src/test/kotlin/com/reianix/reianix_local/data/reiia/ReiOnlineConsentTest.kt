@@ -175,6 +175,24 @@ class ReiOnlineConsentTest {
                 rel,
                 strings.contains("rei_online_off_body"),
             )
+            // Descricao do interruptor exata
+            // aprovada pelo Rei, titulo igual.
+            assertTrue(
+                rel,
+                strings.contains(
+                    "<string name=\"pref_rei_online\">" +
+                        "Rei online</string>",
+                ),
+            )
+            assertTrue(
+                rel,
+                strings.contains(
+                    "<string name=\"pref_rei_online_desc\">" +
+                        "Autorizar o envio de " +
+                        "perguntas a provedores " +
+                        "externos.</string>",
+                ),
+            )
         }
         val dialogo = fonte(
             "app/src/main/kotlin/com/reianix/" +

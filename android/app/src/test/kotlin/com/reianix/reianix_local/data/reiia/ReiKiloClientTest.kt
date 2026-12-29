@@ -3759,6 +3759,99 @@ class ReiKiloClientTest {
         )
     }
 
+    // Print 11043: prometeu trocar
+    // papel/avatar (nao existe acao
+    // executavel disso) e "avatar
+    // fofinho" (item do app) virou
+    // avatar de personagem do Horimiya.
+    @Test
+    fun trocaAvatarFofinhoPrint11043() {
+        val perguntaTroca = "você consegue " +
+            "mudar um papel de parede pra " +
+            "mim ou avatar?"
+        assertTrue(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains(
+                    "não troca papel de " +
+                        "parede nem avatar " +
+                        "por você",
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Posso sim, mas preciso que " +
+                    "você me diga qual papel " +
+                    "de parede ou avatar " +
+                    "específico você quer " +
+                    "trocar no seu app " +
+                    "ReiAnix! É só me " +
+                    "informar o nome ou a " +
+                    "descrição do novo item " +
+                    "que quiser, e eu faço " +
+                    "a troca por você.",
+                perguntaTroca,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Não consigo trocar papel " +
+                    "de parede nem avatar " +
+                    "por você. A troca você " +
+                    "faz no seu perfil, " +
+                    "escolhendo o item que " +
+                    "quiser.",
+                perguntaTroca,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "avatar fofinho",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.perguntaSobreReiAnix(
+                "Avatar é bom?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Claro! Horimiya tem uns " +
+                    "avatares super fofinhos " +
+                    "no ReiAnix, tipo o de " +
+                    "Hori com o cabelo liso " +
+                    "ou o do Miyamura com " +
+                    "aquele sorriso tímido. " +
+                    "Se quiser, posso te " +
+                    "ajudar a encontrar um " +
+                    "específico ou até " +
+                    "sugerir personalizar o " +
+                    "seu com base nos " +
+                    "personagens!",
+                "avatar fofinho",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "O avatar fofinho é um " +
+                    "item do ReiAnix e é " +
+                    "grátis, mas eu não " +
+                    "consigo trocar ele " +
+                    "por você.",
+                "avatar fofinho",
+            ),
+        )
+        // Negacao verdadeira passa.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "São grátis, sim. Os " +
+                    "avatares não são de " +
+                    "personagens de anime.",
+                "os avatares no ReiAnix " +
+                    "são grátis?",
+            ),
+        )
+    }
+
     // Print 10971, mesmo APK acertando e
     // errando conforme o modelo vencedor:
     // papéis grátis respondido com "não

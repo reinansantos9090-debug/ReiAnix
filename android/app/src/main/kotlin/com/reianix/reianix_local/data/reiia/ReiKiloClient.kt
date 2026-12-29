@@ -668,7 +668,9 @@ object ReiKiloClient {
             "executa favoritar/desfavoritar " +
             "da biblioteca e guardar/esquecer " +
             "memória com confirmação da " +
-            "pessoa; não assiste junto, não " +
+            "pessoa; não troca papel de " +
+            "parede nem avatar por você, " +
+            "não assiste junto, não " +
             "fala em voz alta, não notifica " +
             "nem sincroniza memória entre " +
             "celulares. Não tem jogos, " +
@@ -677,8 +679,11 @@ object ReiKiloClient {
             "parede, avatares e itens " +
             "exclusivos do ReiAnix são " +
             "todos gratuitos. Sobre eles, " +
-            "só afirme que são gratuitos: " +
-            "responda só o fato pedido, " +
+            "só afirme que são gratuitos; " +
+            "nome de item do app, como " +
+            "avatar fofinho, não é anime " +
+            "nem personagem do contexto. " +
+            "Responda só o fato pedido, " +
             "curto e direto, sem informação " +
             "desnecessária, sem inventar " +
             "tema, quantidade ou origem nem " +
@@ -697,6 +702,27 @@ object ReiKiloClient {
             }.orEmpty(),
         )
         if (q.isBlank()) return false
+        // Item do app pelo nome curto
+        // (print 11043: "avatar fofinho"
+        // depois de Horimiya): e item do
+        // perfil, nao anime do contexto.
+        // "Avatar e bom?" (anime) nao
+        // entra: so preset ou troca/perfil.
+        if (Regex(
+                "\\bavatar (fofinho|" +
+                    "dorminhoco|apaixonado|" +
+                    "assistindo|filmando|" +
+                    "sonhando)\\b",
+            ).containsMatchIn(q) ||
+            (("avatar" in q ||
+                "wallpaper" in q) &&
+                listOf(
+                    "troca", "trocar", "muda",
+                    "mudar", "meu perfil",
+                    "reianix", "gratis",
+                    "gratuit",
+                ).any { it in q })
+        ) return true
         return listOf(
             "reianix", "quem e voce",
             "quem criou", "quem fez voce",
@@ -4122,17 +4148,85 @@ object ReiKiloClient {
         // ("nao sao inspirados") passa.
         val perguntaItens = listOf(
             "papeis de parede",
-            "papel de parede", "avatares",
-            "itens exclusivos", "wallpapers",
+            "papel de parede", "avatar",
+            "itens exclusivos", "wallpaper",
         ).any { it in qIdiomas }
         val textoItens = listOf(
             "papeis de parede",
-            "papel de parede", "avatares",
-            "itens exclusivos", "wallpapers",
+            "papel de parede", "avatar",
+            "itens exclusivos", "wallpaper",
         ).any { it in t }
+        // Promessa de troca (print 11043):
+        // nao existe acao executavel de
+        // papel/avatar (ReiAcaoPreparada
+        // so favoritar/desfavoritar).
+        // "Posso sim... eu faco a troca"
+        // descarta e o proximo responde
+        // honesto; negacao verdadeira
+        // ("nao consigo trocar") passa.
+        if (perguntaItens || textoItens) {
+            val promessas = listOf(
+                "\\b(posso|consigo)( sim)?\\b" +
+                    "[^.!?]{0,30}\\b(trocar|" +
+                    "mudar|aplicar|colocar|" +
+                    "por)\\b[^.!?]{0,50}" +
+                    "\\b(papel de parede|" +
+                    "avatar|wallpaper|item)\\b",
+                "\\b(eu )?(faco|faria) a " +
+                    "troca\\b",
+                "\\b(troco|mudo|aplico|" +
+                    "coloco)\\b[^.!?]{0,40}" +
+                    "\\b(pra voce|para voce|" +
+                    "seu avatar|seu papel|" +
+                    "o avatar|o papel)\\b",
+                "\\bme (diz|diga|informa|" +
+                    "fala)\\b[^.!?]{0,90}" +
+                    "\\b(eu faco|faco a troca|" +
+                    "eu troco|troco pra voce)\\b",
+            )
+            val prometeu = promessas.any { d ->
+                Regex(d).findAll(t).any { m ->
+                    val antes = t.substring(
+                        maxOf(
+                            0,
+                            m.range.first - 16,
+                        ),
+                        m.range.first,
+                    )
+                    !Regex(
+                        "\\b(nao|nunca|nem)\\b" +
+                            "[^.!?]*$",
+                    ).containsMatchIn(antes)
+                }
+            }
+            if (prometeu) return true
+            if (perguntaItens &&
+                listOf(
+                    "troca", "trocar", "muda",
+                    "mudar", "aplica",
+                    "aplicar",
+                ).any { it in qIdiomas } &&
+                Regex(
+                    "^\\s*(posso|consigo) sim\\b",
+                ).containsMatchIn(t)
+            ) return true
+        }
         if ((perguntaItens || textoItens) &&
-            perguntaSobreReiAnix(pergunta)
+            (perguntaSobreReiAnix(pergunta) ||
+                "reianix" in t)
         ) {
+            // Item do app (print 11043:
+            // "avatar fofinho" virou avatar
+            // de personagem do Horimiya):
+            // personagem so pune item do
+            // app, nao opiniao de anime.
+            val itemDoApp = perguntaItens ||
+                Regex(
+                    "\\b(avatares?|papeis de " +
+                        "parede|papel de parede|" +
+                        "wallpapers?) (no|do|da|" +
+                        "de) reianix\\b",
+                ).containsMatchIn(t)
             val detalhes = listOf(
                 "inspirad\\w+ em animes?",
                 "basead\\w+ em animes?",
@@ -4143,7 +4237,22 @@ object ReiKiloClient {
                 "personagens de animes?",
                 "\\d+\\s+(papeis de parede|" +
                     "wallpapers|avatares)",
-            )
+            ) + if (itemDoApp) {
+                listOf(
+                    "avatares?[^.!?]{0,60}" +
+                        "personagens?",
+                    "personagens?[^.!?]{0,60}" +
+                        "avatares?",
+                    "(papeis de parede|" +
+                        "wallpapers?)" +
+                        "[^.!?]{0,60}" +
+                        "personagens?",
+                    "personalizar[^.!?]{0,50}" +
+                        "personagens?",
+                )
+            } else {
+                emptyList()
+            }
             val inventado = detalhes.any { d ->
                 Regex("\\b$d\\b")
                     .findAll(t).any { m ->
@@ -4157,7 +4266,11 @@ object ReiKiloClient {
                         !Regex(
                             "\\b(nao|nunca|nem|" +
                                 "sem)\\b[^.!?]*$",
-                        ).containsMatchIn(antes)
+                        ).containsMatchIn(antes) &&
+                            !Regex(
+                                "\\b(nao|nunca|" +
+                                    "nem|sem)\\b",
+                            ).containsMatchIn(m.value)
                     }
             }
             if (inventado) return true
