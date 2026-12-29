@@ -395,6 +395,216 @@ interface ReiIaGateway {
     )
 }
 
+
+/**
+ * Rei online desligado/recusado (Rei 2026-12-29):
+ * quem responde e o Rei local, sem aviso repetido
+ * e sem nada sair do aparelho. Biblioteca,
+ * favoritos, historico e recomendacao local seguem
+ * no delegate; AniList/Kitsu/comunidade/personagens
+ * e traducao de sinopse nem sao chamados nesse
+ * modo. Ligado e consentido, delega tudo igual.
+ */
+class ReiIaGatewaySomenteLocal(
+    private val delegate: ReiIaGateway,
+    private val podeEnviar: () -> Boolean,
+) : ReiIaGateway by delegate {
+    private fun <T> bloqueado(): AiResult<T> =
+        AiResult.Empty("Sem dados externos no aparelho.")
+
+    override suspend fun sinopsePtBr(
+        card: AiAnimeCard,
+    ): String? =
+        if (podeEnviar()) delegate.sinopsePtBr(card)
+        else null
+
+    override suspend fun buscarAniList(
+        term: String, limit: Int, language: String,
+        permitirFallbackKitsu: Boolean,
+    ): AiResult<List<AiAnimeCard>> =
+        if (podeEnviar()) delegate.buscarAniList(
+            term, limit, language, permitirFallbackKitsu,
+        ) else bloqueado()
+
+    override suspend fun recomendarAniList(
+        genre: String?, trending: Boolean,
+        shortOnly: Boolean, excludeAniListId: Int?,
+        limit: Int, excludeAniListIds: Set<Int>,
+        longOnly: Boolean, avoidGenres: Set<String>,
+        scoreSort: Boolean, extraGenre: String?,
+        extraGenres: List<String>, bemAvaliado: Boolean,
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?, minEpisodes: Int?,
+        maxEpisodes: Int?, movieOnly: Boolean,
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean, poucoConhecido: Boolean,
+        tags: List<String>, avoidTags: List<String>,
+        permitirFallbackKitsu: Boolean,
+    ): AiResult<List<AiAnimeCard>> =
+        if (podeEnviar()) delegate.recomendarAniList(
+            genre, trending, shortOnly, excludeAniListId,
+            limit, excludeAniListIds, longOnly,
+            avoidGenres, scoreSort, extraGenre,
+            extraGenres, bemAvaliado, yearFrom, yearTo,
+            minScore, maxScore, minEpisodes, maxEpisodes,
+            movieOnly, noMovies, finishedOnly,
+            releasingOnly, unfinishedOnly, startedOnly,
+            poucoConhecido, tags, avoidTags,
+            permitirFallbackKitsu,
+        ) else bloqueado()
+
+    override suspend fun recomendarKitsu(
+        genre: String?, extraGenres: List<String>,
+        limit: Int, avoidGenres: Set<String>,
+        maxEpisodes: Int?, minEpisodes: Int?,
+        noMovies: Boolean, movieOnly: Boolean,
+        yearFrom: Int?, yearTo: Int?,
+        minScore: Int?, maxScore: Int?,
+        finishedOnly: Boolean, releasingOnly: Boolean,
+        permitirFallbackAniList: Boolean,
+    ): AiResult<List<AiAnimeCard>> =
+        if (podeEnviar()) delegate.recomendarKitsu(
+            genre, extraGenres, limit, avoidGenres,
+            maxEpisodes, minEpisodes, noMovies,
+            movieOnly, yearFrom, yearTo, minScore,
+            maxScore, finishedOnly, releasingOnly,
+            permitirFallbackAniList,
+        ) else bloqueado()
+
+    override suspend fun buscarKitsu(
+        term: String, limit: Int,
+        permitirFallbackAniList: Boolean,
+    ): AiResult<List<AiAnimeCard>> =
+        if (podeEnviar()) delegate.buscarKitsu(
+            term, limit, permitirFallbackAniList,
+        ) else bloqueado()
+
+    override suspend fun parecidosAniList(
+        seedAniListId: Int, shortOnly: Boolean,
+        limit: Int, excludeAniListIds: Set<Int>,
+        longOnly: Boolean, avoidGenres: Set<String>,
+        genre: String?, extraGenre: String?,
+        extraGenres: List<String>, bemAvaliado: Boolean,
+        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        maxScore: Int?, minEpisodes: Int?,
+        maxEpisodes: Int?, movieOnly: Boolean,
+        noMovies: Boolean, finishedOnly: Boolean,
+        releasingOnly: Boolean, unfinishedOnly: Boolean,
+        startedOnly: Boolean,
+    ): AiResult<List<AiAnimeCard>> =
+        if (podeEnviar()) delegate.parecidosAniList(
+            seedAniListId, shortOnly, limit,
+            excludeAniListIds, longOnly, avoidGenres,
+            genre, extraGenre, extraGenres, bemAvaliado,
+            yearFrom, yearTo, minScore, maxScore,
+            minEpisodes, maxEpisodes, movieOnly,
+            noMovies, finishedOnly, releasingOnly,
+            unfinishedOnly, startedOnly,
+        ) else bloqueado()
+
+    override suspend fun comunidadeNota(
+        title: String, knownId: Int?, language: String,
+    ): AiResult<AiCommunityStats> =
+        if (podeEnviar()) delegate.comunidadeNota(
+            title, knownId, language,
+        ) else bloqueado()
+
+    override suspend fun comunidadeReviews(
+        title: String, limit: Int, knownId: Int?,
+        language: String,
+    ): AiResult<AiCommunityReviews> =
+        if (podeEnviar()) delegate.comunidadeReviews(
+            title, limit, knownId, language,
+        ) else bloqueado()
+
+    override suspend fun comunidadeForum(
+        title: String, episode: Int?, knownId: Int?,
+        language: String,
+    ): AiResult<AiCommunityThreads> =
+        if (podeEnviar()) delegate.comunidadeForum(
+            title, episode, knownId, language,
+        ) else bloqueado()
+
+    override suspend fun comunidadeFeed(
+        title: String?, knownId: Int?, language: String,
+    ): AiResult<AiCommunityFeed> =
+        if (podeEnviar()) delegate.comunidadeFeed(
+            title, knownId, language,
+        ) else bloqueado()
+
+    override suspend fun comunidadeForumGeral(
+        language: String,
+    ): AiResult<List<AiCommunityThread>> =
+        if (podeEnviar()) delegate.comunidadeForumGeral(
+            language,
+        ) else bloqueado()
+
+    override suspend fun comunidadeComentarios(
+        title: String, episode: Int?, knownId: Int?,
+        language: String, topicIndex: Int,
+    ): AiResult<AiCommunityComments> =
+        if (podeEnviar()) delegate.comunidadeComentarios(
+            title, episode, knownId, language, topicIndex,
+        ) else bloqueado()
+
+    override suspend fun comunidadeComentariosGeral(
+        language: String, topicIndex: Int,
+    ): AiResult<AiCommunityComments> =
+        if (podeEnviar()) {
+            delegate.comunidadeComentariosGeral(
+                language, topicIndex,
+            )
+        } else bloqueado()
+
+    override suspend fun comunidadeTopico(
+        threadId: Int, language: String,
+    ): AiResult<AiCommunityThreadDetail> =
+        if (podeEnviar()) delegate.comunidadeTopico(
+            threadId, language,
+        ) else bloqueado()
+
+    override suspend fun comunidadeComentariosTopico(
+        threadId: Int, language: String,
+    ): AiResult<List<AiCommunityComment>> =
+        if (podeEnviar()) {
+            delegate.comunidadeComentariosTopico(
+                threadId, language,
+            )
+        } else bloqueado()
+
+    override suspend fun comunidadeReview(
+        reviewId: Int, language: String,
+    ): AiResult<AiCommunityReviewDetail> =
+        if (podeEnviar()) delegate.comunidadeReview(
+            reviewId, language,
+        ) else bloqueado()
+
+    override suspend fun comunidadeCabecalho(
+        mediaId: Int, language: String,
+    ): AiResult<AiAnimeCard> =
+        if (podeEnviar()) delegate.comunidadeCabecalho(
+            mediaId, language,
+        ) else bloqueado()
+
+    override suspend fun personagensAniList(
+        aniListId: Int, limit: Int,
+        tituloFallback: String?,
+        permitirFallbackKitsu: Boolean,
+    ): AiResult<List<AiPersonagem>> =
+        if (podeEnviar()) delegate.personagensAniList(
+            aniListId, limit, tituloFallback,
+            permitirFallbackKitsu,
+        ) else bloqueado()
+
+    override suspend fun buscarAnimeDoPersonagem(
+        name: String, limit: Int,
+    ): AiResult<List<AiPersonagemAnime>> =
+        if (podeEnviar()) {
+            delegate.buscarAnimeDoPersonagem(name, limit)
+        } else bloqueado()
+}
+
 class AiLibraryGateway(
     private val deps: ReiAnixAppDependencies,
     private val presentation: () -> ReiAnixLibraryPresentationUiState,
