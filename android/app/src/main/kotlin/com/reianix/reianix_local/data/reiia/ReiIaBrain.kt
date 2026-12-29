@@ -8766,16 +8766,15 @@ class ReiIaBrain(
                 )
             ) {
                 return comAcaoMulti(base.copy(
+                    // Identidade exata aprovada
+                    // pelo Rei (2026-12-29).
                     text = "Eu sou o Rei, o " +
                         "mascote e assistente " +
-                        "virtual do ReiAnix! " +
-                        "Fui criado pela equipe " +
-                        "do Reinan pra te ajudar " +
-                        "aqui no app a achar " +
-                        "anime, cuidar da sua " +
-                        "biblioteca e ler a " +
-                        "comunidade do AniList " +
-                        "pra você.",
+                        "virtual do ReiAnix, fui " +
+                        "criado pela equipe do " +
+                        "ReiAnix para ajudar você " +
+                        "com tudo o que precisar " +
+                        "por aqui.",
                     chips = defaultChips(),
                     context = (
                         base.context
