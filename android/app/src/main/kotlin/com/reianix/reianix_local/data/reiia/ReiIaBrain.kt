@@ -8142,7 +8142,11 @@ class ReiIaBrain(
             // recuperacao rapida ainda cabe.
         }
         suspend fun ferramentaPrincipal(): ReiIaReply? =
-            if (reusoCards != null) {
+            if (perguntaFicha) {
+                // Sem ferramenta, sem pesquisa,
+                // sem limite: modelo + ficha.
+                null
+            } else if (reusoCards != null) {
                 ReiIaReply(
                     text = "Resultados: " +
                         reusoCards.joinToString(", ") {
@@ -8276,7 +8280,23 @@ class ReiIaBrain(
         // cancelavel dos extras: extra lento
         // nunca derruba principal nem cards.
         // Conversa direta nao dispara busca.
-        val precisaPesquisa = reusoCards == null && (
+        // Pergunta da ficha do app nao
+        // precisa pesquisa principal nem
+        // ferramenta: fato conhecido
+        // responde direto pelo modelo com
+        // a ficha (print 10971: papeis/
+        // avatares gratis caiu no limite
+        // de pesquisa de 7s e virou
+        // desculpa na tela). Fonte
+        // exclusiva/wiki pedida continua
+        // valendo como ordem da pessoa.
+        val perguntaFicha =
+            ReiKiloClient.perguntaDaFicha(
+                rawQuestion,
+            ) && fonteUnica == null &&
+                !precisaWiki
+        val precisaPesquisa = reusoCards == null &&
+            !perguntaFicha && (
             kiloPrecisaFerramenta(rawQuestion, session) ||
                 pedidoKitsu(qNormFontes) ||
                 tituloDireto != null ||
@@ -8387,14 +8407,20 @@ class ReiIaBrain(
                 } ?: run {
                     principal.cancel()
                     ReiIaReply(
-                        text = "A pesquisa principal " +
-                            "demorou demais e eu " +
-                            "parei ela no limite " +
-                            "para nao travar. Diga " +
-                            "isso com honestidade e " +
-                            "ofereca tentar de novo, " +
-                            "sem inventar resultado.",
-                        chips = defaultChips(),
+                        // Limite interno de
+                        // ferramenta nunca vira
+                        // desculpa na tela nem
+                        // instrucao pra modelo
+                        // parafrasear demora.
+                        text = "Dados de ferramenta " +
+                            "indisponiveis neste " +
+                            "turno. Responda com o " +
+                            "que voce sabe, sem " +
+                            "mencionar pesquisa, " +
+                            "demora ou limite e sem " +
+                            "inventar resultado; se " +
+                            "nao souber, admita curto.",
+                        chips = emptyList(),
                     )
                 }
                 // Extras aguardados ate o deadline
@@ -9354,19 +9380,15 @@ class ReiIaBrain(
                 // Titulo novo: chips do anime
                 // novo, nunca sugestao do
                 // anterior guardada no tool.
-                chips = if (tituloNovoTurno != null) {
-                    chipsContextuais(
-                        rawQuestion, cardsFinais,
-                        titulo,
-                    )
-                } else {
-                    tool.chips.ifEmpty {
-                        chipsContextuais(
-                            rawQuestion, cardsFinais,
-                            titulo,
-                        )
-                    }
-                },
+                // Sugestao sempre da ultima
+                // mensagem: chip guardado da
+                // ferramenta (trio fixo de
+                // abertura) nunca vaza fora
+                // da abertura (print 10971).
+                chips = chipsContextuais(
+                    rawQuestion, cardsFinais,
+                    titulo,
+                ),
                 focusTitle = titulo,
                 context = (
                     tool.context ?: session.context
