@@ -3788,7 +3788,10 @@ object ReiKiloClient {
                     "catalogo de imagens)"
             val negaExistencia = listOf(
                 Regex(
-                    "\\bnao (tem|possui|" +
+                    "\\bnao (tem(?!\\s+" +
+                        "(custo|preco|compras?|" +
+                        "pagamento|valor|taxa)" +
+                        "\\b)|possui|" +
                         "oferece|existe|ha|" +
                         "traz|inclui|suporta|" +
                         "permite)\\b[^.!?,]{0,18}" +
@@ -3797,7 +3800,10 @@ object ReiKiloClient {
                 Regex(
                     "\\b$itemFicha\\b" +
                         "[^.!?]{0,24}" +
-                        "\\bnao (existe|tem|" +
+                        "\\bnao (existe|" +
+                        "tem(?!\\s+(custo|preco|" +
+                        "compras?|pagamento|" +
+                        "valor|taxa)\\b)|" +
                         "esta disponivel|" +
                         "estao disponiveis)\\b",
                 ),

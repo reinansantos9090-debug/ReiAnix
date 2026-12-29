@@ -5184,6 +5184,15 @@ class ReiIaBrain(
                     """(?:[?.! ]+.*)?$""",
             ),
             Regex(
+                """^(.+?) e (?:pesado|pesada|""" +
+                    """leve|triste|violento|""" +
+                    """violenta|sombrio|sombria|""" +
+                    """assustador|assustadora|""" +
+                    """engracado|engracada|""" +
+                    """romantico|romantica)""" +
+                    """(?:[?.! ]+.*)?$""",
+            ),
+            Regex(
                 """^(.+?)\s+(?:tem\s+)?""" +
                     """(?:quantos?|quantas?|qnt|""" +
                     """qtos)\s+(?:episodios?|""" +
@@ -5246,6 +5255,9 @@ class ReiIaBrain(
                 titulo in setOf(
                     "esse", "essa", "isso", "ele",
                     "ela", "voce", "que", "o que",
+                    "final", "historia", "comeco",
+                    "inicio", "desenho", "visual",
+                    "anime",
                 ) ||
                 containsAny(
                     titulo,
@@ -5327,14 +5339,14 @@ class ReiIaBrain(
             bruto.trim().trim('?', '.', '!', ',')
                 .replace(
                     Regex(
-                        """\\s+(qual|quem)\\b.*$""",
+                        """\s+(qual|quem)\b.*$""",
                     ), "",
                 )
                 .replace(
                     Regex(
-                        """\\s+(pra|para)\\s+""" +
+                        """\s+(pra|para)\s+""" +
                             """(comecar|assistir|ver)""" +
-                            """\\b.*$""",
+                            """\b.*$""",
                     ), "",
                 )
                 .replace(
@@ -5388,8 +5400,8 @@ class ReiIaBrain(
             Regex(
                 """^qual (?:e )?(?:o |a )?""" +
                     """(?:melhor|pior|mais """ +
-                    """\\w+)(?: pra comecar|""" +
-                    """ para comecar)?\\s*[:,]?\\s*""" +
+                    """\w+)(?: pra comecar|""" +
+                    """ para comecar)?\s*[:,]?\s*""" +
                     """(.+?) ou (.+)$""",
             ),
             Regex(
@@ -5400,7 +5412,7 @@ class ReiIaBrain(
             ),
             Regex(
                 """^(.+?) e (.+?),? qual """ +
-                    """(?:tem|e)\\b.*$""",
+                    """(?:tem|e)\b.*$""",
             ),
         )
         for (padrao in padroes) {
@@ -43840,10 +43852,23 @@ class ReiIaBrain(
         val facetas = listOf(cap, nome, quem, criador, ia, nyx)
             .count { it }
         if (facetas < 2 && !ia && !nyx) return null
-        // Identidade somente a frase exata,
-        // sem continuacao inventada.
+        // Identidade pura: somente a frase
+        // exata, sem continuacao inventada.
+        // Multi que tambem pergunta capacidade
+        // responde as duas partes: frase exata
+        // + capacidade verdadeira, 2 frases.
         return ReiIaReply(
-            IDENTIDADE_REI,
+            if (cap) {
+                IDENTIDADE_REI +
+                    " Consigo sim: eu acho e " +
+                    "recomendo anime da sua " +
+                    "biblioteca local e leio " +
+                    "nota, reviews, fórum e " +
+                    "feed da comunidade do " +
+                    "AniList."
+            } else {
+                IDENTIDADE_REI
+            },
             chips = listOf(
                 "Recomenda um anime pra hoje",
             ),
