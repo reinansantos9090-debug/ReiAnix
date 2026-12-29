@@ -8591,9 +8591,21 @@ class ReiIaBrain(
                 // Orcamento unico (QA B2): segunda
                 // chamada so dentro do restante
                 // ate inicio+15s do turno.
-                val restanteTurnoMs =
+                // Havendo candidato livre, a
+                // recuperacao tem janela minima:
+                // mensagem humana nunca sai com
+                // modelo livre sem tentativa.
+                val restanteTurnoMs = maxOf(
                     inicioTurnoMs + 15_000L -
-                        System.currentTimeMillis()
+                        System.currentTimeMillis(),
+                    if (ReiKiloClient
+                            .temCandidatoLivre()
+                    ) {
+                        6_000L
+                    } else {
+                        0L
+                    },
+                )
                 if (restanteTurnoMs < 2_500L) {
                     null
                 } else {

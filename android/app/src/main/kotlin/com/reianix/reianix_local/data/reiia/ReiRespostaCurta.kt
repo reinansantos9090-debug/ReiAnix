@@ -336,7 +336,7 @@ object ReiRespostaCurta {
         prompt: String,
     ): String {
         val marcador = "Pergunta atual:"
-        val idx = prompt.indexOf(marcador)
+        val idx = prompt.lastIndexOf(marcador)
         if (idx < 0) return prompt
         val depois = prompt.substring(
             idx + marcador.length,
