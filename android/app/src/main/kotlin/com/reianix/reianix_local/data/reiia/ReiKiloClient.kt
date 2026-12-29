@@ -665,7 +665,9 @@ object ReiKiloClient {
             "Metadados e capas vêm " +
             "principalmente do AniList, com " +
             "Kitsu complementar. Telas e " +
-            "funções: início com continuar " +
+            "funções: 4 abas embaixo, " +
+            "Início, Biblioteca, Buscar e " +
+            "Ajustes; início com continuar " +
             "assistindo e destaques da " +
             "biblioteca, biblioteca com busca " +
             "e pastas, detalhes do anime com " +
@@ -689,7 +691,27 @@ object ReiKiloClient {
             "local e ajustes de aparência, " +
             "biblioteca, player, gestos, " +
             "áudio/legenda, metadados/capas " +
-            "e idioma. Rei online: com " +
+            "e idioma. Buscar tem biblioteca " +
+            "local e Descobrir no AniList, " +
+            "que só mostra dados e não " +
+            "adiciona episódio; coleções têm " +
+            "roleta da própria biblioteca; " +
+            "linha do tempo tem animes, " +
+            "roleta e colecionador; ajustes " +
+            "são Geral, Player, Metadados e " +
+            "Capas, Dados e Backup, Rede, " +
+            "Contas e Avançado, Pastas e " +
+            "Sobre, com backup manual e " +
+            "backup protegido com senha; " +
+            "conta AniList é opcional e " +
+            "sincroniza progresso, sem conta " +
+            "ReiAnix em nuvem nem " +
+            "sincronização entre aparelhos; " +
+            "compartilhar biblioteca com " +
+            "Roku ou Android TV é na rede " +
+            "local com pareamento, e o Rei " +
+            "não está disponível na TV. " +
+            "Rei online: com " +
             "consentimento, a pergunta vai a " +
             "provedores de IA externos numa " +
             "corrida e a primeira resposta " +
