@@ -84,12 +84,16 @@ class ReiOnlineConsentTest {
             )
             assertTrue(
                 biblioteca.text,
-                biblioteca.cards.isNotEmpty() ||
-                    biblioteca.text.isNotBlank(),
+                biblioteca.cards.isNotEmpty(),
+            )
+            assertTrue(
+                opiniao.text,
+                opiniao.text.contains("sem dado aqui"),
             )
             val recomendacao = pergunta(
                 "me recomenda 4 animes de comédia romântica",
             )
+            assertEquals(4, recomendacao.cards.size)
             for (reply in listOf(
                 identidade, opiniao, ligacao,
                 biblioteca, recomendacao,
