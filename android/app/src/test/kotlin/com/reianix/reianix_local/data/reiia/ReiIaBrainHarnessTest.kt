@@ -10268,6 +10268,53 @@ class ReiIaBrainHarnessTest {
                 r2.cards.isNotEmpty() &&
                     !r2.text.contains("Mais do quê"))
         }
+        // Recomendacao repetida varia o
+        // conjunto (print Rei x Nyx): mesmo
+        // pedido, candidatos bons de sobra,
+        // segundo lote disjunto do primeiro.
+        run {
+            val gw = FakeGateway()
+            gw.ani = (1..12).map {
+                AiAnimeCard(
+                    0, "Romcom Externa $it", 2021,
+                    listOf("Romance", "Comedy"),
+                    "8.$it", aniListId = 100 + it,
+                )
+            }
+            gw.local = (1..12).map {
+                AiAnimeCard(
+                    it.toLong(), "Romcom Local $it",
+                    2020,
+                    listOf("Romance", "Comedy"),
+                    "8.$it",
+                )
+            }
+            val pedido = "me recomenda 4 animes " +
+                "de comédia romântica que eu " +
+                "possa gostar"
+            val (r1, s1) = turn(
+                gw, pedido, ReiIaSession(),
+            )
+            val (r2, _) = turn(gw, pedido, s1)
+            assertEquals(
+                "rec repetida 1 qty ${r1.text}",
+                4, r1.cards.size,
+            )
+            assertEquals(
+                "rec repetida 2 qty ${r2.text}",
+                4, r2.cards.size,
+            )
+            assertTrue(
+                "rec repetida varia " +
+                    "${r1.cards.map { it.title }} x " +
+                    "${r2.cards.map { it.title }}",
+                r2.cards.map { it.title }
+                    .intersect(
+                        r1.cards.map { it.title }
+                            .toSet(),
+                    ).isEmpty(),
+            )
+        }
         // Controle: ambigua COM foco nao abstem.
         run {
             val gw = FakeGateway()

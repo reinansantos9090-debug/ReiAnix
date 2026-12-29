@@ -8665,19 +8665,31 @@ class ReiIaBrain(
                 qNormFontes,
                 "recomenda", "indica", "sugere",
                 "quero um anime", "quero uma anime",
-                "anime de",
+                "anime de", "animes de",
+                "me manda", "manda", "me fala",
             )
         ) {
             val mostrados = session.history
                 .filter { !it.fromUser }
                 .flatMap { it.cards }
-            val titulosMostrados = mostrados
-                .map { it.title.lowercase() }.toSet()
-            if (tool.cards.any {
-                    it.title.lowercase() in
-                        titulosMostrados
-                }
-            ) {
+            val titulosJaVistos = (
+                mostrados.map { it.title } +
+                    session.context.shownTitles
+                )
+            val titulosMostrados = titulosJaVistos
+                .map { normalizeInformal(it) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            val franquiasMostradas = titulosJaVistos
+                .map { reiFranchiseKey(it) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            fun jaMostrado(card: AiAnimeCard): Boolean =
+                normalizeInformal(card.title) in
+                    titulosMostrados ||
+                    reiFranchiseKey(card.title) in
+                        franquiasMostradas
+            if (tool.cards.any { jaMostrado(it) }) {
                 val cRot = recConstraints(qNormFontes)
                 val generosRot =
                     generosPedidos(qNormFontes).toList()
@@ -8686,6 +8698,7 @@ class ReiIaBrain(
                         ?.coerceIn(1, REI_MAX_CARDS)
                         ?: tool.cards.size
                 val excluirIds = (
+                    session.context.shownAniListIds +
                     mostrados.mapNotNull { it.aniListId } +
                         tool.cards.mapNotNull {
                             it.aniListId
@@ -8741,8 +8754,7 @@ class ReiIaBrain(
                 val compativeis = pool.filter {
                     cardCompativelPedido(
                         it, rawQuestion,
-                    ) && it.title.lowercase() !in
-                        titulosMostrados
+                    ) && !jaMostrado(it)
                 }
                 // Diversidade local (MMR simples):
                 // pool grande, escolha variando
@@ -8777,15 +8789,12 @@ class ReiIaBrain(
                 }
                 if (novos.isNotEmpty()) {
                     val naoMostrados = tool.cards
-                        .filter {
-                            it.title.lowercase() !in
-                                titulosMostrados
-                        }
+                        .filter { !jaMostrado(it) }
                     val trocados = (
                         novos + naoMostrados
                         ).distinctBy {
                         it.aniListId
-                            ?: it.title.lowercase()
+                            ?: normalizeInformal(it.title)
                     }.take(quantidadeRot)
                     tool = tool.copy(
                         cards = trocados,
@@ -15974,10 +15983,30 @@ class ReiIaBrain(
                                     "Se é bom, não " +
                                     "consigo confirmar " +
                                     "só pelo card."
+                            notaCard >= 8.5 ->
+                                "O $nomeOrd é " +
+                                    "${card.title} e " +
+                                    when {
+                                        containsAny(
+                                            resto, "vale",
+                                        ) -> "vale muito a pena."
+                                        containsAny(
+                                            resto, "presta",
+                                        ) -> "presta demais."
+                                        else -> "é excelente."
+                                    }
                             notaCard >= 7.5 ->
                                 "O $nomeOrd é " +
-                                    "${card.title} " +
-                                    "e é bom sim."
+                                    "${card.title} e " +
+                                    when {
+                                        containsAny(
+                                            resto, "vale",
+                                        ) -> "vale a pena sim."
+                                        containsAny(
+                                            resto, "presta",
+                                        ) -> "presta sim."
+                                        else -> "é muito bom."
+                                    }
                             notaCard >= 6.0 ->
                                 "O $nomeOrd é " +
                                     "${card.title}, " +
@@ -50278,12 +50307,21 @@ class ReiIaBrain(
                 (avoid == null)
             // Rotação sempre: romance→comédia→romance não repete o primeiro
             // lote; card já mostrado nesta conversa não volta.
+            val historicoCards = session.history
+                .filter { !it.fromUser }
+                .flatMap { it.cards }
             val rotate = session.context.excludeShownNext || sameAsBefore ||
-                session.context.intent == "recommend"
+                session.context.intent == "recommend" ||
+                session.context.shownAniListIds.isNotEmpty() ||
+                session.context.shownTitles.isNotEmpty() ||
+                historicoCards.isNotEmpty()
             // seq23: pedido novo com genero nao repete o
             // titulo do contexto (parecido-com usa ele).
             val excludeAni = (if (rotate)
-                session.context.shownAniListIds.toSet()
+                (session.context.shownAniListIds +
+                    historicoCards.mapNotNull {
+                        it.aniListId
+                    }).toSet()
                 else emptySet()) + listOfNotNull(
                 session.context.communityAniListId.takeIf {
                     genre != null && !containsAny(
@@ -50292,7 +50330,10 @@ class ReiIaBrain(
                     )
                 })
             val excludeLocal = if (rotate)
-                session.context.shownLocalIds.toSet() else emptySet()
+                (session.context.shownLocalIds +
+                    historicoCards.map { it.animeId }
+                        .filter { it > 0 }).toSet()
+                else emptySet()
             fun recContext(cards: List<AiAnimeCard>, source: String, seed: String?): ReiConversationContext =
                 session.context.copy(
                     intent = "recommend", source = source,
