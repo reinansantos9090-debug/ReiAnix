@@ -5249,6 +5249,149 @@ class ReiIaBrain(
         return bruto
     }
 
+    /** Comparacao de 2 titulos (print
+     * 10964: "entre Naruto e dragon
+     * ball z qual tem a melhor
+     * reputacao?" respondia sem nenhum
+     * card e com sugestao do anime
+     * anterior): extrai os dois titulos
+     * da pergunta, cortando o rabo de
+     * criterio do lado B. Genero,
+     * pronome, conceito e ReiAnix nao
+     * sao titulo. Modelo continua
+     * respondendo primeiro; os dois
+     * cards nascem junto do texto. */
+    private fun titulosComparacao(
+        q: String,
+    ): List<String> {
+        fun limpar(bruto: String): String =
+            bruto.trim().trim('?', '.', '!', ',')
+                .replace(
+                    Regex(
+                        """\\s+(qual|quem)\\b.*$""",
+                    ), "",
+                )
+                .replace(
+                    Regex(
+                        """\\s+(pra|para)\\s+""" +
+                            """(comecar|assistir|ver)""" +
+                            """\\b.*$""",
+                    ), "",
+                )
+                .replace(
+                    Regex("^(o|a|os|as)\\s+"), "",
+                )
+                .trim()
+        fun valido(t: String): Boolean =
+            t.length >= 3 &&
+                t.split(" ").size <= 6 &&
+                generosPedidos(t).isEmpty() &&
+                t !in setOf(
+                    "esse", "essa", "isso", "ele",
+                    "ela", "voce", "outro", "outra",
+                    "anime", "filme",
+                ) && !containsAny(
+                    t,
+                    "qual", "quem", "recomenda",
+                    "indica", "sugere", "reianix",
+                    "um anime", "esse anime",
+                    "melhor", "reputacao", "nota",
+                    "vale a pena", "e bom",
+                    "diferenca", "compara",
+                    "versus", "contra", "episodios",
+                    "temporada", "onde assistir",
+                )
+        val criterio = containsAny(
+            q,
+            "qual", "melhor", "reputacao",
+            "presta", "vale", "comecar",
+            "diferenca", "compara", " vs ",
+            "versus", "contra",
+        )
+        if (!criterio) return emptyList()
+        val padroes = listOf(
+            Regex(
+                """^(?:qual (?:e )?(?:a )?""" +
+                    """diferenca entre|diferenca """ +
+                    """entre) (.+?) e (.+)$""",
+            ),
+            Regex(
+                """^entre (.+?) e (.+?)""" +
+                    """(?: qual| quem| pra |""" +
+                    """ para | em termos|""" +
+                    """ no quesito|$).*""",
+            ),
+            Regex(
+                """^compara(?:r)? (.+?) """ +
+                    """(?:e|com|vs|versus|contra) """ +
+                    """(.+)$""",
+            ),
+            Regex(
+                """^qual (?:e )?(?:o |a )?""" +
+                    """(?:melhor|pior|mais """ +
+                    """\\w+)(?: pra comecar|""" +
+                    """ para comecar)?\\s*[:,]?\\s*""" +
+                    """(.+?) ou (.+)$""",
+            ),
+            Regex(
+                """^(.+?) (?:ou|vs|versus|contra) """ +
+                    """(.+?)(?:,? qual| quem|""" +
+                    """ pra comecar| para comecar|""" +
+                    """$).*""",
+            ),
+            Regex(
+                """^(.+?) e (.+?),? qual """ +
+                    """(?:tem|e)\\b.*$""",
+            ),
+        )
+        for (padrao in padroes) {
+            val m = padrao.find(q) ?: continue
+            val a = limpar(m.groupValues[1])
+            val b = limpar(m.groupValues[2])
+            if (valido(a) && valido(b) &&
+                normalizeInformal(a) !=
+                normalizeInformal(b)
+            ) {
+                return listOf(a, b)
+            }
+        }
+        return emptyList()
+    }
+
+    /** Completa os cards da comparacao:
+     * lado sem card correspondente ganha
+     * placeholder (capa resolve depois
+     * no enrich, sem segurar o texto);
+     * ordem A, B; dedup nunca funde
+     * A != B. */
+    private fun completarCardsComparacao(
+        existentes: List<AiAnimeCard>,
+        titulos: List<String>,
+    ): List<AiAnimeCard> {
+        if (titulos.size != 2) return existentes
+        val resultado = mutableListOf<AiAnimeCard>()
+        for (titulo in titulos) {
+            val achado = existentes.firstOrNull {
+                cardDoTituloCitado(it, titulo)
+            }
+            resultado += achado ?: AiAnimeCard(
+                animeId = 0, title = titulo,
+            )
+        }
+        for (card in existentes) {
+            if (resultado.none {
+                    normalizeInformal(it.title) ==
+                        normalizeInformal(card.title)
+                }
+            ) {
+                resultado += card
+            }
+        }
+        return resultado.distinctBy {
+            it.aniListId ?: it.title.lowercase()
+        }
+    }
+
     /** Card e o titulo citado (nao alternativa):
      * titulo igual/contido ou tokens todos. */
     private fun cardDoTituloCitado(
@@ -7591,8 +7734,23 @@ class ReiIaBrain(
                 ?: tituloContinuacaoCurta(
                     qNormFontes, session,
                 )
+        val titulosComp =
+            if (tituloDireto == null) {
+                titulosComparacao(qNormFontes)
+            } else {
+                emptyList()
+            }
+        val comparacaoDireta =
+            titulosComp.size == 2
+        val titulosCompOriginais =
+            titulosComp.map {
+                tituloDaPerguntaOriginal(
+                    rawQuestion, it,
+                )
+            }
         val recomendacaoDireta =
             tituloDireto == null &&
+                !comparacaoDireta &&
                 recomendacaoSimplesDireta(
                     qNormFontes,
                 )
@@ -7609,7 +7767,8 @@ class ReiIaBrain(
         var diretoPausaTotal = false
         if (reusoCards == null &&
             (tituloDireto != null ||
-                recomendacaoDireta) &&
+                recomendacaoDireta ||
+                comparacaoDireta) &&
             !privadaTurno &&
             fonteUnica == null &&
             !semKitsu && !semAniList &&
@@ -7676,8 +7835,30 @@ class ReiIaBrain(
                 } else {
                     ""
                 }
-            val instrucaoDireta =
-                if (tituloDireto != null) {
+            val instrucaoDireta = when {
+                comparacaoDireta ->
+                    "Responda direto como Rei, " +
+                        "geralmente 2 frases " +
+                        "médias, um paragrafo sem " +
+                        "lista ou emoji. " +
+                        "Comparacao entre " +
+                        titulosCompOriginais
+                            .joinToString(" e ") +
+                        ": primeira frase com " +
+                        "o veredito da " +
+                        "comparacao nomeando o " +
+                        "vencedor no criterio " +
+                        "perguntado, segunda " +
+                        "justificando os dois " +
+                        "lados. Nunca abra com " +
+                        "vale a pena nem e bom, " +
+                        "ninguem perguntou isso. " +
+                        "Nunca invente nota, " +
+                        "episodios, data ou " +
+                        "status e nao afirme que " +
+                        "pesquisou em fonte " +
+                        "nenhuma." + semViolencia
+                tituloDireto != null -> {
                     "Responda direto como Rei, " +
                         "geralmente 2 frases " +
                         "médias, 2 a 3 frases " +
@@ -7747,15 +7928,23 @@ class ReiIaBrain(
                         "fonte nenhuma." +
                         semViolencia
                 }
+            }
             val respostaDireta = withTimeoutOrNull(
                 orcamentoDiretoMs,
             ) {
                 kiloPerguntar(
                     rawQuestion, session,
-                    focoTurno = tituloDireto?.let {
-                        tituloDaPerguntaOriginal(
-                            rawQuestion, it,
-                        )
+                    focoTurno = if (
+                        comparacaoDireta
+                    ) {
+                        titulosCompOriginais
+                            .joinToString(" e ")
+                    } else {
+                        tituloDireto?.let {
+                            tituloDaPerguntaOriginal(
+                                rawQuestion, it,
+                            )
+                        }
                     },
                     instrucaoTurno = instrucaoDireta,
                     // Pequena margem para o cliente encerrar a
@@ -7773,7 +7962,16 @@ class ReiIaBrain(
             }
             if (respostaDireta != null) {
                 val placeholders =
-                    if (tituloDireto != null) {
+                    if (comparacaoDireta) {
+                        titulosCompOriginais.map {
+                            AiAnimeCard(
+                                animeId = 0,
+                                title = it,
+                            )
+                        }
+                    } else if (
+                        tituloDireto != null
+                    ) {
                         listOf(
                             AiAnimeCard(
                                 animeId = 0,
@@ -8681,6 +8879,16 @@ class ReiIaBrain(
                         kiloPerguntar(
                             rawQuestion, session,
                             tool,
+                            focoTurno = if (
+                                comparacaoDireta
+                            ) {
+                                titulosCompOriginais
+                                    .joinToString(
+                                        " e ",
+                                    )
+                            } else {
+                                null
+                            },
                             orcamentoMs =
                                 (restanteTurnoMs - 150L)
                                     .coerceAtLeast(1L),
@@ -8690,6 +8898,14 @@ class ReiIaBrain(
             } else {
                 kiloPerguntar(
                     rawQuestion, session, tool,
+                    focoTurno = if (
+                        comparacaoDireta
+                    ) {
+                        titulosCompOriginais
+                            .joinToString(" e ")
+                    } else {
+                        null
+                    },
                 )
             }
             )?.let {
@@ -8713,7 +8929,11 @@ class ReiIaBrain(
         // velho/ausente, sem sobrescrever
         // titulo canonico resolvido pela
         // ferramenta (ex. romaji do card).
-        val tituloNovoTurno = tituloDireto?.let {
+        val tituloNovoTurno =
+            if (comparacaoDireta) {
+                titulosCompOriginais.first()
+            } else {
+                tituloDireto?.let {
             tituloDaPerguntaOriginal(
                 rawQuestion, it,
             )
@@ -8727,12 +8947,19 @@ class ReiIaBrain(
                         tituloVivoConversa(session)
                             .orEmpty(),
                     ))
-        }
+                }
+            }
         val titulo = tituloNovoTurno
             ?: tool?.focusTitle
             ?: tituloVivoConversa(session)
         val placeholderNovo =
-            if (tituloNovoTurno != null) {
+            if (comparacaoDireta) {
+                titulosCompOriginais.map {
+                    AiAnimeCard(
+                        animeId = 0, title = it,
+                    )
+                }
+            } else if (tituloNovoTurno != null) {
                 listOf(
                     AiAnimeCard(
                         animeId = 0,
@@ -8822,8 +9049,17 @@ class ReiIaBrain(
                 } else {
                     emptyList()
                 }
-            val cardsFalha = base.cards
-                .ifEmpty { placeholderFallback }
+            val cardsFalha =
+                if (comparacaoDireta) {
+                    completarCardsComparacao(
+                        base.cards,
+                        titulosCompOriginais,
+                    )
+                } else {
+                    base.cards.ifEmpty {
+                        placeholderFallback
+                    }
+                }
             val tituloFalha = titulo
                 ?: cardsFalha.firstOrNull()?.title
             // Mensagem humana media: sem motivo
@@ -8847,8 +9083,15 @@ class ReiIaBrain(
                         "pouquinho que eu respondo."
                 },
                 cards = cardsFalha,
+                // Sugestao da ultima
+                // mensagem: nunca chip do
+                // anime anterior guardado.
                 chips = (
-                    listOf("Tenta de novo") + base.chips
+                    listOf("Tenta de novo") +
+                        chipsContextuais(
+                            rawQuestion, cardsFalha,
+                            tituloFalha,
+                        )
                     ).distinct().take(3),
                 focusTitle = tituloFalha,
                 context = (
@@ -8865,12 +9108,20 @@ class ReiIaBrain(
             ))
         }
         if (tool != null) {
-            val cardsFinais = tool.cards
-                .distinctBy {
-                    it.aniListId
-                        ?: it.title.lowercase()
+            val cardsFinais =
+                if (comparacaoDireta) {
+                    completarCardsComparacao(
+                        tool.cards,
+                        titulosCompOriginais,
+                    )
+                } else {
+                    tool.cards
+                        .distinctBy {
+                            it.aniListId
+                                ?: it.title.lowercase()
+                        }
+                        .ifEmpty { placeholderNovo }
                 }
-                .ifEmpty { placeholderNovo }
             return comAcaoMulti(tool.copy(
                 text = resposta,
                 originLabel = tool.originLabel
@@ -9083,6 +9334,17 @@ class ReiIaBrain(
         val chips = mutableListOf<String>()
         val titulo = cards.firstOrNull()?.title
             ?: foco
+        if (cards.size >= 2 &&
+            titulosComparacao(q).size == 2
+        ) {
+            chips += "Me conta mais sobre " +
+                cards[0].title
+            chips += "Me conta mais sobre " +
+                cards[1].title
+            chips += "Vale a pena assistir " +
+                cards[0].title + "?"
+            return chips.distinct().take(3)
+        }
         if (!titulo.isNullOrBlank()) {
             chips += "Me conta mais sobre $titulo"
             chips += "Vale a pena assistir $titulo?"
@@ -10078,23 +10340,6 @@ class ReiIaBrain(
             .replace(
                 "não tenho esse campo",
                 "não tenho esse dado aqui",
-            )
-            .replace(
-                "eu acho que vale sim", "vale a pena sim",
-                ignoreCase = true,
-            )
-            .replace(
-                "acho que vale sim", "vale a pena sim",
-                ignoreCase = true,
-            )
-            .replace(
-                "se presta pela nota",
-                "se vale a pena pela nota",
-                ignoreCase = true,
-            )
-            .replace(
-                "presta pela nota", "vale a pena pela nota",
-                ignoreCase = true,
             )
             .replace(", com orgulho", "", ignoreCase = true)
             .replace(" com orgulho", "", ignoreCase = true)
@@ -51889,7 +52134,7 @@ class ReiIaBrain(
         if (card == null || score == null) return reply
         val nome = card.title
         val veredito = when {
-            score >= 7.5 -> "Vale a pena sim. $nome é bom."
+            score >= 7.5 -> "É bom, sim. $nome é bem avaliado."
             score >= 6.0 ->
                 "Vale a pena dar uma olhada sim, mas sem " +
                     "esperar muito. $nome é mediano, " +
@@ -52593,7 +52838,6 @@ class ReiIaBrain(
             score == null -> reply.text
             containsAny(q, "superestimado", "superestimada") && score >= 7.5 ->
                 "Superestimado eu não acho, não. " +
-                    "Vale a pena sim — " +
                     "$nomeOpiniao é bom."
             containsAny(q, "superestimado", "superestimada") && score >= 6.0 ->
                 "Um pouquinho superestimado eu " +
@@ -52605,7 +52849,7 @@ class ReiIaBrain(
                     "não empolga tanto."
             containsAny(q, "subestimado", "subestimada") && score >= 7.5 ->
                 "Subestimado eu não acho, não — ele " +
-                    "já é bem reconhecido. Vale a pena sim — " +
+                    "já é bem reconhecido. " +
                     "$nomeOpiniao é bom."
             containsAny(q, "subestimado", "subestimada") ->
                 "Subestimado eu acho que é, sim — " +
@@ -52613,7 +52857,7 @@ class ReiIaBrain(
                     "dar uma olhada."
             // p16: pika ou bucha — giria pedida, curto.
             containsAny(q, "pika", "bucha", "pedrada") && score >= 7.5 ->
-                "É pika sim, sem caô. Vale a pena sim — " +
+                "É pika sim, sem caô. " +
                     "$nomeOpiniao é bom."
             containsAny(q, "pika", "bucha", "pedrada") && score >= 6.0 ->
                 "Nem pika nem bucha. Vale a pena dar " +
@@ -52623,8 +52867,8 @@ class ReiIaBrain(
             containsAny(q, "pika", "bucha", "pedrada") ->
                 "Sendo sincero, tá mais pra bucha. Eu passaria."
             score >= 7.5 ->
-                "Vale a pena sim. " +
-                    "$nomeOpiniao é bom."
+                "É bom, sim. " +
+                    "$nomeOpiniao é bem avaliado."
             score >= 6.0 ->
                 "Vale a pena dar uma olhada sim, " +
                     "mas sem esperar muito. " +

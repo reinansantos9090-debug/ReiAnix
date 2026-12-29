@@ -654,16 +654,24 @@ object ReiRespostaCurta {
         pergunta: String,
         card: AiAnimeCard,
     ): String? {
-        // Sentido da pergunta (receita Nyx):
-        // "e bom?" nao vira "vale a pena".
+        // Sentido exato da pergunta (Rei,
+        // print 10964): "vale a pena" so
+        // se perguntaram isso; "e bom"
+        // abre "E bom, sim"; compensa abre
+        // "Compensa, sim"; acha/presta sem
+        // template forcado (modelo
+        // responde).
         val q = norm(pergunta)
-        val abertura = if (
-            "vale a pena" in q || "vale assistir" in q ||
-            "vale ver" in q || "compensa" in q
-        ) {
-            "Vale a pena, sim"
-        } else {
-            "É bom, sim"
+        val abertura = when {
+            "vale a pena" in q ||
+                "vale assistir" in q ||
+                "vale ver" in q -> "Vale a pena, sim"
+            "compensa" in q -> "Compensa, sim"
+            "e boa" in q || "eh boa" in q ->
+                "É boa, sim"
+            "e bom" in q || "eh bom" in q ->
+                "É bom, sim"
+            else -> return null
         }
         val generos = card.genres.take(2)
             .map { ReiExportFixB.generosPt(listOf(it)) }
