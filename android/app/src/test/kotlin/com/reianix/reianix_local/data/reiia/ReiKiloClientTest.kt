@@ -3702,9 +3702,13 @@ class ReiKiloClientTest {
         assertTrue(
             ReiKiloClient.FICHA_REI_REIANIX
                 .contains(
-                    "não são inspirados " +
-                        "em animes",
+                    "só afirme que são " +
+                        "gratuitos",
                 ),
+        )
+        assertFalse(
+            ReiKiloClient.FICHA_REI_REIANIX
+                .contains("coleção temática"),
         )
         assertFalse(
             ReiKiloClient.textoFinalValido(
