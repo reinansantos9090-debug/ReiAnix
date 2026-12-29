@@ -867,6 +867,10 @@ object ReiKiloClient {
         val code: Int,
         val texto: String? = null,
         val retryAfter: String? = null,
+        // Parciais emitidos antes do fim
+        // (teste: vencedor exibe parcial
+        // limpo e contamina/morre depois).
+        val parciais: List<String> = emptyList(),
     )
 
     @Volatile
@@ -883,6 +887,9 @@ object ReiKiloClient {
         val transporte = transporteTeste
             ?: return null
         val resp = transporte(candidato, stream)
+        resp.parciais.forEach { parcial ->
+            onPartial?.invoke(parcial)
+        }
         val cancelado =
             currentCoroutineContext().job.isCancelled
         if (resp.code != 200) {
@@ -1001,92 +1008,73 @@ object ReiKiloClient {
         // cortado na ultima frase completa.
         val reserva =
             reservaParcialValida(primeira.texto, pergunta = clean)
-        // Retry automatico com prompt curto dentro do
-        // mesmo orcamento: pergunta enxuta mantendo os
-        // cards, sistema curto, ordem de modelos
-        // girada. Nao repesquisa nada.
-        val candidatosRetry = candidatosDisponiveis(
-            candidatosParaCorrida(retry = true)
-                .filter {
-                    chaveCooldown(it) !in tentados
-                },
-        ).ifEmpty {
-            // Cinto: mensagem humana nunca
-            // sai com modelo livre sem
-            // tentativa real; so cooldown
-            // duro 402/429/403 barra.
-            if (temCandidatoLivre()) {
+        // Retry automatico com prompt curto em
+        // loop ate esgotar modelo nao tentado,
+        // igual ao streaming: uma corrida so
+        // morria no deadline com reserva sem
+        // largar. Nao repesquisa nada.
+        var reservaFinal = reserva
+        var ultimoMotivoRetry = ""
+        var jaUsouCinto = false
+        var voltasRetry = 0
+        while (voltasRetry < 3) {
+            voltasRetry++
+            var candidatosRetry =
                 candidatosDisponiveis(
                     candidatosParaCorrida(
                         retry = true,
-                    ),
+                    ).filter {
+                        chaveCooldown(it) !in tentados
+                    },
                 )
-            } else {
-                emptyList()
+            if (candidatosRetry.isEmpty() &&
+                !jaUsouCinto &&
+                temCandidatoLivre()
+            ) {
+                jaUsouCinto = true
+                candidatosRetry =
+                    candidatosDisponiveis(
+                        candidatosParaCorrida(
+                            retry = true,
+                        ),
+                    )
             }
-        }
-        val restante = maxOf(
-            orcamentoMs -
-                (System.currentTimeMillis() - inicio),
-            if (candidatosRetry.isNotEmpty()) {
-                6_000L
-            } else {
-                0L
-            },
-        )
-        if (restante < 1_000L) {
-            if (reserva != null) {
-                lastFailureReason = null
-                return reserva
-            }
-            registrarFalha(primeira.motivo)
-            return null
-        }
-        if (candidatosRetry.isEmpty()) {
-            if (reserva != null) {
-                lastFailureReason = null
-                return reserva
-            }
-            registrarFalha(
-                listOf(
-                    primeira.motivo,
-                    "provedores em pausa por limite " +
-                        "(429/402)",
-                ).filter { it.isNotBlank() }
-                    .distinct().joinToString("; "),
+            if (candidatosRetry.isEmpty()) break
+            val restante = maxOf(
+                orcamentoMs -
+                    (System.currentTimeMillis() -
+                        inicio),
+                6_000L,
             )
-            return null
+            val segunda = corrida(
+                candidatosRetry,
+                promptCurto(clean),
+                sistemaParaPergunta(clean, true),
+                maxTokens =
+                    tetoTokensCorrida(clean),
+                budgetMs = restante,
+                tentados = tentados,
+            )
+            if (!segunda.texto.isNullOrBlank() &&
+                segunda.completo &&
+                textoFinalValido(
+                    segunda.texto, clean,
+                )
+            ) {
+                lastFailureReason = null
+                return segunda.texto
+            }
+            ultimoMotivoRetry = segunda.motivo
+            reservaFinal = reservaParcialValida(
+                segunda.texto, pergunta = clean,
+            ) ?: reservaFinal
         }
-        val segunda = corrida(
-            candidatosRetry,
-            promptCurto(clean),
-            sistemaParaPergunta(clean, true),
-            maxTokens = tetoTokensCorrida(clean),
-            budgetMs = restante,
-            tentados = tentados,
-        )
-        if (!segunda.texto.isNullOrBlank() &&
-            segunda.completo &&
-            textoFinalValido(segunda.texto, clean)
-        ) {
+        if (reservaFinal != null) {
             lastFailureReason = null
-            return segunda.texto
-        }
-        // Truncado do retry tambem revalida
-        // (ingles/meio frase não sai); invalido
-        // cai na reserva da primeira corrida.
-        val reservaSegunda =
-            reservaParcialValida(segunda.texto, pergunta = clean)
-        if (reservaSegunda != null) {
-            lastFailureReason = null
-            return reservaSegunda
-        }
-        if (reserva != null) {
-            lastFailureReason = null
-            return reserva
+            return reservaFinal
         }
         registrarFalha(
-            listOf(primeira.motivo, segunda.motivo)
+            listOf(primeira.motivo, ultimoMotivoRetry)
                 .filter { it.isNotBlank() }
                 .distinct()
                 .joinToString("; "),
@@ -1284,6 +1272,12 @@ object ReiKiloClient {
         var vencedor: Candidato? = null
         var proximoHedgeMs = inicio + HEDGE_MS
         var parcialVencedor = ""
+        // Ultimo parcial limpo que a tela
+        // ja viu: nunca some pra virar
+        // "nao consegui" (Rei 2026-12-29).
+        // Contaminacao depois nao apaga
+        // este snapshot limpo.
+        var parcialExibidoLimpo = ""
         // Parcial respeita o teto da
         // pergunta (Grupo 3 E), igual ao
         // texto final.
@@ -1451,6 +1445,16 @@ object ReiKiloClient {
                                 limpo != parcialVencedor
                             ) {
                                 parcialVencedor = limpo
+                                if (parcialValido(
+                                        limpo, clean,
+                                    ) &&
+                                    !aberturaForaDoSentido(
+                                        clean, limpo,
+                                    )
+                                ) {
+                                    parcialExibidoLimpo =
+                                        limpo
+                                }
                                 ultimoProgressoMs =
                                     System
                                         .currentTimeMillis()
@@ -1719,100 +1723,103 @@ object ReiKiloClient {
             lastFailureReason = null
             return reservaPronta
         }
-        // Retry sem streaming, prompt curto, dentro
-        // do orcamento que sobrou. Parcial truncado
-        // só sai se o retry falhar (B9).
-        val candidatosRetry = candidatosDisponiveis(
-            candidatosParaCorrida(retry = true)
-                .filter {
-                    chaveCooldown(it) !in
-                        tentadosStream
-                },
-        ).ifEmpty {
-            if (temCandidatoLivre()) {
+        // Retry sem streaming, prompt curto, em
+        // loop ate esgotar modelo nao tentado:
+        // uma corrida so podia morrer no
+        // deadline com reserva sem largar e o
+        // parcial exibido sumia pra mensagem
+        // humana tendo modelo livre (Rei
+        // 2026-12-29). Quem largou conta
+        // tentado; cancelado no delay volta.
+        val tentadosRetry =
+            ConcurrentHashMap.newKeySet<String>()
+                .apply { addAll(tentadosStream) }
+        var reservaFinal = reservaPronta
+        var ultimoMotivoRetry = ""
+        var jaUsouCinto = false
+        var voltasRetry = 0
+        while (voltasRetry < 3) {
+            voltasRetry++
+            var candidatosRetry =
                 candidatosDisponiveis(
                     candidatosParaCorrida(
                         retry = true,
-                    ),
-                )
-            } else {
-                emptyList()
-            }
-        }
-        // Havendo modelo nao falhado, o retry
-        // tem janela minima garantida: a
-        // mensagem humana nunca sai com
-        // modelo livre sem tentativa real.
-        val restante = maxOf(
-            orcamentoMs -
-                (System.currentTimeMillis() - inicio),
-            if (candidatosRetry.isNotEmpty()) {
-                6_000L
-            } else {
-                0L
-            },
-        )
-        if (restante < 1_000L) {
-            val reservaOk =
-                reservaPronta
-            if (reservaOk != null) {
-                lastFailureReason = null
-                return reservaOk
-            }
-            registrarFalha(
-                motivos.distinct()
-                    .joinToString(", ")
-                    .ifBlank {
-                        "streaming sem token no prazo"
+                    ).filter {
+                        chaveCooldown(it) !in
+                            tentadosRetry
                     },
-            )
-            return null
-        }
-        if (candidatosRetry.isEmpty()) {
-            val reservaOk =
-                reservaPronta
-            if (reservaOk != null) {
-                lastFailureReason = null
-                return reservaOk
+                )
+            if (candidatosRetry.isEmpty() &&
+                !jaUsouCinto &&
+                temCandidatoLivre()
+            ) {
+                // Cinto uma vez: mensagem
+                // humana nunca sai com modelo
+                // livre sem tentativa real; so
+                // cooldown duro 402/429/403
+                // barra.
+                jaUsouCinto = true
+                candidatosRetry =
+                    candidatosDisponiveis(
+                        candidatosParaCorrida(
+                            retry = true,
+                        ),
+                    )
             }
-            registrarFalha(
-                (motivos + "provedores em pausa " +
-                    "por limite (429/402)")
-                    .distinct().joinToString(", "),
+            if (candidatosRetry.isEmpty()) break
+            // Havendo modelo nao falhado, cada
+            // volta tem janela minima garantida.
+            val restante = maxOf(
+                orcamentoMs -
+                    (System.currentTimeMillis() -
+                        inicio),
+                6_000L,
             )
-            return null
+            val retry = corrida(
+                candidatosRetry,
+                promptCurto(clean),
+                sistemaParaPergunta(clean, true),
+                maxTokens =
+                    tetoTokensCorrida(clean),
+                budgetMs = restante,
+                tentados = tentadosRetry,
+            )
+            if (!retry.texto.isNullOrBlank() &&
+                retry.completo &&
+                textoFinalValido(
+                    retry.texto, clean,
+                )
+            ) {
+                lastFailureReason = null
+                return retry.texto
+            }
+            ultimoMotivoRetry = retry.motivo
+            reservaFinal = reservaParcialValida(
+                retry.texto, pergunta = clean,
+            ) ?: reservaFinal
         }
-        val retry = corrida(
-            candidatosRetry,
-            promptCurto(clean),
-            sistemaParaPergunta(clean, true),
-            maxTokens = tetoTokensCorrida(clean),
-            budgetMs = restante,
-            tentados = ConcurrentHashMap
-                .newKeySet<String>()
-                .apply { addAll(tentadosStream) },
-        )
-        if (!retry.texto.isNullOrBlank() &&
-            retry.completo &&
-            textoFinalValido(retry.texto, clean)
-        ) {
+        if (reservaFinal != null) {
             lastFailureReason = null
-            return retry.texto
+            return reservaFinal
         }
-        val reservaRetry =
-            reservaParcialValida(retry.texto, pergunta = clean)
-        if (reservaRetry != null) {
+        // Todos falharam de verdade, mas a
+        // tela ja viu parcial limpo: ele nao
+        // some. Revalida tudo; vazado ou
+        // fora do sentido nunca ressuscita.
+        val parcialOk = parcialExibidoLimpo
+            .takeIf {
+                it.isNotBlank() &&
+                    textoFinalValido(it, clean) &&
+                    !aberturaForaDoSentido(
+                        clean, it,
+                    )
+            }
+        if (parcialOk != null) {
             lastFailureReason = null
-            return reservaRetry
-        }
-        val reservaOk =
-            reservaPronta
-        if (reservaOk != null) {
-            lastFailureReason = null
-            return reservaOk
+            return parcialOk
         }
         registrarFalha(
-            (motivos + retry.motivo)
+            (motivos + ultimoMotivoRetry)
                 .filter { it.isNotBlank() }
                 .distinct().joinToString(", "),
         )
@@ -2257,6 +2264,15 @@ object ReiKiloClient {
                         ) { sinais[indice].await() }
                     }
                     iniciados[indice].set(true)
+                    // Largou = tentado, mesmo se o
+                    // deadline cancelar sem fim:
+                    // retry nao repete quem travou
+                    // nem desiste com reserva sem
+                    // largar. Cancelado no delay
+                    // nao entra e volta.
+                    tentados?.add(
+                        chaveCooldown(candidato),
+                    )
                     tentativa = post(
                         candidato, question, system,
                         maxTokens,
