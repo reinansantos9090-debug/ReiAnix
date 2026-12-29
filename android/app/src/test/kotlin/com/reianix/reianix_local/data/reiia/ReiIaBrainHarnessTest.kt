@@ -569,6 +569,48 @@ class ReiIaBrainHarnessTest {
         )
     }
 
+
+    // Formato Nyx adaptado ao Rei: 2 frases
+    // medias (3 so dificil/sinopse/final),
+    // paragrafo unico, sem lista/emoji/
+    // saudacao; **negrito** so no titulo
+    // (marcador do card). Multi numerada e
+    // lista pedida sao excecao funcional.
+    private fun assertFormatoRei(
+        q: String, r: ReiIaReply,
+        frases: Int = 2, inicio: String? = null,
+    ) {
+        assertSemTravei(q, r)
+        val t = r.text.trim()
+        assertFalse("paragrafo/lista '$q': $t",
+            t.contains("\n"))
+        assertFalse("lista/markdown '$q': $t",
+            Regex("""(^#|^>|^\s*[-\u2022]\s|^\s*\d+[.)]\s|__|\[[^]]+]\()""")
+                .containsMatchIn(t))
+        assertFalse("emoji '$q': $t",
+            Regex("[\uD83C-\uDBFF\uDC00-\uDFFF]")
+                .containsMatchIn(t))
+        assertFalse("saudacao '$q': $t",
+            Regex("^(oi|olá|ola|e aí|e ai|claro|bom dia|boa tarde|boa noite)\\b",
+                RegexOption.IGNORE_CASE)
+                .containsMatchIn(t))
+        assertFalse("plataforma '$q': $t",
+            t.contains("ReiAnix é uma plataforma", true) ||
+                t.contains("plataforma de streaming", true))
+        val n = t.split(Regex("(?<=[.!?])\\s+"))
+            .count { it.isNotBlank() }
+        assertEquals("frases=$n '$q': $t", frases, n)
+        if (inicio != null) assertTrue(
+            "veredito '$q': $t",
+            t.startsWith(inicio, ignoreCase = true))
+        val chaves = r.cards.map {
+            it.aniListId?.toString()
+                ?: it.title.lowercase()
+        }
+        assertEquals("card repetido '$q': ${r.cards}",
+            chaves.size, chaves.distinct().size)
+    }
+
     @Test
     fun `estilo identidade canonica sem orgulho sem chip`() {
         val criado = ask(FakeGateway(), "quem te criou rei?")
@@ -13568,5 +13610,156 @@ class ReiIaBrainHarnessTest {
             )
         }
         println("HARNESS grupo3-filtros-wiki PASS")
+    }
+
+    // Perguntas dificeis/diferentes do estudo
+    // Nyx (Frieren a AoT): modelo falso devolve
+    // a fala; teste trava sentido da pergunta,
+    // ressalva real, formato e prompt com card.
+    // Qualidade do modelo real = aparelho.
+    @Test
+    fun `opiniao dificil veredito ressalva formato`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication())
+        data class Caso(
+            val q: String, val card: AiAnimeCard,
+            val modelo: String, val inicio: String,
+            val deve: List<String>,
+            val nao: List<String> = emptyList(),
+        )
+        fun card(t: String, ano: Int, g: List<String>,
+                 nota: String, eps: Int, id: Int) =
+            AiAnimeCard(0, t, ano, g, nota,
+                aniListId = id, episodes = eps,
+                statusLabel = "FINISHED")
+        val casos = listOf(
+            Caso("Frieren é bom? eu gosto é de ação",
+                card("Sousou no Frieren", 2023,
+                    listOf("Fantasy", "Adventure"),
+                    "9.3", 28, 154587),
+                "É bom, sim, mas é lento e contemplativo, " +
+                    "com pouca luta. Pra quem quer ação " +
+                    "toda hora, ele pode cansar.",
+                "É bom, sim, mas",
+                listOf("lento", "ação")),
+            Caso("vale a pena Vinland Saga pra quem " +
+                    "não gosta de violência?",
+                card("Vinland Saga", 2019,
+                    listOf("Action", "Drama"),
+                    "8.8", 24, 101348),
+                "Pra quem não gosta de violência, não " +
+                    "vale a pena, porque tem guerra e " +
+                    "morte desde o começo. A história é " +
+                    "forte, mas não é leve.",
+                "Pra quem não gosta de violência, não vale",
+                listOf("guerra", "não é leve")),
+            Caso("Monster vale a pena mesmo sendo " +
+                    "antigo e longo?",
+                card("Monster", 2004,
+                    listOf("Mystery", "Psychological"),
+                    "8.9", 74, 19),
+                "Vale a pena, sim, mas são 74 episódios " +
+                    "de 2004, então pede paciência. É um " +
+                    "suspense adulto que vai crescendo " +
+                    "sem pressa.",
+                "Vale a pena, sim, mas são 74 episódios",
+                listOf("2004", "paciência")),
+            Caso("Steins;Gate é bom ou demora pra engatar?",
+                card("Steins;Gate", 2011,
+                    listOf("Sci-Fi", "Thriller"),
+                    "9.1", 24, 9253),
+                "É bom, sim, mas demora pra engatar e o " +
+                    "começo é bem parado. Depois que a " +
+                    "trama aperta, fica difícil largar.",
+                "É bom, sim, mas demora",
+                listOf("começo", "parado")),
+            Caso("Madoka é pesado? parece desenho " +
+                    "de criança",
+                card("Mahou Shoujo Madoka Magica", 2011,
+                    listOf("Drama", "Fantasy"),
+                    "8.4", 12, 9756),
+                "É bom, sim, mas é pesado e não é pra " +
+                    "criança, apesar do visual fofo. Em " +
+                    "12 episódios ele fecha uma história " +
+                    "triste e bem amarrada.",
+                "É bom, sim, mas é pesado",
+                listOf("não é pra criança", "12 episódios")),
+            Caso("qual a ordem pra assistir Evangelion?",
+                card("Neon Genesis Evangelion", 1995,
+                    listOf("Action", "Drama"),
+                    "8.5", 26, 30),
+                "Assista primeiro a série de TV e depois " +
+                    "o filme The End of Evangelion. Os " +
+                    "filmes Rebuild são uma versão " +
+                    "separada, pra ver depois se quiser.",
+                "Assista primeiro a série de TV",
+                listOf("The End of Evangelion", "Rebuild")),
+            Caso("o final de Cowboy Bebop é bom? " +
+                    "sem spoiler",
+                card("Cowboy Bebop", 1998,
+                    listOf("Action", "Sci-Fi"),
+                    "8.8", 26, 1),
+                "O final é bom, sim, e fecha a história " +
+                    "sem deixar ponta solta. Ele é mais " +
+                    "melancólico do que grandioso, e isso " +
+                    "combina com a série.",
+                "O final é bom, sim",
+                listOf("fecha", "melancólico"),
+                nao = listOf("Spike", "morre")),
+            Caso("vejo Fullmetal Alchemist 2003 ou " +
+                    "o Brotherhood?",
+                card("Fullmetal Alchemist: Brotherhood",
+                    2009, listOf("Action", "Drama"),
+                    "9.1", 64, 5114),
+                "Comece pelo Brotherhood, que segue o " +
+                    "mangá e fecha a história em 64 " +
+                    "episódios. O de 2003 inventa outro " +
+                    "rumo e vale só como curiosidade depois.",
+                "Comece pelo Brotherhood",
+                listOf("64 episódios", "2003")),
+            Caso("o final de Attack on Titan é bom " +
+                    "ou estragou tudo? sem spoiler",
+                card("Attack on Titan", 2013,
+                    listOf("Action", "Drama"),
+                    "8.9", 89, 16498),
+                "É um final bom, mas divide opiniões " +
+                    "porque nem todo mundo aceita as " +
+                    "escolhas do protagonista. Ele fecha " +
+                    "a história, sem deixar a trama aberta.",
+                "É um final bom, mas divide",
+                listOf("fecha a história"),
+                nao = listOf("Eren", "morre")),
+        )
+        for (c in casos) {
+            val gw = FakeGateway()
+            gw.factualCards = listOf(c.card)
+            val prompts = mutableListOf<String>()
+            val r = runBlocking {
+                ReiIaBrain(gw, ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication()),
+                    kiloAsk = { p ->
+                        prompts += p; c.modelo },
+                    kiloOnline = { true },
+                    wikiAsk = { _, _ -> null },
+                ).reply(c.q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(), true)
+            }
+            assertFormatoRei(c.q, r, inicio = c.inicio)
+            for (d in c.deve) assertTrue(
+                "falta [$d] '${c.q}': ${r.text}",
+                r.text.contains(d, true))
+            for (n in c.nao) assertFalse(
+                "spoiler [$n] '${c.q}': ${r.text}",
+                r.text.contains(n, true))
+            assertTrue("prompt com card '${c.q}'",
+                prompts.any {
+                    it.contains(c.card.title, true) })
+        }
+        // Identidade: Rei, app, nunca Nyx/plataforma.
+        val id = ask(FakeGateway(), "você é a Nyx?")
+        assertTrue("identidade: ${id.text}",
+            id.text.contains("eu sou o Rei", true) &&
+                !id.text.contains("plataforma", true))
+        println("HARNESS opiniao-dificil PASS")
     }
 }

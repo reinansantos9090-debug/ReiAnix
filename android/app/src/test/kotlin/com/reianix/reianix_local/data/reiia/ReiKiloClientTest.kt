@@ -98,6 +98,24 @@ class ReiKiloClientTest {
         assertFalse(
             prompt.contains("direto na primeira frase"),
         )
+        // Receita Nyx adaptada ao Rei (estudo
+        // 50 respostas): paragrafo unico,
+        // veredito + justificativa, sem lista/
+        // emoji/saudacao; negrito so no titulo
+        // (marcador do card, renderizado).
+        assertTrue(prompt.contains("Um parágrafo só"))
+        assertTrue(prompt.contains("sem listas, tópicos ou emoji"))
+        assertTrue(prompt.contains("markdown só **negrito no título**"))
+        assertFalse(prompt.contains("Markdown suportado"))
+        assertTrue(prompt.contains("geralmente 2 frases médias"))
+        assertTrue(prompt.contains("Veredito direto já na primeira frase"))
+        assertTrue(prompt.contains("se você gosta de..."))
+        assertTrue(prompt.contains("Negativo suavizado"))
+        assertTrue(prompt.contains("Factual: dado confirmado primeiro"))
+        assertTrue(prompt.contains("\"Que tal X, Y e Z?\""))
+        assertTrue(prompt.contains("cumprindo restrições"))
+        assertTrue(prompt.contains("sem repetir cumprimentos nem card"))
+        assertTrue(prompt.contains("correção leve, sem bronca"))
     }
 
     @Test

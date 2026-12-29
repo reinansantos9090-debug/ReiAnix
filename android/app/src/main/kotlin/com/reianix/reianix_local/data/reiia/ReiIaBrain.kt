@@ -7621,11 +7621,17 @@ class ReiIaBrain(
             val instrucaoDireta =
                 if (tituloDireto != null) {
                     "Responda direto como Rei, " +
-                        "2 a 3 frases médias, " +
-                        "direto na primeira frase. " +
+                        "geralmente 2 frases " +
+                        "médias (3 so dificil, " +
+                        "sinopse ou final), um " +
+                        "paragrafo sem lista ou " +
+                        "emoji, veredito direto " +
+                        "na primeira frase e " +
+                        "justificativa ou " +
+                        "condicao na segunda. " +
                         "Opiniao sobre o titulo " +
-                        "citado, motivo claro, " +
-                        "sem oferecer " +
+                        "citado, no sentido da " +
+                        "pergunta, sem oferecer " +
                         "alternativa que nao foi " +
                         "pedida. Nunca invente " +
                         "personagens, nota, " +
@@ -7641,16 +7647,19 @@ class ReiIaBrain(
                     val tamanho = when {
                         quantidadeDireta <= 1 ->
                             "resposta direta em " +
-                                "2 a 3 frases médias, " +
-                                "com motivo claro " +
-                                "ligado ao criterio"
+                                "2 frases médias, " +
+                                "veredito primeiro e " +
+                                "motivo ligado ao " +
+                                "criterio depois"
                         quantidadeDireta <= 3 ->
-                            "lista objetiva, sem " +
-                                "introducao longa; " +
-                                "um motivo curto " +
-                                "por titulo, total " +
-                                "proporcional a " +
-                                "quantidade"
+                            "um paragrafo so, sem " +
+                                "lista: abertura " +
+                                "'Que tal **X**, **Y** " +
+                                "e **Z**?' com os " +
+                                "titulos reais e " +
+                                "justificativa curta " +
+                                "cumprindo as " +
+                                "restricoes pedidas"
                         else ->
                             "lista direta: abertura " +
                                 "de 1 frase e motivo " +
