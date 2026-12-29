@@ -105,8 +105,9 @@ class ReiIaBrain(
         (suspend (String, (String) -> Unit, Long) ->
             String?)? = null,
     /** Rei online desligado/sem consentimento
-     * (opcao 3 Ram): mensagem honesta de
-     * desligado, nunca fingir sem internet. */
+     * (Rei 2026-12-29): quem responde e o Rei
+     * local, sem aviso repetido de desligado e
+     * sem nada sair do aparelho. */
     private val reiOnlineDesligado:
         (() -> Boolean)? = null,
 ) {
@@ -842,39 +843,73 @@ class ReiIaBrain(
         // resposta errada: pede internet. Vale no app
         // (kiloAsk injetado); harness local sem Kilo
         // segue provando o cerebro offline isolado.
+        // Capacidade falsa no local (print build
+        // 11023): desligado, "voce consegue ligar
+        // pra mim?" e resposta local honesta e
+        // curta, nunca aviso repetido de desligado
+        // nem capacidade inventada.
+        if (pR6Outer && !kiloToolMode &&
+            !kiloEstaOnline()
+        ) {
+            val qLigacao =
+                normalizeInformal(rawQuestion)
+            if (Regex(
+                    "\\b(ligar|telefonar|fazer " +
+                        "(uma )?ligacao)\\b",
+                ).containsMatchIn(qLigacao) &&
+                containsAny(
+                    qLigacao, "voce", "consegue",
+                    "pode", "faz", "pra mim",
+                    "para mim",
+                ) && !containsAny(
+                    qLigacao, "rei online", "online",
+                    "no app", "reianix", "tv",
+                    "televisao",
+                )
+            ) {
+                return bordaFinal(
+                    ReiIaReply(
+                        text = "Não consigo fazer " +
+                            "ligação não. Eu ajudo " +
+                            "aqui no ReiAnix com " +
+                            "sua biblioteca e com " +
+                            "anime, mas ligar pra " +
+                            "alguém eu não faço.",
+                        chips = listOf(
+                            "Quantos animes eu tenho?",
+                            "O que eu estava assistindo?",
+                        ),
+                        context = sessionPt.context.copy(
+                            fallbackStreak = 0,
+                            pendingRequest = null,
+                        ),
+                    ),
+                )
+            }
+        }
+        // Desligado/recusado nao cai aqui: segue
+        // pro Rei local completo abaixo (biblioteca,
+        // favoritos, recomendacao da biblioteca e
+        // o que o local sabe; o que nao sabe, ele
+        // admite local, sem fingir online). So
+        // falta de internet de verdade pede internet.
         if (pR6Outer && !kiloToolMode &&
             kiloAsk != null &&
             !kiloEstaOnline() &&
+            reiOnlineDesligado?.invoke() != true &&
             offlinePrecisaInternet(rawQuestion, sessionPt)
         ) {
             return bordaFinal(
                 ReiIaReply(
-                    text = if (
-                        reiOnlineDesligado
-                            ?.invoke() == true
-                    ) {
-                        "O Rei online está " +
-                            "desligado, então não " +
-                            "mandei sua pergunta " +
-                            "para nenhum provedor. " +
-                            "Posso ajudar com " +
-                            "coisas simples daqui, " +
-                            "tipo tua biblioteca. " +
-                            "Para religar, vá em " +
-                            "Configurações > " +
-                            "Metadados e Capas > " +
-                            "Rei online."
-                    } else {
-                        "Não consigo acessar a " +
-                            "internet para " +
-                            "responder isso agora. " +
-                            "Quando você estiver " +
-                            "online eu respondo; " +
-                            "offline eu só consigo " +
-                            "ajudar com coisas " +
-                            "simples daqui, tipo " +
-                            "tua biblioteca."
-                    },
+                    text = "Não consigo acessar a " +
+                        "internet para " +
+                        "responder isso agora. " +
+                        "Quando você estiver " +
+                        "online eu respondo; " +
+                        "offline eu só consigo " +
+                        "ajudar com coisas " +
+                        "simples daqui, tipo " +
+                        "tua biblioteca.",
                     chips = listOf(
                         "Quantos animes eu tenho?",
                         "O que eu estava assistindo?",
@@ -914,7 +949,9 @@ class ReiIaBrain(
         // Fonte pronta pedida pelo nome: Wikipedia/
         // Wikidata responde com fonte nomeada, Kilo
         // nao inventa fato enciclopedico.
-        if (pR6Outer) {
+        if (pR6Outer &&
+            reiOnlineDesligado?.invoke() != true
+        ) {
             wikipediaReply(rawQuestion, sessionPt)
                 ?.let { return bordaFinal(it) }
         }
