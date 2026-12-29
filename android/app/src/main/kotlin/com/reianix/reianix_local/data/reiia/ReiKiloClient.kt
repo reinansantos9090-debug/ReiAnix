@@ -4291,6 +4291,18 @@ object ReiKiloClient {
                     Regex(it).containsMatchIn(t)
                 }
             ) return true
+            // Alegacao de troca ja feita pelo
+            // modelo e falsa: quem troca e o
+            // fluxo local de cards/confirmacao,
+            // nunca o texto do provedor.
+            if (Regex(
+                    "\\b(troquei|mudei|apliquei|" +
+                        "coloquei)\\b[^.!?]{0,40}" +
+                        "\\b(wallpaper|papel de " +
+                        "parede|avatar|moldura|" +
+                        "idioma|nome do perfil)\\b",
+                ).containsMatchIn(t)
+            ) return true
         }
         if ((perguntaItens || textoItens) &&
             (perguntaSobreReiAnix(pergunta) ||
