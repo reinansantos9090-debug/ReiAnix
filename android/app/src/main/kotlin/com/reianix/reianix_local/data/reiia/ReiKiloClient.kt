@@ -1160,6 +1160,9 @@ object ReiKiloClient {
                             }
                             if (evento.candidato ==
                                 vencedor &&
+                                !vencedorMorreu &&
+                                !vazamentoMeta(evento.texto) &&
+                                !vazamentoMeta(limpo) &&
                                 !limpo.isNullOrBlank() &&
                                 limpo != parcialVencedor
                             ) {
