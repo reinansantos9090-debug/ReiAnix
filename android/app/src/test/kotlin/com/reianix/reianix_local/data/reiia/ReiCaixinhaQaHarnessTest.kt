@@ -371,13 +371,24 @@ class ReiCaixinhaQaHarnessTest {
         val kiloAsk: suspend (String) -> String? =
             { prompt ->
                 prompts += prompt
-                if ("perguntas numeradas" in prompt) {
-                    "1. Vale a pena, sim: romance " +
-                        "leve e direto ao ponto.\n" +
-                        "2. Tem 13 episódios no total!"
-                } else {
-                    "Vale a pena, sim: fantasia " +
-                        "bonita e bem feita."
+                when {
+                    "perguntas numeradas" in prompt ->
+                        "1. Vale a pena, sim: romance " +
+                            "leve e direto ao ponto.\n" +
+                            "2. Tem 13 episódios no total!"
+                    // Modelo responde tambem no
+                    // factual com pronome, lendo
+                    // foco e card do prompt (atalho
+                    // local e so fallback).
+                    "Pergunta atual: e quantos " +
+                        "episódios ele tem?" in prompt ->
+                        "Horimiya tem 13 episódios " +
+                            "no total, então é " +
+                            "curtinho e dá pra " +
+                            "maratonar sem cansar."
+                    else ->
+                        "Vale a pena, sim: fantasia " +
+                            "bonita e bem feita."
                 }
             }
         var s = ReiIaSession()
@@ -513,6 +524,26 @@ class ReiCaixinhaQaHarnessTest {
             kiloAsk,
         )
         assertSemTravei("pronome horimiya", r3)
+        // Prompt do turno3: foco e card sao
+        // Horimiya/13 (historico pode citar
+        // Witch, foco e dados nao).
+        val prompt3 = prompts.last()
+        assertTrue(
+            "foco prompt3: $prompt3",
+            prompt3.contains("em foco é Horimiya"),
+        )
+        assertTrue(
+            "card prompt3: $prompt3",
+            prompt3.contains(
+                "Horimiya (2021), 13 episodios",
+            ),
+        )
+        assertFalse(
+            "witch/fantasia no texto3: ${r3.text}",
+            r3.text.contains("Witch", true) ||
+                r3.text.contains("fantasia", true) ||
+                r3.text.contains("12 episódios", true),
+        )
         assertTrue(
             "pronome perdeu horimiya: ${r3.text} " +
                 "${r3.cards}",

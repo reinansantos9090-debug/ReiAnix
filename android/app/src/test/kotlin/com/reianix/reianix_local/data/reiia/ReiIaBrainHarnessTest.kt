@@ -3364,7 +3364,8 @@ class ReiIaBrainHarnessTest {
     }
 
     // Print 10779 Kitsu: fonte pedida e ordem,
-    // card do Kitsu e resposta curta, sem textao.
+    // card do Kitsu e resposta em tamanho
+    // medio, completa e natural, sem textao.
     @Test
     fun `kitsu pedido recomenda card curto`() {
         val gw = FakeGateway()
@@ -3400,10 +3401,19 @@ class ReiIaBrainHarnessTest {
         assertEquals(1, r.cards.size)
         assertEquals("Anime do Kitsu", r.cards[0].title)
         assertTrue(
-            "prompt curto: ${prompts.last()}",
-            prompts.last().contains("curto e direto"),
+            "prompt tamanho medio: ${prompts.last()}",
+            prompts.last().contains(
+                "Responda em tamanho médio, " +
+                    "completo e natural, " +
+                    "sem explicar o Kitsu.",
+            ) && ReiKiloClient.SYSTEM_PROMPT
+                .contains(
+                    "Curto e direto não é o " +
+                        "mais curto possível",
+                ),
         )
         val antes = gw.calls.size
+        val promptsAntes = prompts.size
         val r2 = ask(
             "voce consegue fazer pesquisa no kitsu ne?",
         )
@@ -3413,9 +3423,17 @@ class ReiIaBrainHarnessTest {
             gw.calls.size == antes,
         )
         assertTrue(r2.cards.isEmpty())
+        // Capacidade sem pedido: nao pesquisa
+        // nem chama modelo; regra de tamanho
+        // medio mora no SYSTEM_PROMPT unico.
         assertTrue(
-            "frase1 prompt curto",
-            prompts.last().contains("curto e direto"),
+            "frase1 sem modelo/pesquisa",
+            prompts.size == promptsAntes &&
+                ReiKiloClient.SYSTEM_PROMPT
+                    .contains(
+                        "tamanho médio, completo " +
+                            "e natural",
+                    ),
         )
         println("HARNESS kitsu-pedido PASS")
     }
