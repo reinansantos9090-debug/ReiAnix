@@ -74,6 +74,7 @@ internal val SettingsDestinations = listOf(
         SettingsEntry("setting:metadata.anilist_enabled", "Usar AniList"),
         SettingsEntry("setting:metadata.auto_match", "Identificar automaticamente pelo AniList"),
         SettingsEntry("privacy:trace_moe", "Identificação por imagem", "Trace.moe autorização miniaturas privacidade"),
+        SettingsEntry("privacy:rei_online", "Rei online", "Rei assistente privacidade provedores modelos Kilo BlockRun OVHcloud consentimento corrida"),
         SettingsEntry("setting:artwork.enabled", "Baixar capas pela internet"),
         SettingsEntry("setting:releases.notifications", "Notificar novos episódios", "lançamento avisos anime biblioteca episódios"),
         SettingsEntry("setting:artwork.cache_limit_mb", "Limite do cache de capas"),

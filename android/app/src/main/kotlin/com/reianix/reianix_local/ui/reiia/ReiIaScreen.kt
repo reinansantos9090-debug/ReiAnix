@@ -531,6 +531,12 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
         conversationId: String,
         messages: List<ReiIaMessage>,
     ) {
+        // Sem consentimento/desligado: nem enrich
+        // de historico sai para fonte externa.
+        if (!ReiOnlineConsent.podeEnviar(
+                context.applicationContext,
+            )
+        ) return
         // So a janela visivel inicial: checar 200 mensagens
         // de cards na abertura somava com load+capas no A15.
         val windowCards = messages
@@ -1213,15 +1219,22 @@ draft = ""
                     // depois), nunca derruba a
                     // resposta nem consulta fonte
                     // excluida por tras.
+                    val reiOnlinePermitido =
+                        ReiOnlineConsent.podeEnviar(
+                            context.applicationContext,
+                        )
                     val permitirShikimori =
+                        reiOnlinePermitido &&
                         reiApoioSeguro(false) {
                             ReiFontes.shikimoriPermitido(perguntaNormEnrich)
                         }
                     val permitirAniListEnrich =
+                        reiOnlinePermitido &&
                         reiApoioSeguro(false) {
                             ReiFontes.fallbackAniListPermitido(perguntaNormEnrich)
                         }
                     val permitirKitsuEnrich =
+                        reiOnlinePermitido &&
                         reiApoioSeguro(false) {
                             ReiFontes.fallbackKitsuPermitido(perguntaNormEnrich)
                         }
