@@ -398,6 +398,37 @@ object ReiSabeTudo {
     }
 
     /**
+     * Titulo dito no pedido ("adiciona
+     * Horimiya na minha lista", "ja assisti
+     * o ep 3 de Horimiya"): resto da frase
+     * sem verbo/objeto. Null = usar contexto.
+     */
+    fun tituloDoPedido(pergunta: String): String? {
+        var q = norm(pergunta)
+        q = q.replace(
+            Regex(
+                "\\b(adiciona|adicionar|coloca|" +
+                    "colocar|poe|tira|tirar|" +
+                    "remove|remover|exclui|" +
+                    "excluir|favorita|favoritar|" +
+                    "desfavorita|desfavoritar|" +
+                    "salva|salvar|guarda|guardar|" +
+                    "marca|marcar|como assistido|" +
+                    "assistido|ja assisti|" +
+                    "assisti|ja vi|terminei|" +
+                    "minha lista|favoritos|" +
+                    "favorito|episodio \\d+|" +
+                    "ep \\d+|temporada \\d+|" +
+                    "na|no|da|do|de|pra|para|" +
+                    "o|a|os|as|um|uma|isso|esse|" +
+                    "essa|ele|ela)\\b",
+            ),
+            " ",
+        ).replace(Regex("\\s+"), " ").trim()
+        return q.takeIf { it.length >= 2 }
+    }
+
+    /**
      * Poderes que o Reinan disse NAO criar:
      * o Rei responde a verdade curta e nao
      * promete executar. Devolve o nome do
