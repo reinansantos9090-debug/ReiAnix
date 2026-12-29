@@ -1354,6 +1354,24 @@ object ReiKiloClient {
                             // nem aparece (print
                             // 10971: pediu 4, texto
                             // explicou 3 em textao).
+                            // Longa sem pedido e
+                            // identidade com
+                            // continuacao nao
+                            // encolhem: matam na
+                            // hora igual vazamento,
+                            // proximo modelo assume
+                            // sem exibir textao.
+                            val longaOuIdentidade =
+                                respostaLongaDemais(
+                                    clean, evento.texto,
+                                ) ||
+                                    identidadeContinuou(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    identidadeContinuou(
+                                        clean, limpo,
+                                    )
                             val foraDoPedido =
                                 recomendacaoForaDoPedido(
                                     clean, evento.texto,
@@ -1369,7 +1387,8 @@ object ReiKiloClient {
                                     )
                             if (vazou || capacidadeFalsa ||
                                 escolheuLado ||
-                                foraDoPedido
+                                foraDoPedido ||
+                                longaOuIdentidade
                             ) {
                                 registrarCooldown(
                                     evento.candidato,
@@ -1468,26 +1487,42 @@ object ReiKiloClient {
                                     }
                                 }
                             }
+                            // Parcial so aparece se
+                            // for fala limpa
+                            // revalidada neste
+                            // snapshot (video
+                            // 10971: vencedor
+                            // exibiu planejamento
+                            // sem revalidar e depois
+                            // apagou). Snapshot
+                            // invalido nao vai pra
+                            // tela nem sobrescreve o
+                            // ultimo limpo; kill
+                            // acima ja tratou o que
+                            // nao encolhe.
                             if (evento.candidato ==
                                 vencedor &&
                                 !vencedorMorreu &&
                                 !vazou &&
                                 !capacidadeFalsa &&
                                 !escolheuLado &&
+                                !foraDoPedido &&
+                                !longaOuIdentidade &&
                                 !limpo.isNullOrBlank() &&
-                                limpo != parcialVencedor
+                                limpo != parcialVencedor &&
+                                parcialValido(
+                                    limpo, clean,
+                                ) &&
+                                !aberturaForaDoSentido(
+                                    clean, limpo,
+                                ) &&
+                                !prefixoAberturaFora(
+                                    clean, limpo,
+                                )
                             ) {
                                 parcialVencedor = limpo
-                                if (parcialValido(
-                                        limpo, clean,
-                                    ) &&
-                                    !aberturaForaDoSentido(
-                                        clean, limpo,
-                                    )
-                                ) {
-                                    parcialExibidoLimpo =
-                                        limpo
-                                }
+                                parcialExibidoLimpo =
+                                    limpo
                                 ultimoProgressoMs =
                                     System
                                         .currentTimeMillis()
@@ -3331,7 +3366,35 @@ object ReiKiloClient {
                     "i should (?:respond|answer|write|" +
                     "mention|include)|" +
                     "we should (?:respond|answer|write)|" +
-                    "thinking process|chain of thought)",
+                    "thinking process|chain of thought|" +
+                    "(?:wait|hmm|okay|ok|so|now),?\\s+" +
+                    "(?:need|should|must|keep|write|" +
+                    "say|mention|start|end|make|" +
+                    "ensure|respond|answer|add|" +
+                    "avoid|include)\\b|" +
+                    "need to (?:keep|maintain|write|" +
+                    "say|mention|include|avoid|" +
+                    "start|end|make|ensure|respond|" +
+                    "answer|be)\\b|" +
+                    "need (?:a |the )?(?:second|" +
+                    "third|another|final|closing|" +
+                    "opening) sentence|" +
+                    "(?:that'?s|that is|this is) " +
+                    "(?:one|a|the|first|second|" +
+                    "third) sentence|" +
+                    "(?:second|third|first) sentence" +
+                    " (?:justification|verdict|:)|" +
+                    "sentence (?:justification|" +
+                    "verdict)|no line breaks?|" +
+                    "line breaks?|" +
+                    "keep (?:it |this )?(?:in )?" +
+                    "(?:one|a single) paragraph|" +
+                    "(?:draft|drafting|planning) " +
+                    "(?:the )?(?:answer|response|" +
+                    "reply)|(?:the )?(?:answer|" +
+                    "response) (?:should|must|" +
+                    "needs to) (?:be|start|end|" +
+                    "include|mention))",
             ).containsMatchIn(t)
         ) {
             return true
@@ -3433,13 +3496,29 @@ object ReiKiloClient {
             "in english",
         ).any { it in qNormFrase }
         if (!pediuInglesFrase) {
+            // Video 10971: rascunho citava a
+            // fala em aspas curvas/simples e o
+            // portugues citado desligava o
+            // gate da frase de planejamento.
             val semTituloCitacao = t
                 .replace(
                     Regex("\\*\\*[^*]+\\*\\*"),
                     " ",
                 )
                 .replace(
-                    Regex("\"[^\"]{0,160}\""),
+                    Regex("\"[^\"]{0,200}\""),
+                    " ",
+                )
+                .replace(
+                    Regex("“[^”]{0,200}”"),
+                    " ",
+                )
+                .replace(
+                    Regex("‘[^’]{0,200}’"),
+                    " ",
+                )
+                .replace(
+                    Regex("'[^']{3,200}'"),
                     " ",
                 )
             val metaIngles = setOf(
@@ -3452,19 +3531,35 @@ object ReiKiloClient {
                 "patient", "brief", "concise",
                 "only", "extra", "first",
                 "second", "third", "then",
-                "next", "make", "sure",
+                "next", "make", "sure", "wait",
+                "line", "breaks", "draft",
+                "response", "reply", "user",
+                "question", "tone", "format",
+                "length", "words", "portuguese",
+                "instruction", "prompt",
+                "final", "closing", "opening",
+                "start", "end", "avoid",
+                "include", "add", "say", "use",
             )
+            // Fragmento de planejamento nem
+            // sempre fecha frase: corta tambem
+            // em dois-pontos/ponto-e-virgula.
+            // Duas palavras meta + ingles na
+            // mesma frase ja e rascunho, nao
+            // fala do Rei em portugues.
             val vazouFrase = semTituloCitacao
-                .split(Regex("(?<=[.!?])\\s+"))
+                .split(
+                    Regex("(?<=[.!?])\\s+|[:;]\\s+"),
+                )
                 .any { frase ->
                     val palavras = palavrasDe(frase)
                     palavras.count {
                         it in metaIngles ||
                             it in palavrasIngles
                     } >= 3 &&
-                        palavras.any {
+                        palavras.count {
                             it in metaIngles
-                        } &&
+                        } >= 2 &&
                         !sinalPortugues(frase)
                 }
             if (vazouFrase) return true
@@ -4327,6 +4422,42 @@ object ReiKiloClient {
      * descartada e o proximo modelo
      * responde. Multi com outro pedido
      * junto nao e punida. */
+    /** Identidade exata com continuacao
+     * inventada depois: nao encolhe no
+     * streaming, mata o candidato na
+     * hora. Prefixo ainda crescendo pra
+     * frase exata nao e punido aqui. */
+    fun identidadeContinuou(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val identidade = listOf(
+            "quem e voce", "quem voce e",
+            "quem criou voce", "quem te criou",
+            "quem fez voce", "seu nome",
+            "como voce se chama",
+        ).any { it in q }
+        if (!identidade) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        )
+        val exata = ReiRespostaCurta.norm(
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix, " +
+                "fui criado pela equipe do " +
+                "ReiAnix para ajudar você com " +
+                "tudo o que precisar por aqui.",
+        )
+        return t.length > exata.length &&
+            t.startsWith(exata)
+    }
+
     fun identidadeCurtaDemais(
         pergunta: String?,
         texto: String?,
