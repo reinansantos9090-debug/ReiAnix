@@ -1456,13 +1456,13 @@ class ReiModeloPrimeiroCardPretoTest {
         val r = runBlocking {
             brain(gw) { pergunta ->
                 prompts += pergunta
-                "Os dois são clássicos " +
-                    "enormes, cada um com sua " +
-                    "força. **Dragon Ball Z** " +
-                    "abriu caminho pro anime no " +
-                    "mundo, enquanto **Naruto** " +
-                    "marcou uma geração com " +
-                    "personagens e superação."
+                "**Naruto** tem a melhor " +
+                    "reputação entre os dois, " +
+                    "com arco longo e impacto " +
+                    "cultural. **Dragon Ball Z** " +
+                    "é mais celebrado pela ação " +
+                    "intensa e pela influência " +
+                    "pioneira no shounen."
             }.reply(
                 "entre Naruto e dragon ball z " +
                     "qual tem a melhor reputação?",
@@ -1594,13 +1594,12 @@ class ReiModeloPrimeiroCardPretoTest {
         )
         val r = runBlocking {
             brain(gw) {
-                "Os dois são clássicos " +
-                    "enormes, cada um com sua " +
-                    "força. **Dragon Ball Z** " +
-                    "abriu caminho pro anime no " +
-                    "mundo, enquanto **Naruto** " +
-                    "marcou uma geração com " +
-                    "personagens e superação."
+                "**Naruto** tem a melhor " +
+                    "reputação entre os dois, " +
+                    "com arco longo e impacto " +
+                    "cultural. **Dragon Ball Z** " +
+                    "é mais celebrado pela ação " +
+                    "intensa e pioneira."
             }.reply(
                 "Tenta de novo",
                 ReiIaPersonality.AMIGAVEL,
@@ -1622,5 +1621,89 @@ class ReiModeloPrimeiroCardPretoTest {
                     it.contains("Tenta de novo")
             },
         )
+    }
+
+    // Rei 2026-12-29: parcial exibido
+    // sumia pra mensagem humana. Brain
+    // lembra o parcial, proximo modelo
+    // assume e, na falha total, o parcial
+    // limpo fica com os cards.
+    @Test
+    fun parcialExibidoNaoSomePraMensagemHumana() {
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        gw.factualCards = listOf(
+            AiAnimeCard(
+                0, "Horimiya", 2021,
+                listOf("Romance"), "8,2",
+                aniListId = 124080, episodes = 13,
+            ),
+        )
+        val parcialLimpo =
+            "É bom, sim. Romance leve e direto."
+        var chamadas = 0
+        val exibidos = mutableListOf<String>()
+        fun brainParcial(
+            falhaTotal: Boolean,
+        ) = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment
+                    .getApplication(),
+            ),
+            kiloAsk = { null },
+            kiloOnline = { true },
+            orcamentoDiretoMs = 7_000L,
+            kiloStreamAskComOrcamento =
+                { _, parcial, _ ->
+                    chamadas++
+                    parcial(parcialLimpo)
+                    if (falhaTotal ||
+                        chamadas == 1
+                    ) {
+                        null
+                    } else {
+                        "É bom, sim. Romance " +
+                            "leve, direto e com " +
+                            "personagens " +
+                            "carismáticos."
+                    }
+                },
+        )
+        val r = runBlocking {
+            brainParcial(false).reply(
+                "Horimiya é bom?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(),
+                true,
+                onKiloPartial = {
+                    exibidos += it
+                },
+            )
+        }
+        assertTrue(exibidos.contains(parcialLimpo))
+        assertTrue(
+            "proximo modelo: " + r.text,
+            r.text.contains("carismáticos"),
+        )
+        assertFalse(
+            r.text.contains("Não consegui"),
+        )
+        chamadas = 0
+        val total = runBlocking {
+            brainParcial(true).reply(
+                "Horimiya é bom?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(),
+                true,
+                onKiloPartial = {
+                    exibidos += it
+                },
+            )
+        }
+        assertEquals(parcialLimpo, total.text)
+        assertFalse(
+            total.text.contains("Não consegui"),
+        )
+        assertTrue(total.cards.isNotEmpty())
     }
 }

@@ -3281,4 +3281,112 @@ class ReiKiloClientTest {
             ),
         )
     }
+
+    // Rei 2026-12-29: parcial exibido
+    // sumia e virava "nao consegui".
+    // Vencedor contamina depois do parcial
+    // limpo, retry esgota nao tentados e o
+    // proximo modelo entrega resposta real.
+    @Test
+    fun parcialExibidoNaoSomeProximoModeloGanha() {
+        val parcialLimpo =
+            "É bom, sim. Romance leve e direto."
+        val vazado = parcialLimpo +
+            " We need 2 sentences?"
+        val chamadasRetry =
+            java.util.concurrent.atomic
+                .AtomicInteger(0)
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = vazado,
+                            parciais = listOf(
+                                parcialLimpo,
+                            ),
+                        )
+                } else if (
+                    chamadasRetry
+                        .incrementAndGet() <= 12
+                ) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 500,
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "É bom, sim. " +
+                                "Romance leve, " +
+                                "direto e com " +
+                                "personagens " +
+                                "carismáticos.",
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "Horimiya é bom?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "parcial exibido: $parciais",
+            parciais.contains(parcialLimpo),
+        )
+        assertFalse(
+            parciais.any {
+                "We need" in it
+            },
+        )
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.contains(
+                "carismáticos",
+            ) == true,
+        )
+    }
+
+    // Falha total real depois do parcial:
+    // parcial limpo ja exibido nao some,
+    // sem ressuscitar vazado.
+    @Test
+    fun parcialExibidoFalhaTotalNaoSome() {
+        val parcialLimpo =
+            "É bom, sim. Romance leve e direto."
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = parcialLimpo +
+                                " We need 2 " +
+                                "sentences?",
+                            parciais = listOf(
+                                parcialLimpo,
+                            ),
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 500,
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "Horimiya é bom?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertEquals(parcialLimpo, resposta)
+    }
 }
