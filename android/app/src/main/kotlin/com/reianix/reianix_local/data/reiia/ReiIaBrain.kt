@@ -8190,15 +8190,18 @@ class ReiIaBrain(
                 tituloDireto != null -> {
                     "Responda direto como Rei, " +
                         "geralmente 2 frases " +
-                        "médias, 2 a 3 frases " +
-                        "médias so dificil, " +
-                        "sinopse ou final), um " +
-                        "paragrafo sem lista ou " +
-                        "emoji. Opiniao: abertura " +
-                        "natural e variada pela " +
-                        "qualidade, sem repetir " +
-                        "molde nem exagerar, e " +
-                        "justificativa na segunda; " +
+                        "médias; 3 so pedindo " +
+                        "sinopse, final ou " +
+                        "explicar, um paragrafo " +
+                        "sem lista ou emoji. " +
+                        "Opiniao: veredito direto " +
+                        "na primeira frase, " +
+                        "abertura natural e " +
+                        "variada pela qualidade, " +
+                        "sem repetir molde nem " +
+                        "exagerar, justificativa " +
+                        "curta na segunda, sem " +
+                        "virar sinopse; " +
                         "vale a pena so se " +
                         "perguntarem isso; " +
                         "factual: dado primeiro, " +

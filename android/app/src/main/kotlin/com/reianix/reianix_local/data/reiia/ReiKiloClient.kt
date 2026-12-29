@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei. Quem é/criou você, exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, empatia e humor leve, tamanho médio, completo e natural. Curto e direto não é o mais curto possível. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias (2 a 3 frases médias se difícil/sinopse/final). Opinião: veredito na primeira frase, justificativa depois. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado de clássicos: 2 frases, ambos bons/clássicos, força de cada, sem declarar vencedor nem indicar um lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só se útil e nova, da última mensagem. Responda tudo que foi perguntado; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; corrigido conforme a ficha, aceite na hora com desculpa leve, sem teimar. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei. Quem é/criou você, exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, humor leve, tamanho médio e natural, sem ser curto demais. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias; 3 só pedindo sinopse/final/explicar. Opinião: veredito direto na primeira frase, justificativa curta depois, sem sinopse. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado de clássicos: 2 frases, ambos bons/clássicos, força de cada, sem declarar vencedor nem indicar um lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só se útil e nova, da última mensagem. Responda tudo que foi perguntado; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; corrigido conforme a ficha, aceite na hora com desculpa leve, sem teimar. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -4403,6 +4403,10 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (opiniaoSemVeredito(
+                pergunta, limpo,
+            )
+        ) return false
         if (comparacaoReputacaoEscolheuLado(
                 pergunta, limpo,
             )
@@ -4420,6 +4424,53 @@ object ReiKiloClient {
             )
         ) return false
         return !inglesObvio(limpo)
+    }
+
+    /** Opiniao pedida sem veredito na
+     * primeira frase (print 11043: "e
+     * bom" virou sinopse "e um anime
+     * encantador... A historia segue...").
+     * Padrao 10971: veredito direto +
+     * frase media. Sem veredito descarta
+     * e o proximo modelo responde. Multi
+     * e factual nao sao punidos. */
+    fun opiniaoSemVeredito(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val pediuOpiniao = listOf(
+            "e bom", "e boa", "e ruim",
+            "vale a pena", "vale apena",
+            "compensa", "presta",
+            "e otimo", "e otima",
+            "acha bom", "acha boa",
+        ).any { it in q }
+        if (!pediuOpiniao) return false
+        val primeira = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).replace("**", "")
+            .split(Regex("[.!?]"))
+            .firstOrNull().orEmpty()
+        val veredito = Regex(
+            "\\b(e bom|e boa|muito bom|" +
+                "muito boa|e otimo|e otima|" +
+                "excelente|perfeito|perfeita|" +
+                "vale a pena|vale apena|" +
+                "compensa|presta|e ruim|" +
+                "nao e bom|nao e boa|fraco|" +
+                "fraca|mediocre|sim|nao)\\b",
+        )
+        return !veredito.containsMatchIn(primeira)
     }
 
     /** Resposta longa so quando pedirem
@@ -4448,13 +4499,24 @@ object ReiKiloClient {
                 "explicacao", "detalha",
                 "detalhar", "detalhes",
                 "aprofunda", "aprofundar",
+                "sinopse", "resumo", "resume",
+                "me conta sobre", "conta mais",
+                "como termina", "final de",
+                "final do", "final da",
             ).any { it in q }
         ) return false
         val t = texto.orEmpty().trim()
         val frases = t.split(
             Regex("(?<=[.!?])\\s+"),
         ).count { it.isNotBlank() }
-        return (frases >= 5 && t.length > 300) ||
+        // Print 11043: 3 frases longas de
+        // sinopse (383/472 chars) passavam
+        // no teto antigo. Padrao 10971 e
+        // veredito + frase media; 3 frases
+        // so curtas, comparacao/recomen-
+        // dacao em 2 frases nao sao punidas.
+        return (frases >= 3 && t.length > 360) ||
+            (frases >= 5 && t.length > 300) ||
             (frases > 3 && t.length > 650) ||
             t.length > 1100
     }
