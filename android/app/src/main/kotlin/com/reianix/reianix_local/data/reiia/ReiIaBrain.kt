@@ -162,6 +162,12 @@ class ReiIaBrain(
     // externo atual (tela mostra escrevendo).
     private var onKiloPartialAtual:
         ((String) -> Unit)? = null
+    // Ultimo parcial que a tela ja viu no
+    // turno: parcial exibido nunca some
+    // pra virar "nao consegui" (Rei
+    // 2026-12-29). So snapshot limpo do
+    // cliente chega aqui.
+    private var ultimoParcialTurno: String = ""
     // Cards finais conhecidos antes do provedor
     // responder: a tela pre-carrega as capas
     // enquanto o texto ainda nao chegou, pra
@@ -204,8 +210,19 @@ class ReiIaBrain(
     ): ReiIaReply {
         perguntaTurnoAtual = rawQuestion
         personalidadeAtual = personality
+        if (pAYDepth == 0) {
+            ultimoParcialTurno = ""
+        }
         if (onKiloPartial != null) {
-            onKiloPartialAtual = onKiloPartial
+            if (pAYDepth == 0) {
+                ultimoParcialTurno = ""
+            }
+            onKiloPartialAtual = { parcial ->
+                if (parcial.isNotBlank()) {
+                    ultimoParcialTurno = parcial
+                }
+                onKiloPartial(parcial)
+            }
         }
         if (onCardsReady != null) {
             onCardsReadyAtual = onCardsReady
@@ -8799,7 +8816,7 @@ class ReiIaBrain(
         notificarCardsProntos(
             tool?.cards.orEmpty(),
         )
-        val resposta = (
+        var resposta = (
             if (diretoPausaTotal &&
                 !ReiKiloClient.temCandidatoLivre()
             ) {
@@ -8876,6 +8893,73 @@ class ReiIaBrain(
             ReiRespostaCurta.limparFonteNaoPedida(
                 it, rawQuestion,
             )
+        }
+        // Ramo ferramenta sem recuperacao:
+        // parcial ja exibido e modelo livre
+        // = proximo modelo assume na mesma
+        // pergunta antes de qualquer
+        // mensagem humana. Sem parcial, o
+        // cliente ja esgotou a corrida dele
+        // e nada muda (velocidade intacta).
+        if (resposta == null &&
+            diretoFalhouEmMs == null &&
+            ultimoParcialTurno.isNotBlank() &&
+            ReiKiloClient.temCandidatoLivre()
+        ) {
+            val restanteRecuperacaoMs = maxOf(
+                inicioTurnoMs + 18_000L -
+                    System.currentTimeMillis(),
+                6_000L,
+            )
+            kiloTentado = false
+            resposta = withTimeoutOrNull(
+                restanteRecuperacaoMs,
+            ) {
+                kiloPerguntar(
+                    rawQuestion, session, tool,
+                    focoTurno = if (
+                        comparacaoDireta
+                    ) {
+                        titulosCompOriginais
+                            .joinToString(" e ")
+                    } else {
+                        null
+                    },
+                    orcamentoMs =
+                        (restanteRecuperacaoMs -
+                            150L)
+                            .coerceAtLeast(1L),
+                )
+            }?.let {
+                ReiRespostaCurta
+                    .limparFonteNaoPedida(
+                        it, rawQuestion,
+                    )
+            }
+        }
+        // Todos falharam de verdade, mas a
+        // tela ja viu parcial limpo do
+        // modelo: ele nao some. Revalida
+        // vazamento, capacidade falsa,
+        // reputacao e sentido; invalido
+        // nunca ressuscita e a mensagem
+        // humana segue como antes.
+        if (resposta == null &&
+            ultimoParcialTurno.isNotBlank() &&
+            ReiKiloClient.textoFinalValido(
+                ultimoParcialTurno, rawQuestion,
+            ) &&
+            !ReiKiloClient
+                .aberturaForaDoSentido(
+                    rawQuestion,
+                    ultimoParcialTurno,
+                )
+        ) {
+            resposta = ReiRespostaCurta
+                .limparFonteNaoPedida(
+                    ultimoParcialTurno.trim(),
+                    rawQuestion,
+                )
         }
         Log.i(
             "ReiTurno",
