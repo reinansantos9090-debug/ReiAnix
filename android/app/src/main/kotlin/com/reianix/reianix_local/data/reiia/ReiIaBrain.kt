@@ -7879,7 +7879,8 @@ class ReiIaBrain(
                         "e nao afirme " +
                         "que pesquisou em fonte " +
                         "nenhuma." + semViolencia
-                } else {
+                }
+                else -> {
                     // Tamanho escala com a
                     // quantidade: resposta curta
                     // e um motivo por titulo,
