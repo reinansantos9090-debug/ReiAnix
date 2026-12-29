@@ -1,5 +1,6 @@
 package com.reianix.reianix_local.data.reiia
 
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,4 +129,58 @@ class ReiOnlineConsentTest {
                 },
             )
         }
+
+    // Texto exato aprovado pelo Rei (print build
+    // 11031) + botao Cancelar, travados na fonte.
+    @Test
+    fun dialogoTextoCurtoECancelar() {
+        fun fonte(rel: String): String {
+            var dir: File? =
+                File(System.getProperty("user.dir"))
+            while (dir != null) {
+                for (candidate in listOf(
+                    File(dir, rel),
+                    File(dir, "android/$rel"),
+                )) {
+                    if (candidate.isFile) {
+                        return candidate.readText()
+                    }
+                }
+                dir = dir.parentFile
+            }
+            throw AssertionError("fonte nao encontrada: $rel")
+        }
+        val exact = "Pra responder, o Rei envia sua " +
+            "pergunta e um contexto mínimo a " +
+            "provedores de IA externos, que podem " +
+            "registrar esse texto. A sua biblioteca, " +
+            "histórico e arquivos não saem do aparelho."
+        for (rel in listOf(
+            "app/src/main/res/values/strings.xml",
+            "app/src/main/res/values-pt-rBR/strings.xml",
+        )) {
+            val strings = fonte(rel)
+            assertTrue(
+                rel,
+                strings.contains(
+                    "<string name=\"rei_online_consent_body\">" +
+                        exact + "</string>",
+                ),
+            )
+            assertFalse(
+                rel,
+                strings.contains("rei_online_off_body"),
+            )
+        }
+        val dialogo = fonte(
+            "app/src/main/kotlin/com/reianix/" +
+                "reianix_local/ui/privacy/" +
+                "ReiOnlineConsentDialog.kt",
+        )
+        assertTrue(dialogo.contains("R.string.locale_cancel"))
+        assertTrue(dialogo.contains("R.string.more_authorize"))
+        assertFalse(
+            dialogo.contains("more_deny_authorize"),
+        )
+    }
 }
