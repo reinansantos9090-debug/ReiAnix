@@ -32,10 +32,10 @@ import org.json.JSONObject
  * gratuitos chamados direto do celular, sem conta,
  * sem chave no APK e sem pagar nunca — Kilo,
  * BlockRun e OVHcloud largam juntos/escalonados,
- * o primeiro delta.content nao vazio vence e os
+ * o primeiro delta.content não vazio vence e os
  * perdedores sao cancelados (disconnect). Limite
  * e por IP de cada aparelho, entao mil usuarios
- * nao dividem uma cota central unica. So modelos
+ * não dividem uma cota central unica. So modelos
  * da whitelist gratuita entram; nunca vai
  * Authorization nem X-PAYMENT, e 402 e falha do
  * candidato (nunca pagamento).
@@ -47,7 +47,7 @@ import org.json.JSONObject
  * Historico inteiro, biblioteca inteira, memorias
  * salvas, caminho local e id nunca sao enviados.
  * Os provedores gratis podem registrar o prompt;
- * isso fica na politica do app.
+ * issó fica na politica do app.
  *
  * Orcamento do turno: 16s no maximo incluindo o
  * retry automatico de prompt curto girando os
@@ -55,9 +55,9 @@ import org.json.JSONObject
  * turno simples igual ao multi, build 10852).
  * Vazio/429/402/400/404 = falha daquele candidato,
  * com cooldown em memoria: 402 pausa o modelo
- * por 30min e o provedor so por 3min (nunca
+ * por 30min e o provedor só por 3min (nunca
  * pagar; irmao do mesmo provedor volta logo),
- * 429/403 pausam so o modelo respeitando
+ * 429/403 pausam só o modelo respeitando
  * Retry-After.
  * Se tudo falhar, devolve null com o motivo curto
  * nomeando os provedores em lastFailureReason,
@@ -85,7 +85,7 @@ object ReiKiloClient {
      * rapidos primeiro: nemotron lightning respondeu
      * bem em pt-BR ao vivo; kilo-auto/free e flint
      * devolveram 429 rapido no print 10800, entao
-     * entram como reserva na mesma corrida, nao como
+     * entram como reserva na mesma corrida, não como
      * porteiros do turno.
      */
     val MODELS: List<String> = listOf(
@@ -97,7 +97,7 @@ object ReiKiloClient {
 
     /** BlockRun gratis provado sem Authorization
      * (pesquisa 2026-12-27); reroute possivel do
-     * provedor nao muda a whitelist pedida. */
+     * provedor não muda a whitelist pedida. */
     val BLOCKRUN_MODELS: List<String> = listOf(
         "nvidia/nemotron-3.5-lightning",
         "poolside/laguna-xs-2.1",
@@ -107,7 +107,7 @@ object ReiKiloClient {
 
     /** OVHcloud gratis sem Authorization, limite
      * de 2/min/IP/modelo: rotaciona o modelo a
-     * cada corrida para nao bater sempre no mesmo. */
+     * cada corrida para não bater sempre no mesmo. */
     val OVH_MODELS: List<String> = listOf(
         "Mistral-Small-3.2-24B-Instruct-2506",
         "Meta-Llama-3_3-70B-Instruct",
@@ -118,7 +118,7 @@ object ReiKiloClient {
     )
 
     /** Candidato da corrida: provedor + endpoint +
-     * modelo + atraso de largada. So entra na rede
+     * modelo + atrasó de largada. So entra na rede
      * se estiver na whitelist gratuita. */
     data class Candidato(
         val provedor: String,
@@ -152,7 +152,7 @@ object ReiKiloClient {
 
     // OVH larga JUNTO com a frente (2026-12-28,
     // demora >30s em pergunta simples): esperar
-    // 2,5s pra terceira perna so somava latencia;
+    // 2,5s pra terceira perna só somava latencia;
     // a rotacao de modelo segura o limite
     // 2/min/IP/modelo do OVH.
     const val OVH_DELAY_MS = 0L
@@ -168,7 +168,7 @@ object ReiKiloClient {
      * (nano-omni) por ultimo; reserva tambem
      * larga na hora se a frente falhar. Primeiro
      * parcial valido vence e aparece na tela;
-     * perdedor cancelado nao registra cooldown.
+     * perdedor cancelado não registra cooldown.
      * No retry a frente gira sem repetir a mesma
      * largada.
      * Slot OVH: primeiro modelo livre da rotacao
@@ -195,7 +195,7 @@ object ReiKiloClient {
             ovhIndice, OVH_MODELS.size,
         )
         val ovhOrdenados = (0 until OVH_MODELS.size)
-            .map { passo ->
+            .map { passó ->
                 OVH_MODELS[
                     (inicioOvh + passo) %
                         OVH_MODELS.size
@@ -260,9 +260,9 @@ object ReiKiloClient {
     // Cooldown em memoria: 402 pausa SO o
     // modelo por 30min e nunca vira pagamento;
     // irmao do mesmo provedor segue na corrida.
-    // 429/403 pausam so o modelo respeitando
+    // 429/403 pausam só o modelo respeitando
     // Retry-After; timeout/erro descansam curto.
-    // Cancelado nao registra.
+    // Cancelado não registra.
     private val cooldownAteMs =
         ConcurrentHashMap<String, Long>()
     private val cooldownTipo =
@@ -279,8 +279,8 @@ object ReiKiloClient {
      * Tipo estruturado da falha (rodada 3, QA):
      * cooldown decide por codigo/tipo, nunca por
      * substring do motivo (detalhe de erro com
-     * "429" no texto nao vira limite, "cancel"
-     * dentro de outra palavra nao apaga cooldown).
+     * "429" no texto não vira limite, "cancel"
+     * dentro de outra palavra não apaga cooldown).
      * 302/403/5xx/rede tambem descansam.
      */
     enum class TipoFalha {
@@ -304,12 +304,12 @@ object ReiKiloClient {
     }
 
     /** Duracao do cooldown pelo tipo, ou null
-     * quando nao descansa (cancelado incluso). */
+     * quando não descansa (cancelado incluso). */
     fun duracaoCooldownMs(tipo: TipoFalha): Long? =
         when (tipo) {
             TipoFalha.CANCELADO,
             TipoFalha.SEM_CANDIDATO -> null
-            // 30min so no modelo que deu 402:
+            // 30min só no modelo que deu 402:
             // nunca vira pagamento e irmao do
             // mesmo provedor segue livre.
             TipoFalha.HTTP_402 -> 1_800_000L
@@ -331,7 +331,7 @@ object ReiKiloClient {
     /**
      * Retry-After puro e testavel: segundos ou
      * data HTTP (RFC 1123), clamp 5s..15min pra
-     * header absurdo nao pausar nem de menos nem
+     * header absurdo não pausar nem de menos nem
      * pra sempre. Ausente/invalido = null e o
      * chamador mantem o padrao do tipo (60s).
      */
@@ -367,7 +367,7 @@ object ReiKiloClient {
     ) {
         val base = duracaoCooldownMs(tipo)
             ?: return
-        // Retry-After so manda em 429/403 (limite
+        // Retry-After só manda em 429/403 (limite
         // com janela declarada). Em 402 header
         // curto nunca encurta os 30min do modelo.
         val duracao = if (
@@ -391,7 +391,7 @@ object ReiKiloClient {
                 chave, novoAte,
             ) { atual, novo -> maxOf(atual, novo) }
             // Tipo acompanha a pausa mais longa:
-            // falha curta depois nao apaga o tipo
+            // falha curta depois não apaga o tipo
             // do 402/429 vigente (o furo curto so
             // fura quem SO tem cooldown curto).
             if (novoAte >= atualAte) {
@@ -424,7 +424,7 @@ object ReiKiloClient {
      * cedo entre esses, com largada imediata —
      * mesmo que um candidato em limite libere
      * antes dele.
-     * Frente em cooldown nao atrasa a reserva
+     * Frente em cooldown não atrasa a reserva
      * (rodada 3, QA): os delays livres sao
      * rebaseados — o primeiro livre larga em 0 e
      * o escalonamento entre os livres fica.
@@ -464,7 +464,7 @@ object ReiKiloClient {
     }
 
     /** Whitelist gratuita inteira (12 modelos),
-     * nao so os 9 da corrida: inclui os 3 OVH
+     * não só os 9 da corrida: inclui os 3 OVH
      * fora do slot rotacionado. */
     private fun todosDaWhitelist(): List<Candidato> =
         MODELS.map {
@@ -485,8 +485,8 @@ object ReiKiloClient {
     /**
      * true se algum modelo da whitelist INTEIRA
      * pode ser tentado agora: livre de cooldown
-     * ou so com cooldown curto furavel (ver
-     * candidatosDisponiveis). false so quando
+     * ou só com cooldown curto furavel (ver
+     * candidatosDisponiveis). false só quando
      * todos estao em 402/429/403, no modelo ou
      * na pausa curta do provedor apos um 402.
      * Pra decidir se vale uma nova chamada sem
@@ -498,7 +498,7 @@ object ReiKiloClient {
         todosDaWhitelist(), agoraMs,
     ).isNotEmpty()
 
-    /** Reserva livre nao e descartada por
+    /** Reserva livre não e descartada por
      * configuracao: entra se larga dentro
      * do orcamento; falha/silencio acelera. */
     fun candidatosQueCabem(
@@ -518,9 +518,9 @@ object ReiKiloClient {
     /**
      * Decisao pura de encerramento da corrida
      * (B1/B7): devolve o motivo de encerrar ou
-     * null pra continuar. Sem progresso ate o
+     * null pra continuar. Sem progressó ate o
      * deadline do primeiro token libera o retry;
-     * vencedor travado nao espera o teto; todos
+     * vencedor travado não espera o teto; todos
      * os iniciados mortos e a proxima reserva sem
      * caber no restante encerra na hora.
      */
@@ -545,7 +545,7 @@ object ReiKiloClient {
                 iniciados >= total &&
                 decorrido >=
                 primeiroTokenDeadlineMs ->
-                "sem progresso no deadline"
+                "sem progressó no deadline"
             temVencedor &&
                 agoraMs - ultimoProgressoMs >=
                 TRAVA_STREAM_MS ->
@@ -557,7 +557,7 @@ object ReiKiloClient {
     /**
      * Cabecalhos de toda chamada: nunca
      * Authorization, nunca X-PAYMENT — os tres
-     * provedores sao usados so no modo gratis
+     * provedores sao usados só no modo gratis
      * sem conta/chave.
      */
     fun cabecalhos(
@@ -569,18 +569,113 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você: você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan sem apagar a apresentação; ajuda só com anime: biblioteca, player local, catálogo e recomendações. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, com empatia e humor leve, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido da pergunta: “é bom?” → “É bom, sim...”; “vale a pena?” → “Vale a pena, sim...”, sem trocar o sentido. Negativo suavizado, com lado bom. Factual: dado confirmado primeiro, contexto curto depois, 1 a 2 frases, frase completa e natural. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Sugestão só se útil e nova. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você: você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan sem apagar a apresentação; ajuda só com anime: biblioteca, player local, catálogo e recomendações. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, com empatia e humor leve, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix é Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido da pergunta: “é bom?” → “É bom, sim...”; “vale a pena?” → “Vale a pena, sim...”, sem trocar o sentido. Negativo suavizado, com lado bom. Factual: dado confirmado primeiro, contexto curto depois, 1 a 2 frases, frase completa e natural. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Sugestão só se útil e nova. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
     const val SYSTEM_PROMPT_CURTO: String =
         SYSTEM_PROMPT
 
-    /** Sistema unico para qualquer pergunta. */
+    /**
+     * Ficha de verdades do Rei/ReiAnix, so
+     * anexada quando a pergunta e sobre o
+     * Rei, o app, capacidade ou ajuda do
+     * app: pergunta de anime geral segue
+     * com o sistema puro, sem pesó extra.
+     * Fatos conferidos no README, recursos
+     * de idioma (30 pastas values-* de
+     * idioma, ReiAnixAppLocales) e codigo
+     * do app/Rei. Nao e atalho local: quem
+     * responde continua sendo o modelo.
+     */
+    const val FICHA_REI_REIANIX: String =
+        "Ficha de verdades Rei/ReiAnix " +
+            "(sobre o app, use só isto; sem " +
+            "confirmação, admita): ReiAnix é " +
+            "um app Android nativo de " +
+            "biblioteca e player local de " +
+            "anime: organiza e reproduz " +
+            "vídeos que já estão no aparelho; " +
+            "não é streaming, não tem " +
+            "catálogo online de episódios, " +
+            "não baixa episódios nem " +
+            "legendas. Tradução do " +
+            "aplicativo: 30 idiomas. " +
+            "Metadados e capas vêm " +
+            "principalmente do AniList, com " +
+            "Kitsu complementar. Tem " +
+            "favoritos/Minha Lista, " +
+            "histórico, continuar assistindo, " +
+            "busca na biblioteca local, " +
+            "legendas embutidas ou locais, " +
+            "temas claro/escuro e transmitir " +
+            "o arquivo local pra TV na rede " +
+            "local. Player: retomada de " +
+            "progresso, velocidade de 0,5x a " +
+            "2x, autoplay do próximo episódio " +
+            "e timer de sono. Rei: mascote e " +
+            "assistente virtual criado pela " +
+            "equipe do Reinan; recomenda, " +
+            "opina, explica anime e consulta " +
+            "biblioteca e catálogo; só " +
+            "executa favoritar/desfavoritar " +
+            "da biblioteca e guardar/esquecer " +
+            "memória com confirmação da " +
+            "pessoa; não assiste junto, não " +
+            "fala em voz alta, não notifica " +
+            "nem sincroniza memória entre " +
+            "celulares. Não tem jogos, " +
+            "livros, pedidos nem compras."
+
+    /** Pergunta sobre Rei/ReiAnix/capacidade
+     * /ajuda do app: recebe a ficha. Anime
+     * geral não recebe, pra não pesar. */
+    fun perguntaSobreReiAnix(
+        question: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            question?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        return listOf(
+            "reianix", "quem e voce",
+            "quem criou", "quem fez voce",
+            "quem e o rei", "seu nome",
+            "se apresenta", "me apresenta",
+            "o que voce faz",
+            "o que voce consegue",
+            "o que voce pode",
+            "o que voce sabe fazer",
+            "voce consegue", "voce pode",
+            "suas funcoes", "suas capacidades",
+            "pra que serve", "para que serve",
+            "quantos idiomas",
+            "idiomas do app",
+            "idiomas no aplicativo",
+            "traducao do app",
+            "traducao no aplicativo",
+            "como funciona o app",
+            "o app tem", "o app faz",
+            "funcoes do app",
+        ).any { it in q }
+    }
+
+    /** Sistema unico; pergunta sobre
+     * Rei/ReiAnix leva a ficha de verdades
+     * junto, o resto vai puro e rapido. */
     fun sistemaParaPergunta(
         question: String,
         sistemaCurto: Boolean = false,
-    ): String = SYSTEM_PROMPT
+    ): String =
+        if (perguntaSobreReiAnix(question)) {
+            SYSTEM_PROMPT + "\n" +
+                FICHA_REI_REIANIX
+        } else {
+            SYSTEM_PROMPT
+        }
 
     /** Teto da corrida e o teto da pergunta:
      * factual 450, padrao 650, explicacao
@@ -630,12 +725,12 @@ object ReiKiloClient {
         minOf(FIRST_RACE_MS, orcamentoMs * 55 / 100)
 
     // Largada escalonada: modelo seguinte entra 2s
-    // depois se o anterior ainda nao respondeu.
+    // depois se o anterior ainda não respondeu.
     const val HEDGE_MS = 2_000L
 
     /**
      * Motivo exato da ultima falha total (sem dado
-     * pessoal), para o Rei nao cair num "tenta de
+     * pessoal), para o Rei não cair num "tenta de
      * novo" generico. Limpo a cada sucesso.
      */
     @Volatile
@@ -651,12 +746,12 @@ object ReiKiloClient {
      * pesquisa nas fontes roda em paralelo: a
      * corrida do Kilo comeca com a conexao quente
      * em vez de pagar o handshake no turno. Nao
-     * manda pergunta, nao gasta cota de modelo.
+     * manda pergunta, não gasta cota de modelo.
      */
     private val ultimoWarmUpMs = AtomicLong(0L)
 
     /** Throttle do warmup: no maximo uma vez por
-     * minuto, turno atras de turno nao martela os
+     * minuto, turno atras de turno não martela os
      * hosts com HEAD. */
     fun deveAquecer(
         agoraMs: Long,
@@ -671,7 +766,7 @@ object ReiKiloClient {
         ultimoWarmUpMs.set(agora)
         // Os 3 hosts em paralelo: Kilo, BlockRun
         // e OVHcloud com DNS/TLS quente. Sem seguir
-        // redirect (B10): warmup nao vira navegacao.
+        // redirect (B10): warmup não vira navegacao.
         listOf(
             "https://ai-gateway.kilo.ai/",
             "https://blockrun.ai/",
@@ -830,9 +925,9 @@ object ReiKiloClient {
             lastFailureReason = null
             return primeira.texto
         }
-        // Parcial truncado nao e vitoria (B9): fica
+        // Parcial truncado não e vitoria (B9): fica
         // de reserva e o retry curto tenta primeiro;
-        // so se o retry falhar o parcial >= 40 sai,
+        // só se o retry falhar o parcial >= 40 sai,
         // cortado na ultima frase completa.
         val reserva =
             reservaParcialValida(primeira.texto, pergunta = clean)
@@ -874,7 +969,7 @@ object ReiKiloClient {
         val segunda = corrida(
             candidatosRetry,
             promptCurto(clean),
-            SYSTEM_PROMPT_CURTO,
+            sistemaParaPergunta(clean, true),
             maxTokens = tetoTokensCorrida(clean),
             budgetMs = restante,
             tentados = tentados,
@@ -886,7 +981,7 @@ object ReiKiloClient {
             return segunda.texto
         }
         // Truncado do retry tambem revalida
-        // (ingles/meio frase nao sai); invalido
+        // (ingles/meio frase não sai); invalido
         // cai na reserva da primeira corrida.
         val reservaSegunda =
             reservaParcialValida(segunda.texto, pergunta = clean)
@@ -927,13 +1022,13 @@ object ReiKiloClient {
      * fim. Mesma corrida com largada escalonada e
      * reserva largando na falha da frente (B7); o
      * primeiro parcial sanitizado de verdade vence
-     * (lixo/think/ingles obvio nao vence, B1/B9) e
+     * (lixo/think/ingles obvio não vence, B1/B9) e
      * os outros sao cancelados. Fim sempre sai no
      * finally, inclusive cancelado no delay.
-     * Deadline sem progresso libera o retry curto;
+     * Deadline sem progressó libera o retry curto;
      * vencedor que morre curto (<40) ou trava sem
-     * progresso nao espera o teto de 16s. Parcial
-     * truncado >= 40 so sai depois do retry falhar,
+     * progressó não espera o teto de 16s. Parcial
+     * truncado >= 40 só sai depois do retry falhar,
      * cortado na ultima frase completa (B9).
      */
     suspend fun askStreaming(
@@ -1051,7 +1146,7 @@ object ReiKiloClient {
                     // Fim em finally inclusive
                     // cancelado no delay (B1): a
                     // corrida nunca espera quem ja
-                    // morreu. Cancelado nao registra
+                    // morreu. Cancelado não registra
                     // cooldown nem acelera reserva.
                     val resultado = fim ?: Tentativa(
                         candidato,
@@ -1109,7 +1204,7 @@ object ReiKiloClient {
                             // aparecem: candidato
                             // descartado, proximo larga.
                             // Se era o vencedor, morre e
-                            // o retry chama nao tentado.
+                            // o retry chama não tentado.
                             val vazou =
                                 vazamentoMeta(
                                     evento.texto,
@@ -1379,7 +1474,7 @@ object ReiKiloClient {
         // mao: entrega o parcial cortado na
         // ultima frase completa, sem somar retry
         // por cima da espera (QA: deadline
-        // entregar parcial). Retry so quando nao
+        // entregar parcial). Retry só quando nao
         // ha parcial aproveitavel.
         val reservaPronta =
             reservaParcialValida(reservaParcial, pergunta = clean)
@@ -1401,7 +1496,7 @@ object ReiKiloClient {
                 it == "deadline" ||
                     it == "vencedor travou" ||
                     it ==
-                    "sem progresso no deadline"
+                    "sem progressó no deadline"
             }
         ) {
             lastFailureReason = null
@@ -1409,7 +1504,7 @@ object ReiKiloClient {
         }
         // Retry sem streaming, prompt curto, dentro
         // do orcamento que sobrou. Parcial truncado
-        // so sai se o retry falhar (B9).
+        // só sai se o retry falhar (B9).
         val restante = orcamentoMs -
             (System.currentTimeMillis() - inicio)
         if (restante < 1_000L) {
@@ -1452,7 +1547,7 @@ object ReiKiloClient {
         val retry = corrida(
             candidatosRetry,
             promptCurto(clean),
-            SYSTEM_PROMPT_CURTO,
+            sistemaParaPergunta(clean, true),
             maxTokens = tetoTokensCorrida(clean),
             budgetMs = restante,
             tentados = ConcurrentHashMap
@@ -1518,12 +1613,12 @@ object ReiKiloClient {
         try {
             connection.requestMethod = "POST"
             // Sem seguir redirect (B10): 3xx e falha
-            // do candidato, nao navegacao pra outro
+            // do candidato, não navegacao pra outro
             // host com o prompt.
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 5_000
             // Entre chunks: modelo que trava no meio
-            // nao segura o turno.
+            // não segura o turno.
             connection.readTimeout = 10_000
             connection.doOutput = true
             cabecalhos(stream = true).forEach {
@@ -1541,7 +1636,7 @@ object ReiKiloClient {
             // Retry-After do 429/403 manda na pausa
             // do modelo; sem header, padrao 60s.
             // Lido tambem no 200 pra erro dentro do
-            // SSE com header nao perder a janela.
+            // SSE com header não perder a janela.
             val retryAfterMs = parseRetryAfterMs(
                 connection.getHeaderField(
                     "Retry-After",
@@ -1672,7 +1767,7 @@ object ReiKiloClient {
                 )
             }
             // Ultimo parcial sempre entregue pra tela
-            // nao ficar atras do texto final.
+            // não ficar atras do texto final.
             if (acumulado.isNotEmpty()) {
                 runCatching {
                     onPartial(acumulado.toString())
@@ -1740,7 +1835,7 @@ object ReiKiloClient {
     /**
      * Delta de uma linha SSE "data: {...}": so
      * delta.content String conta (B10: content
-     * array/objeto nao vira texto). reasoning_content
+     * array/objeto não vira texto). reasoning_content
      * (BlockRun/OVH mandam antes) e ignorado —
      * raciocinio nunca vira vitoria nem tela.
      */
@@ -1835,7 +1930,7 @@ object ReiKiloClient {
     private fun registrarFalha(motivo: String) {
         lastFailureReason = motivo.takeIf {
             it.isNotBlank()
-        } ?: "os provedores gratuitos nao responderam"
+        } ?: "os provedores gratuitos não responderam"
         lastFailureAtMs = System.currentTimeMillis()
         Log.i("ReiKilo", "falha total: $lastFailureReason")
     }
@@ -1843,7 +1938,7 @@ object ReiKiloClient {
     /**
      * Corrida dos provedores: largada escalonada por
      * candidato, reserva largando na falha da frente
-     * (B7), delay que nao cabe no orcamento
+     * (B7), delay que não cabe no orcamento
      * descartado, primeira resposta completa boa
      * vence e volta na hora. Parcial truncado fica
      * de reserva enquanto a corrida procura um
@@ -2114,7 +2209,7 @@ object ReiKiloClient {
                     "wikipedia" in l ||
                     "wikidata" in l ||
                     Regex(
-                        "\\bso (anilist|kitsu)\\b|" +
+                        "\\bsó (anilist|kitsu)\\b|" +
                             "\\b(somente|apenas) " +
                             "(anilist|kitsu)\\b|" +
                             "\\b(anilist|kitsu) " +
@@ -2143,7 +2238,7 @@ object ReiKiloClient {
                 ).containsMatchIn(l) ||
                     Regex(
                         "\\b(sem violencia|sem spoiler|" +
-                            "nao quero|" +
+                            "não quero|" +
                             "nada de violencia|" +
                             "evitar violencia)\\b",
                     ).containsMatchIn(l) -> "restricoes"
@@ -2168,7 +2263,7 @@ object ReiKiloClient {
         )
         // Teto menos marcador e quebras entre
         // secoes; reserva minima pras secoes
-        // seguintes nao sumirem.
+        // seguintes não sumirem.
         val orcamento = teto - marcador.length -
             secoes.size
         val alocacoes = MutableList(secoes.size) { 0 }
@@ -2270,7 +2365,7 @@ object ReiKiloClient {
         val connection = URL(candidato.endpoint)
             .openConnection() as HttpURLConnection
         // Cancelar o perdedor da corrida desconecta
-        // de verdade; sem isso a leitura bloqueante
+        // de verdade; sem issó a leitura bloqueante
         // segura a thread ate o readTimeout.
         val registro = currentCoroutineContext().job
             .invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
@@ -2301,7 +2396,7 @@ object ReiKiloClient {
             // Retry-After do 429/403 manda na pausa
             // do modelo; sem header, padrao 60s.
             // Lido tambem no 200 pra erro no corpo
-            // com header nao perder a janela.
+            // com header não perder a janela.
             val retryAfterMs = parseRetryAfterMs(
                 connection.getHeaderField(
                     "Retry-After",
@@ -2432,7 +2527,7 @@ object ReiKiloClient {
             .put("model", model)
             .put("messages", messages)
             // Factual simples esfria (0.2/0.8)
-            // pra nao inventar dado; o resto
+            // pra não inventar dado; o resto
             // mantem a voz natural (0.8/0.9).
             .put(
                 "temperature",
@@ -2470,7 +2565,7 @@ object ReiKiloClient {
 
     /**
      * Extrai o texto da resposta com motivo (B8/B9/
-     * B10): erro no corpo 200, content nao String,
+     * B10): erro no corpo 200, content não String,
      * vazio/nulo e lixo/think/ingles obvio sao
      * falha do modelo; finish_reason=length e JSON
      * cortado sao parcial truncado (reserva, nunca
@@ -2523,7 +2618,7 @@ object ReiKiloClient {
                 if (content !is String) {
                     return ResultadoParse(
                         null,
-                        "content nao textual",
+                        "content não textual",
                         completo = false,
                         tipo = TipoFalha.NAO_TEXTUAL,
                     )
@@ -2604,7 +2699,7 @@ object ReiKiloClient {
     /**
      * Content de JSON truncado: acha "content":"..."
      * e le a string ate onde chegou, desescapando.
-     * Parcial curto demais nao vira resposta.
+     * Parcial curto demais não vira resposta.
      */
     fun extrairContentParcial(body: String): String? {
         val marca = body.indexOf("\"content\"")
@@ -2664,7 +2759,7 @@ object ReiKiloClient {
         "should", "i",
     )
     // Sem palavras ambiguas com o ingles
-    // ("do", "no", "a"): elas nao provam portugues.
+    // ("do", "no", "a"): elas não provam portugues.
     private val palavrasPortugues = setOf(
         "de", "que", "para", "com",
         "voce", "você", "um", "uma", "nao", "não",
@@ -2685,7 +2780,7 @@ object ReiKiloClient {
 
     /** Sinal de portugues: palavra-funcao ou
      * acento tipico. Titulo estrangeiro sozinho
-     * nao prova idioma nenhum. */
+     * não prova idioma nenhum. */
     fun sinalPortugues(texto: String): Boolean {
         if (texto.any { it in "ãõçáéíóúâêôà" }) {
             return true
@@ -2699,7 +2794,7 @@ object ReiKiloClient {
      * curto — 3+ palavras-funcao do ingles e
      * nenhum sinal de portugues ja reprova, sem
      * esperar 60 chars. Titulo em ingles dentro
-     * de resposta em portugues nao dispara
+     * de resposta em portugues não dispara
      * porque o portugues esta presente. */
     fun inglesObvio(texto: String): Boolean {
         val palavras = palavrasDe(texto)
@@ -2730,7 +2825,7 @@ object ReiKiloClient {
                     "\\(?(?:first|second|third) sentence" +
                     "\\s*[:.)]|that'?s (?:two|three|\\d+)" +
                     " sentences|need to ensure|" +
-                    "also need to|we need to wrap|" +
+                    "alsó need to|we need to wrap|" +
                     "need to wrap it in|the instruction\\s*:|" +
                     "wait,? that repeats|" +
                     "actually,? the title is|" +
@@ -2770,12 +2865,12 @@ object ReiKiloClient {
      * confirmada sobre o Rei/ReiAnix:
      * biblioteca e player local de anime,
      * catalogo e recomendacoes. Afirmar
-     * funcao que o app nao tem descarta o
+     * funcao que o app não tem descarta o
      * candidato e o proximo modelo
      * responde, igual ao vazamento.
      * Conversa geral sobre jogo/livro sem
-     * atribuir ao Rei/ReiAnix nao e
-     * bloqueada, e negacao ("nao e
+     * atribuir ao Rei/ReiAnix não e
+     * bloqueada, e negacao ("não e
      * streaming") e a verdade. */
     fun capacidadeFalsaReiAnix(
         pergunta: String?,
@@ -2785,13 +2880,60 @@ object ReiKiloClient {
             texto.orEmpty(),
         )
         if (t.isBlank()) return false
+        // Fato da ficha: traducao do app tem
+        // 30 idiomas. Numero diferente, ou
+        // "não tenho essa informacao" sobre
+        // idiomas do ReiAnix, descarta e o
+        // proximo modelo responde.
+        val qIdiomas = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val perguntaIdiomas =
+            ("idioma" in qIdiomas ||
+                "traducao" in qIdiomas) &&
+                perguntaSobreReiAnix(pergunta)
+        if (perguntaIdiomas) {
+            val numeros = mapOf(
+                "um" to 1, "dois" to 2,
+                "tres" to 3, "quatro" to 4,
+                "cinco" to 5, "seis" to 6,
+                "sete" to 7, "oito" to 8,
+                "nove" to 9, "dez" to 10,
+                "quinze" to 15, "vinte" to 20,
+                "trinta" to 30,
+                "quarenta" to 40,
+                "cinquenta" to 50,
+            )
+            val dito = Regex(
+                "\\b(\\d{1,3}|" +
+                    numeros.keys.joinToString("|") +
+                    ")\\s+(idiomas?|linguas?)\\b",
+            ).find(t)?.groupValues?.get(1)
+            val valor = dito?.toIntOrNull()
+                ?: dito?.let { numeros[it] }
+            if (valor != null && valor != 30) {
+                return true
+            }
+            if (valor == null && listOf(
+                    "não tenho essa informacao",
+                    "não tenho informacao",
+                    "não sei quantos",
+                    "não disponho de dados",
+                    "prefiro não inventar um " +
+                        "numero",
+                ).any { it in t }
+            ) return true
+        }
         val termos = listOf(
             "jogos?", "jogar", "games?",
             "livros?", "pedidos?",
             "encomendas?", "compras?",
             "(?:uma )?plataforma" +
                 "(?: de| para| online)?",
-            "streaming", "catalogo online",
+            "streaming", "catálogo online",
             "baix\\w+ episodios?",
             "download de episodios?",
         )
@@ -2811,7 +2953,7 @@ object ReiKiloClient {
                             "nada de)\\b[^.!?]*$",
                     ).containsMatchIn(antes)
                 }
-        val termoFalso = termos.firstOrNull {
+        val termoFalsó = termos.firstOrNull {
             afirmado(it)
         } ?: return false
         val q = ReiRespostaCurta.norm(
@@ -2821,7 +2963,7 @@ object ReiKiloClient {
             }.orEmpty(),
         )
         // Usuario pediu o tema: conversa
-        // geral vale; so nao vale atribuir
+        // geral vale; só não vale atribuir
         // a funcao ao ReiAnix.
         val usuarioPediuTema = termos.any {
             Regex("\\b$it\\b")
@@ -2836,7 +2978,7 @@ object ReiKiloClient {
         if (funcaoReiAnix) return true
         if (usuarioPediuTema) return false
         // Auto-identificacao: fala de quem o
-        // Rei e nao pode inventar escopo.
+        // Rei e não pode inventar escopo.
         val autoIdentidade =
             "mascote" in t ||
                 "assistente virtual" in t ||
@@ -2862,7 +3004,7 @@ object ReiKiloClient {
         ).any { it in q }
         if (perguntaSobreRei) return true
         // Afirmacao direta de funcao do Rei:
-        // "posso ajudar com jogos".
+        // "possó ajudar com jogos".
         return Regex(
             "\\b(posso|consigo|ajudo|" +
                 "ajudar|ofereco|permito)\\b" +
@@ -2878,7 +3020,7 @@ object ReiKiloClient {
         texto: String,
     ): String {
         var t = texto
-        // Clausula meta no fim/meio: sai so ela.
+        // Clausula meta no fim/meio: sai só ela.
         t = t.replace(
             Regex(
                 "(?i)\\s*\\(?\\b(ensure no markdown|" +
@@ -2898,7 +3040,7 @@ object ReiKiloClient {
             "",
         )
         // Copia entre aspas + mesma resposta fora
-        // das aspas: as aspas nao sao fala do Rei.
+        // das aspas: as aspas não sao fala do Rei.
         if (t.trimStart().firstOrNull() in
             listOf('"', '\u201c')
         ) {
@@ -2991,10 +3133,10 @@ object ReiKiloClient {
 
     /** Parcial que pode vencer a corrida de
      * streaming (rodada 3, Rei/QA): ingles curto
-     * nao vence. Ou tem sinal de portugues, ou
+     * não vence. Ou tem sinal de portugues, ou
      * ja cresceu o bastante (>= 80) e continua
      * sem ingles obvio — titulo solto no comeco
-     * nao trava a corrida nem entrega ingles. */
+     * não trava a corrida nem entrega ingles. */
     fun parcialValido(
         texto: String?,
         pergunta: String? = null,
@@ -3004,17 +3146,17 @@ object ReiKiloClient {
             limpo.count { it.isLetter() } < 5 ||
             !textoFinalValido(limpo, pergunta)
         ) return false
-        // Tamanho nao prova idioma: planejamento
-        // longo em ingles nao vence (print 10941).
+        // Tamanho não prova idioma: planejamento
+        // longo em ingles não vence (print 10941).
         return sinalPortugues(limpo)
     }
 
     /**
      * Reserva parcial revalidada (rodada 3):
-     * so sai depois do retry falhar, cortada na
+     * só sai depois do retry falhar, cortada na
      * ultima frase completa, com tamanho de
      * verdade e textoFinalValido de novo —
-     * parcial em ingles nao vira resposta final
+     * parcial em ingles não vira resposta final
      * pela porta da reserva. Sem frase completa,
      * null (nunca meio frase).
      */
@@ -3042,7 +3184,7 @@ object ReiKiloClient {
      * meio da frase (rodada 3, QA): volta pra
      * ultima frase completa; sem frase completa
      * nenhuma, null em vez de meio frase. Corte
-     * so por teto volta pra frase completa ou
+     * só por teto volta pra frase completa ou
      * corta na palavra com reticencias.
      */
     fun sanitize(
