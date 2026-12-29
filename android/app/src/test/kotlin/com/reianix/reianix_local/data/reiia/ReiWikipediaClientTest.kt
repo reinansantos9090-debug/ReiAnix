@@ -86,4 +86,140 @@ class ReiWikipediaClientTest {
             texto,
         )
     }
+
+    @Test
+    fun wikidataClaimsAutorEDataReais() {
+        val body = """
+            {"entities":{"Q1":{
+              "labels":{"pt":{"value":"Witch Hat Atelier"}},
+              "descriptions":{"pt":{
+                "value":"série de mangá japonesa"}},
+              "claims":{
+                "P50":[
+                  {"rank":"normal","mainsnak":{
+                    "snaktype":"value","datavalue":{
+                      "value":{"id":"Q2"}}}},
+                  {"rank":"deprecated","mainsnak":{
+                    "snaktype":"value","datavalue":{
+                      "value":{"id":"Q3"}}}}],
+                "P170":[
+                  {"rank":"normal","mainsnak":{
+                    "snaktype":"value","datavalue":{
+                      "value":{"id":"Q2"}}}}],
+                "P577":[
+                  {"rank":"normal","mainsnak":{
+                    "snaktype":"value","datavalue":{
+                      "value":{
+                        "time":"+2017-00-00T00:00:00Z",
+                        "precision":9}}}},
+                  {"rank":"normal","mainsnak":{
+                    "snaktype":"value","datavalue":{
+                      "value":{
+                        "time":"+2016-07-22T00:00:00Z",
+                        "precision":11}}}}],
+                "P571":[
+                  {"rank":"normal","mainsnak":{
+                    "snaktype":"value","datavalue":{
+                      "value":{
+                        "time":"+2016-00-00T00:00:00Z",
+                        "precision":9}}}}]}}}}
+        """.trimIndent()
+        assertEquals(
+            listOf("Q2"),
+            ReiWikipediaClient.wikidataClaimIds(body, "Q1"),
+        )
+        val texto = ReiWikipediaClient
+            .parseWikidataEntity(
+                body, "Q1",
+                mapOf(
+                    "Q2" to "Kamome Shirahama",
+                    "Q3" to "Autor Errado",
+                ),
+            )!!
+        assertTrue(texto.contains(
+            "Autor: Kamome Shirahama",
+        ))
+        assertTrue(!texto.contains("Autor Errado"))
+        assertTrue(!texto.contains("Criador:"))
+        assertTrue(texto.contains(
+            "Publicado em 22/07/2016",
+        ))
+        assertTrue(texto.contains("Início em 2016"))
+    }
+
+    @Test
+    fun wikidataNaoPegaPrimeiraEntidadeErrada() {
+        val busca = """
+            {"search":[
+              {"id":"Q10","label":"Berserk",
+               "description":"página de desambiguação"},
+              {"id":"Q11","label":"Berserk",
+               "description":"série de mangá japonesa"}]}
+        """.trimIndent()
+        val entidades = """
+            {"entities":{
+              "Q10":{"labels":{"pt":{"value":"Berserk"}},
+                     "descriptions":{"pt":{
+                       "value":"desambiguação"}}},
+              "Q11":{"labels":{"pt":{"value":"Berserk"}},
+                     "descriptions":{"pt":{
+                       "value":"série de mangá"}},
+                     "sitelinks":{"ptwiki":{
+                       "title":"Berserk (mangá)"}},
+                     "claims":{"P50":[
+                       {"rank":"normal","mainsnak":{
+                         "snaktype":"value","datavalue":{
+                           "value":{"id":"Q12"}}}}]}}}}
+        """.trimIndent()
+        assertEquals(
+            listOf("Q11"),
+            ReiWikipediaClient.parseWikidataIds(
+                busca, "berserk",
+            ),
+        )
+        assertEquals(
+            "Q11",
+            ReiWikipediaClient.selecionarWikidata(
+                busca, entidades, "berserk",
+            ),
+        )
+        // Empate exato sem diferenciador: null,
+        // nunca a primeira.
+        val buscaAmbigua = """
+            {"search":[
+              {"id":"Q20","label":"Mercury",
+               "description":"planeta"},
+              {"id":"Q21","label":"Mercury",
+               "description":"elemento químico"}]}
+        """.trimIndent()
+        assertNull(
+            ReiWikipediaClient.parseWikidata(
+                buscaAmbigua, "mercury",
+            ),
+        )
+    }
+
+    @Test
+    fun wikipediaBuscaPontuaENaoPegaPrimeiro() {
+        val body = """
+            {"query":{"search":[
+              {"title":"Lista de capítulos de Berserk",
+               "snippet":"capítulos do mangá Berserk"},
+              {"title":"Berserk (mangá)",
+               "snippet":"série de mangá japonesa"}]}}
+        """.trimIndent()
+        assertEquals(
+            "Berserk (mangá)",
+            ReiWikipediaClient.parseWikipediaSearch(
+                body, "berserk",
+            ),
+        )
+        assertNull(
+            ReiWikipediaClient.parseWikipedia(
+                """{"type":"standard","title":"Outra",
+                    "extract":"Texto sem relação."}""",
+                "berserk",
+            ),
+        )
+    }
 }

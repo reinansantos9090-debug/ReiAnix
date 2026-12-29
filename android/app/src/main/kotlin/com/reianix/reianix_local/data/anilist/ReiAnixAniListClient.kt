@@ -117,6 +117,10 @@ class ReiAnixAniListClient(
         extraGenres: List<String> = emptyList(),
         excludedFormats: List<String> = emptyList(),
         page: Int = 1,
+        // Grupo 3 D: genero evitado filtra
+        // na consulta (genre_not_in), nao so
+        // no pos-filtro do pool.
+        avoidGenres: List<String> = emptyList(),
     ): AniListResult<List<AniListAnime>> {
         require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
         require(page in 1..20) { "AniList page out of range." }
@@ -124,11 +128,11 @@ class ReiAnixAniListClient(
         require(popularityLesser == null || popularityLesser > 0) { "Popularity cap out of range." }
         require(popularityGreater == null || popularityGreater >= 0) { "Popularity floor out of range." }
         val gql = """
-            query DiscoverAnime(${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String], ${'$'}excludedFormats: [MediaFormat]) {
+            query DiscoverAnime(${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}avoidGenres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String], ${'$'}excludedFormats: [MediaFormat]) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
                 media(type: ANIME, isAdult: false, format_not_in: ${'$'}excludedFormats,
                       status_not: NOT_YET_RELEASED,
-                      genre_in: ${'$'}genres, tag_in: ${'$'}tags,
+                      genre_in: ${'$'}genres, genre_not_in: ${'$'}avoidGenres, tag_in: ${'$'}tags,
                       tag_not_in: ${'$'}avoidTags,
                       episodes_lesser: ${'$'}episodesLesser,
                       popularity_lesser: ${'$'}popularityLesser,
@@ -158,6 +162,14 @@ class ReiAnixAniListClient(
             ?.let { variables.put("tags", JSONArray(it)) }
         avoidTags.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
             ?.let { variables.put("avoidTags", JSONArray(it)) }
+        avoidGenres.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct().takeIf { it.isNotEmpty() }
+            ?.let {
+                variables.put(
+                    "avoidGenres", JSONArray(it),
+                )
+            }
         return execute(gql, variables) { data ->
             val media = data.objectOrNull("Page")?.arrayOrNull("media")
                 ?: return@execute AniListResult.Failure(

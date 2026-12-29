@@ -38,6 +38,9 @@ object ReiShikimoriCover {
     data class CapaShikimori(
         val url: String,
         val ratingNaoAdultoConfirmado: Boolean,
+        // Cadeia completa (Grupo 3 E):
+        // original antes do preview.
+        val urls: List<String> = listOf(url),
     )
 
     private const val INTERVALO_MS = 220L
@@ -76,6 +79,11 @@ object ReiShikimoriCover {
         val arr = runCatching {
             JSONArray(json)
         }.getOrNull() ?: return null
+        data class Candidato(
+            val anoItem: Int?,
+            val capa: CapaShikimori,
+        )
+        val candidatos = mutableListOf<Candidato>()
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i)
                 ?: continue
@@ -104,36 +112,58 @@ object ReiShikimoriCover {
             val image =
                 item.optJSONObject("image")
                     ?: continue
-            val preview =
-                image.optString("preview")
-            val original =
-                image.optString("original")
-            val caminho = preview
-                .takeIf { it.isNotBlank() }
-                ?: original.takeIf {
-                    it.isNotBlank()
-                } ?: continue
-            val url = if (
-                caminho.startsWith("https://")
-            ) {
-                caminho
-            } else {
-                "https://shikimori.one" +
-                    if (caminho.startsWith("/")) {
-                        caminho
-                    } else {
-                        "/$caminho"
-                    }
+            // Original antes do preview
+            // (Grupo 3 E): cadeia completa,
+            // nunca so a miniatura.
+            fun absoluta(caminho: String): String? {
+                val c = caminho.trim()
+                if (c.isBlank()) return null
+                return if (
+                    c.startsWith("https://")
+                ) {
+                    c
+                } else {
+                    "https://shikimori.one" +
+                        if (c.startsWith("/")) {
+                            c
+                        } else {
+                            "/$c"
+                        }
+                }
             }
-            return CapaShikimori(
-                url = url,
-                ratingNaoAdultoConfirmado =
-                    rating in setOf(
-                        "g", "pg", "pg_13", "r",
-                    ),
+            val urls = listOfNotNull(
+                absoluta(
+                    image.optString("original"),
+                ),
+                absoluta(
+                    image.optString("preview"),
+                ),
+            ).distinct()
+            if (urls.isEmpty()) continue
+            candidatos += Candidato(
+                anoItem,
+                CapaShikimori(
+                    url = urls.first(),
+                    ratingNaoAdultoConfirmado =
+                        rating in setOf(
+                            "g", "pg", "pg_13", "r",
+                        ),
+                    urls = urls,
+                ),
             )
         }
-        return null
+        if (candidatos.isEmpty()) return null
+        // Ambiguidade de ano (Grupo 3 E):
+        // mesmo titulo exato em anos
+        // diferentes e busca sem ano =
+        // null, nunca capa da obra errada.
+        if (ano == null &&
+            candidatos.mapNotNull { it.anoItem }
+                .distinct().size > 1
+        ) return null
+        return candidatos.firstOrNull {
+            ano != null && it.anoItem == ano
+        }?.capa ?: candidatos.first().capa
     }
 
     suspend fun capa(

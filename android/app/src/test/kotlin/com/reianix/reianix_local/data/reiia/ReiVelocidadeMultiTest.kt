@@ -86,7 +86,7 @@ class ReiVelocidadeMultiTest {
         assertTrue(r.text.contains("8."))
         assertTrue(
             prompts.single().contains(
-                "2 a 4 frases",
+                "1 a 2 frases",
             ),
         )
     }
@@ -134,9 +134,11 @@ class ReiVelocidadeMultiTest {
              "original":
              "/system/animes/original/2.jpg"}}
         ]"""
+        // Cadeia completa: original antes
+        // do preview, titulo exato e ano.
         assertEquals(
             "https://shikimori.one" +
-                "/system/animes/preview/2.jpg",
+                "/system/animes/original/2.jpg",
             ReiShikimoriCover.capaDoJson(
                 json, "Horimiya", 2021,
             ),

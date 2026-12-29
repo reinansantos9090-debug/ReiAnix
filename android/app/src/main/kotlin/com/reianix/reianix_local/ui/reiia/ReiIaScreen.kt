@@ -133,7 +133,12 @@ import com.reianix.reianix_local.data.reiia.ReiIaPersonality
 import com.reianix.reianix_local.data.reiia.ReiConversationContext
 import com.reianix.reianix_local.data.reiia.ReiIaSession
 import com.reianix.reianix_local.data.reiia.ReiFontes
-import com.reianix.reianix_local.data.reiia.ehPlaceholderReiResolvivel
+import com.reianix.reianix_local.data.reiia.ehCardReiSemIdentidade
+import com.reianix.reianix_local.data.reiia.reiApoioSeguro
+import com.reianix.reianix_local.data.reiia.reiMensagemResgate
+import com.reianix.reianix_local.data.reiia.reiPatchCardsMensagem
+import com.reianix.reianix_local.data.reiia.ReiIaReply
+import com.reianix.reianix_local.data.reiia.reiDedupCards
 import com.reianix.reianix_local.data.reiia.reiModeloPrefetchCapa
 import com.reianix.reianix_local.data.reiia.ReiIaThinking
 import com.reianix.reianix_local.data.reiia.ReiRespostaCurta
@@ -574,7 +579,7 @@ fun ReiIaRoute(navController: NavHostController, viewModel: ReiAnixLibraryViewMo
                                     // entra inteiro
                                     // (identidade nova);
                                     // card comum so capa.
-                                    if (card.ehPlaceholderReiResolvivel()) {
+                                    if (card.ehCardReiSemIdentidade()) {
                                         fresh
                                     } else {
                                         card.copy(
@@ -835,6 +840,80 @@ draft = ""
         val myTurn = turnId
         val onlineTurno =
             reiEstaOnline(context.applicationContext)
+        // Grupo 3: reply/parcial guardados fora
+        // do try do turno. Apoio da tela que
+        // lancar depois da resposta nunca apaga
+        // a voz do modelo: o catch publica o
+        // resgate (texto+cards+chips que houver)
+        // e erro generico so se o modelo nao
+        // entregou nada. Ja publicado, catch
+        // nao publica de novo por cima.
+        var replyResgate: ReiIaReply? = null
+        var publicado = false
+        fun publicarResgateOuErro() {
+            if (publicado) return
+            val resgate = reiApoioSeguro<ReiIaMessage?>(null) {
+                reiMensagemResgate(
+                    UUID.randomUUID().toString(),
+                    replyResgate,
+                    parcialRei,
+                )
+            }
+            if (resgate != null) {
+                persist(
+                    withUser.copy(
+                        messages = (withUser.messages +
+                            resgate)
+                            .takeLast(
+                                ReiIaStore.MAX_MESSAGES,
+                            ),
+                        context = session.context,
+                    ),
+                )
+                return
+            }
+            var streak = 0
+            for (msg in withUser.messages.asReversed()) {
+                if (msg.fromUser) continue
+                if (msg.text.startsWith("Travei")) {
+                    streak++
+                } else break
+            }
+            val pANLastScreen = withUser.messages
+                .asReversed()
+                .firstOrNull { !it.fromUser }?.text
+                ?.trim()
+            while (pANLastScreen != null &&
+                ReiIaBrain.pAKCrashText(streak) ==
+                pANLastScreen
+            ) streak++
+            val executavel =
+                ReiIaBrain.pAKExecutablePending(
+                    question,
+                )
+            session = session.copy(
+                context = session.context.copy(
+                    pendingRequest = if (
+                        streak == 0 && executavel
+                    ) question else null,
+                    fallbackStreak = streak + 1,
+                ),
+            )
+            val failed = ReiIaMessage(
+                id = UUID.randomUUID().toString(),
+                fromUser = false,
+                text = ReiIaBrain.pAKCrashText(
+                    streak,
+                ),
+            )
+            persist(
+                withUser.copy(
+                    messages = withUser.messages +
+                        failed,
+                    context = session.context,
+                ),
+            )
+        }
         job = scope.launch {
             // Prefetch das capas lancado pelo
             // onCardsReady enquanto o provedor
@@ -863,9 +942,12 @@ draft = ""
                         // so do turno atual, sem
                         // persistir; final substitui.
                         onKiloPartial = { parcial ->
+                            // Parcial menor corrigido
+                            // tambem entra (Grupo 3
+                            // E): guarda e !=, nao
+                            // so maior.
                             if (myTurn == turnId &&
-                                parcial.length >
-                                parcialRei.length
+                                parcial != parcialRei
                             ) {
                                 parcialRei = parcial
                             }
@@ -885,6 +967,7 @@ draft = ""
                     )
                 }
                 if (myTurn != turnId) return@launch
+                replyResgate = reply
                 val newFocusId = if (reply.clearFocus) null
                     else reply.focusAnimeId ?: session.focusAnimeId
                 val newFocusTitle = if (reply.clearFocus) null
@@ -912,7 +995,11 @@ draft = ""
                 // demora um pouco mais, pergunta de volta só depois do
                 // pensar longo. Piso é mínimo, não soma: busca real que
                 // já demorou não ganha espera extra.
-                val replyKind = ReiIaThinking.classify(question, reply)
+                val replyKind = reiApoioSeguro(
+                    ReiReplyKind.DIRECT,
+                ) {
+                    ReiIaThinking.classify(question, reply)
+                }
                 if (replyKind == ReiReplyKind.ASKS_BACK ||
                     replyKind == ReiReplyKind.UNCERTAIN || reply.rethought
                 ) {
@@ -925,93 +1012,78 @@ draft = ""
                 // texto. Offline simples capado
                 // em 900ms; resto offline mantem
                 // o piso por complexidade.
-                val thinkingBudgetMs = if (onlineTurno) {
-                    0L
-                } else if (
-                    ReiIaThinking
-                        .isSimpleConversation(question)
-                ) {
-                    minOf(
-                        ReiIaThinking.floorMs(
-                            question, reply, replyKind,
-                        ),
-                        900L,
-                    )
-                } else {
-                    ReiIaThinking.floorMs(
-                        question, reply, replyKind,
-                    )
-                }
+                val thinkingBudgetMs =
+                    reiApoioSeguro(0L) {
+                        if (onlineTurno) {
+                            0L
+                        } else if (
+                            ReiIaThinking
+                                .isSimpleConversation(question)
+                        ) {
+                            minOf(
+                                ReiIaThinking.floorMs(
+                                    question, reply, replyKind,
+                                ),
+                                900L,
+                            )
+                        } else {
+                            ReiIaThinking.floorMs(
+                                question, reply, replyKind,
+                            )
+                        }
+                    }
                 val thinkingElapsed = System.currentTimeMillis() - thinkingStarted
                 if (thinkingElapsed < thinkingBudgetMs) delay(thinkingBudgetMs - thinkingElapsed)
-                var cleanText = reply.text
-                    .replace(Regex("""\[\[retenir:[^\]]*]]"""), "")
-                    .trim()
-                // Mensagem sem esperar enrich nem
-                // prefetch de capa (QA 2026-12-27):
-                // publica ja com os cards da
-                // resposta; enrich/prefetch rodam
-                // depois e so trocam a capa.
-                var cardsMensagem = reply.cards
-                    .take(REI_MAX_CARDS)
-                // Enrich antes de publicar (QA B6):
-                // placeholder preto/fallback tenta
-                // resolver identidade+capa em ate
-                // 1,2s antes da mensagem final (o
-                // parcial ja esta visivel, nao e
-                // espera calada); estourou, publica
-                // preto e o patch pos-publicacao
-                // continua igual.
-                if (cardsMensagem.any {
-                        it.ehPlaceholderReiResolvivel()
-                    }
+                var cleanText = reiApoioSeguro(
+                    reply.text.trim(),
                 ) {
-                    val perguntaNormPre =
-                        AiLibraryGateway.normalize(
-                            question,
+                    reply.text
+                        .replace(
+                            Regex(
+                                "\\[\\[retenir:[^\\]]*]]",
+                            ),
+                            "",
                         )
-                    val enriquecidos =
-                        withTimeoutOrNull(1_200L) {
-                            runCatching {
-                                gatewayForCardsDeferred
-                                    .await()
-                                    .enrichCards(
-                                        cardsMensagem,
-                                        session.context
-                                            .language
-                                            ?: "pt",
-                                        ReiFontes
-                                            .shikimoriPermitido(
-                                                perguntaNormPre,
-                                            ),
-                                        ReiFontes
-                                            .fallbackAniListPermitido(
-                                                perguntaNormPre,
-                                            ),
-                                        ReiFontes
-                                            .fallbackKitsuPermitido(
-                                                perguntaNormPre,
-                                            ),
-                                    )
-                            }.getOrNull()
-                        }
-                    if (enriquecidos != null &&
-                        enriquecidos.size ==
-                        cardsMensagem.size
-                    ) {
-                        cardsMensagem = enriquecidos
-                    }
+                        .trim()
                 }
-                // Fatos e opiniao simples: usa apenas metadados
-                // publicos ja enriquecidos (AniList/Kitsu). Nao faz
-                // pesquisa nem adiciona espera ao caminho da resposta.
-                val respostaCard =
-                    ReiRespostaCurta.respostaEpisodiosConfirmados(
-                        question, cardsMensagem,
-                    ) ?: ReiRespostaCurta.respostaOpiniaoConfirmada(
-                        question, cardsMensagem,
-                    )
-                respostaCard?.let { cleanText = it }
+                // Publicar primeiro (Grupo 3):
+                // texto pronto nao espera enrich
+                // nem capa. A mensagem nasce com
+                // reply.text+cards+chips; enrich/
+                // patch pos-publicacao resolve
+                // capa/identidade so nos cards,
+                // nunca segurando nem trocando o
+                // texto. Dedup e apoio isolado:
+                // se lancar, valem os cards do
+                // reply.
+                val cardsMensagem = reiApoioSeguro(
+                    reply.cards,
+                ) {
+                    reiDedupCards(reply.cards)
+                }.take(REI_MAX_CARDS)
+                // Sem fallback generico na tela.
+                val chipsMensagem = reiApoioSeguro(
+                    reply.chips,
+                ) {
+                    ReiRespostaCurta
+                        .sugestoesContextuais(
+                            question,
+                            withUser.messages.takeLast(24),
+                            cardsMensagem,
+                            reply.chips,
+                        )
+                }.take(ReiIaHistoryWindow.MAX_CHIPS)
+                    .map {
+                        it.take(
+                            ReiIaHistoryWindow.MAX_CHIP,
+                        )
+                    }
+                val linkBoxesMensagem = reiApoioSeguro(
+                    reply.linkBoxes,
+                ) {
+                    ReiIaHistoryWindow
+                        .capLinkBoxes(reply.linkBoxes)
+                }
                 val assistantMessage = ReiIaMessage(
                     id = UUID.randomUUID().toString(),
                     fromUser = false,
@@ -1025,21 +1097,8 @@ draft = ""
                     // Card pelado de ordinal/pilha ganha capa aqui, num
                     // ponto so; card com capa nao paga consulta.
                     cards = cardsMensagem,
-                    chips = ReiRespostaCurta
-                        .sugestoesContextuais(
-                            question,
-                            withUser.messages.takeLast(24),
-                            cardsMensagem,
-                            reply.chips,
-                        )
-                        .take(ReiIaHistoryWindow.MAX_CHIPS)
-                        .map {
-                            it.take(
-                                ReiIaHistoryWindow.MAX_CHIP,
-                            )
-                        },
-                    linkBoxes = ReiIaHistoryWindow
-                        .capLinkBoxes(reply.linkBoxes),
+                    chips = chipsMensagem,
+                    linkBoxes = linkBoxesMensagem,
                     memoryProposal = reply.memoryProposal,
                     acaoPreparada = reply.acaoPreparada,
                 )
@@ -1068,6 +1127,7 @@ draft = ""
                         context = session.context,
                     ),
                 )
+                publicado = true
                 // Resposta entregue: Rei feliz por alguns segundos
                 // (erro/cancelamento não comemora).
                 celebrating = true
@@ -1089,35 +1149,36 @@ draft = ""
                         it.cancel()
                     }
                     val perguntaNormEnrich =
-                        AiLibraryGateway.normalize(
-                            question,
-                        )
+                        reiApoioSeguro(question) {
+                            AiLibraryGateway.normalize(
+                                question,
+                            )
+                        }
+                    // Gate que lancar fecha a fonte
+                    // neste turno (texto ja
+                    // publicado; historico resolve
+                    // depois), nunca derruba a
+                    // resposta nem consulta fonte
+                    // excluida por tras.
                     val permitirShikimori =
-                        ReiFontes.shikimoriPermitido(
-                            perguntaNormEnrich,
-                        )
-                    // Gates do resolvedor de
-                    // placeholder derivados da
-                    // pergunta (2026-12-28):
-                    // fonte exclusiva/exclusao
-                    // pelo nome fecha a perna
-                    // correspondente da corrida.
+                        reiApoioSeguro(false) {
+                            ReiFontes.shikimoriPermitido(perguntaNormEnrich)
+                        }
                     val permitirAniListEnrich =
-                        ReiFontes
-                            .fallbackAniListPermitido(
-                                perguntaNormEnrich,
-                            )
+                        reiApoioSeguro(false) {
+                            ReiFontes.fallbackAniListPermitido(perguntaNormEnrich)
+                        }
                     val permitirKitsuEnrich =
-                        ReiFontes
-                            .fallbackKitsuPermitido(
-                                perguntaNormEnrich,
-                            )
+                        reiApoioSeguro(false) {
+                            ReiFontes.fallbackKitsuPermitido(perguntaNormEnrich)
+                        }
                     val idiomaEnrich =
                         session.context.language
                             ?: "pt"
-                    // Patch so no mesmo turno e na
-                    // mesma conversa (QA B3):
-                    // turno novo, troca/apagar de
+                    // Patch so na mesma conversa
+                    // e na mesma mensagem (Grupo
+                    // 3 E): turno novo nao
+                    // descarta; troca/apagar de
                     // conversa no meio descarta o
                     // patch tardio em vez de
                     // sobrescrever estado novo
@@ -1183,9 +1244,12 @@ draft = ""
                                 ) {
                                     break
                                 }
-                                if (myTurn != turnId) {
-                                    break
-                                }
+                                // Patch sem guarda de
+                                // turno (Grupo 3 E):
+                                // so conversa+mensagem
+                                // mandam; turno novo nao
+                                // descarta capa certa
+                                // da mensagem antiga.
                                 val current = state
                                     ?: break
                                 if (current
@@ -1210,77 +1274,57 @@ draft = ""
                                 // ano/nota/generos/
                                 // capa), identidade
                                 // pela mensagem+indice
-                                // e guardas de turno/
-                                // conversa acima.
+                                // e guarda de conversa
+                                // acima.
                                 fun patchCard(
                                     list: List<ReiIaMessage>,
                                 ) = list.map { message ->
-                                    val atual =
-                                        message.cards
-                                            .getOrNull(
-                                                indice,
-                                            )
                                     if (message.id !=
-                                        assistantMessage.id ||
-                                        atual == null ||
-                                        atual.gone ||
-                                        atual.title !=
-                                        originalEtapa.title ||
-                                        atual.animeId !=
-                                        originalEtapa.animeId ||
-                                        atual.aniListId !=
-                                        originalEtapa.aniListId
+                                        assistantMessage.id
                                     ) {
                                         message
                                     } else {
-                                        val cardsAtualizados =
-                                            message.cards.mapIndexed {
-                                                i, card ->
-                                                if (i == indice) {
-                                                    if (originalEtapa
-                                                            .ehPlaceholderReiResolvivel()
-                                                    ) {
-                                                        enriched
-                                                    } else {
-                                                        card.copy(
-                                                            coverPath =
-                                                                enriched.coverPath,
-                                                            coverUrl =
-                                                                enriched.coverUrl,
-                                                            coverUrls =
-                                                                enriched.coverUrls,
-                                                        )
-                                                    }
-                                                } else {
-                                                    card
-                                                }
-                                            }
-                                        // O enrich tardio corrige a resposta
-                                        // factual/opiniao no mesmo patch do card.
-                                        val textoCard =
-                                            ReiRespostaCurta
-                                                .respostaEpisodiosConfirmados(
-                                                    question,
-                                                    cardsAtualizados,
-                                                )
-                                                ?: ReiRespostaCurta
-                                                    .respostaOpiniaoConfirmada(
-                                                        question,
-                                                        cardsAtualizados,
-                                                    )
-                                        message.copy(
-                                            cards = cardsAtualizados,
-                                            text = textoCard
-                                                ?: message.text,
-                                        )
+                                        // Patch so cards
+                                        // (Grupo 3): helper
+                                        // guarda titulo/ids/
+                                        // gone e nunca toca
+                                        // o texto; card sem
+                                        // identidade recebe
+                                        // id/capa/ano
+                                        // fundidos, comum so
+                                        // capa.
+                                        val patched =
+                                            reiPatchCardsMensagem(
+                                                message, indice,
+                                                originalEtapa,
+                                                enriched,
+                                            )
+                                        if (patched == message) {
+                                            message
+                                        } else {
+                                            patched
+                                        }
                                     }
+                                }
+                                // Reler o state antes
+                                // de persistir: patch
+                                // tardio nao sobrescreve
+                                // estado novo com
+                                // snapshot velho.
+                                val atualState = state
+                                    ?: break
+                                if (atualState
+                                        .activeConversationId !=
+                                    conversaDoTurno
+                                ) {
+                                    break
                                 }
                                 val patchedMessages =
                                     patchCard(
-                                        current.messages,
+                                        atualState.messages,
                                     )
                                 if (patchedMessages ==
-                                    current.messages
+                                    atualState.messages
                                 ) {
                                     break
                                 }
@@ -1292,11 +1336,11 @@ draft = ""
                                     )
                                 }
                                 persist(
-                                    current.copy(
+                                    atualState.copy(
                                         messages =
                                             patchedMessages,
                                         conversations =
-                                            current
+                                            atualState
                                                 .conversations
                                                 .map { conv ->
                                                     if (conv.id ==
@@ -1316,7 +1360,7 @@ draft = ""
                                     ),
                                 )
                                 if (!enriched
-                                        .ehPlaceholderReiResolvivel() ||
+                                        .ehCardReiSemIdentidade() ||
                                     (enriched.coverUrl ==
                                         null &&
                                         enriched.coverUrls
@@ -1351,130 +1395,53 @@ draft = ""
                 }
             } catch (cancelled: CancellationException) {
                 if (myTurn != turnId) throw cancelled
-                val interrupted = ReiIaMessage(
-                    id = UUID.randomUUID().toString(),
-                    fromUser = false,
-                    text = "Resposta interrompida.",
-                )
-                persist(withUser.copy(messages = withUser.messages + interrupted))
+                // Grupo 3: ja publicado nao ganha
+                // "interrompida" por cima; com
+                // reply/parcial, publica o resgate
+                // em vez de descartar o texto.
+                if (!publicado) {
+                    val resgate =
+                        reiApoioSeguro<ReiIaMessage?>(null) {
+                            reiMensagemResgate(
+                                UUID.randomUUID().toString(),
+                                replyResgate,
+                                parcialRei,
+                            )
+                        }
+                    persist(
+                        withUser.copy(
+                            messages = withUser.messages +
+                                (resgate ?: ReiIaMessage(
+                                    id = UUID.randomUUID()
+                                        .toString(),
+                                    fromUser = false,
+                                    text = "Resposta interrompida.",
+                                )),
+                        ),
+                    )
+                }
                 throw cancelled
             } catch (e: Exception) {
                 // pAJ: screen streak — log classe/msg
-                // (tag ReiIa, sem texto do usuario),
-                // streak de verdade e pendencia so
-                // executavel, igual a borda do Brain.
+                // (tag ReiIa, sem texto do usuario).
                 Log.e(
                     "ReiIa",
                     "screen crash " +
                         e.javaClass.simpleName + ": " +
                         (e.message ?: ""),
                 )
-                var streak = 0
-                for (m in withUser.messages.asReversed()) {
-                    if (m.fromUser) continue
-                    if (m.text.startsWith("Travei")) {
-                        streak++
-                    } else break
-                }
-                // pAN: screen fallback nunca
-                // identico — sobe ate o texto
-                // mudar, igual a borda do Brain.
-                val pANLastScreen = withUser.messages
-                    .asReversed()
-                    .firstOrNull { !it.fromUser }?.text
-                    ?.trim()
-                while (pANLastScreen != null &&
-                    ReiIaBrain.pAKCrashText(streak) ==
-                    pANLastScreen
-                ) streak++
-                // pAK: screen executavel fonte
-                // unica normalizada (acento ok).
-                val executavel =
-                    ReiIaBrain.pAKExecutablePending(
-                        question,
-                    )
-                session = session.copy(
-                    context = session.context.copy(
-                        pendingRequest = if (
-                            streak == 0 && executavel
-                        ) question else null,
-                        fallbackStreak = streak + 1,
-                    ),
-                )
-                val failed = ReiIaMessage(
-                    id = UUID.randomUUID().toString(),
-                    fromUser = false,
-                    // pAK: screen streak fonte
-                    // unica sem teto, igual Brain.
-                    text = ReiIaBrain.pAKCrashText(
-                        streak,
-                    ),
-                )
-                persist(
-                    withUser.copy(
-                        messages = withUser.messages +
-                            failed,
-                        context = session.context,
-                    ),
-                )
+                // Grupo 3: resgate do reply/parcial
+                // antes do erro generico; publicado
+                // nao duplica.
+                publicarResgateOuErro()
             } catch (e: StackOverflowError) {
-                // pAJ: screen SO igual Exception —
-                // log, streak, pendencia e texto
-                // variado; nunca repete o mesmo.
                 Log.e(
                     "ReiIa",
                     "screen crash " +
                         "StackOverflowError: " +
                         (e.message ?: ""),
                 )
-                var streak = 0
-                for (m in withUser.messages.asReversed()) {
-                    if (m.fromUser) continue
-                    if (m.text.startsWith("Travei")) {
-                        streak++
-                    } else break
-                }
-                // pAN: screen fallback nunca
-                // identico — sobe ate o texto
-                // mudar, igual a borda do Brain.
-                val pANLastScreen = withUser.messages
-                    .asReversed()
-                    .firstOrNull { !it.fromUser }?.text
-                    ?.trim()
-                while (pANLastScreen != null &&
-                    ReiIaBrain.pAKCrashText(streak) ==
-                    pANLastScreen
-                ) streak++
-                // pAK: screen executavel fonte
-                // unica normalizada (acento ok).
-                val executavel =
-                    ReiIaBrain.pAKExecutablePending(
-                        question,
-                    )
-                session = session.copy(
-                    context = session.context.copy(
-                        pendingRequest = if (
-                            streak == 0 && executavel
-                        ) question else null,
-                        fallbackStreak = streak + 1,
-                    ),
-                )
-                val failed = ReiIaMessage(
-                    id = UUID.randomUUID().toString(),
-                    fromUser = false,
-                    // pAK: screen streak fonte
-                    // unica sem teto, igual Brain.
-                    text = ReiIaBrain.pAKCrashText(
-                        streak,
-                    ),
-                )
-                persist(
-                    withUser.copy(
-                        messages = withUser.messages +
-                            failed,
-                        context = session.context,
-                    ),
-                )
+                publicarResgateOuErro()
             } finally {
                 // Resposta, erro ou interrupcao: nunca deixar
                 // pensando/stop presos apos o turno terminar.
@@ -2946,7 +2913,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReiIaMessageList(
             // crescendo enquanto gera.
             item(key = "rei-parcial") {
                 Text(
-                    parcialRei,
+                    // Parcial com o mesmo
+                    // markdown do final
+                    // (Grupo 3 E): **negrito**
+                    // nao aparece cru.
+                    boldText(parcialRei),
                     style = ReiAnixTokens
                         .TypographyTokens.body.copy(
                             fontFamily =

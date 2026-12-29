@@ -32,14 +32,22 @@ private typealias Gw = ReiIaBrainHarnessTest.FakeGateway
 @Config(application = Application::class, sdk = [35])
 class ReiCaixinhaQaHarnessTest {
 
-    private fun brain(gw: Gw) = ReiIaBrain(
-        gw, ReiIaKnowledge(RuntimeEnvironment.getApplication()))
+    private fun brain(
+        gw: Gw,
+        kiloAsk: (suspend (String) -> String?)? = null,
+    ) = ReiIaBrain(
+        gw,
+        ReiIaKnowledge(RuntimeEnvironment.getApplication()),
+        kiloAsk = kiloAsk,
+    )
 
     private fun ask(
         gw: Gw, q: String,
         session: ReiIaSession = ReiIaSession(),
+        kiloAsk: (suspend (String) -> String?)? = null,
     ): ReiIaReply = runBlocking {
-        brain(gw).reply(q, ReiIaPersonality.AMIGAVEL,
+        brain(gw, kiloAsk).reply(
+            q, ReiIaPersonality.AMIGAVEL,
             session, emptyList(), true)
     }
 
@@ -47,8 +55,9 @@ class ReiCaixinhaQaHarnessTest {
      * historico com pergunta e resposta (cards e chips). */
     private fun turn(
         gw: Gw, q: String, session: ReiIaSession,
+        kiloAsk: (suspend (String) -> String?)? = null,
     ): Pair<ReiIaReply, ReiIaSession> {
-        val r = ask(gw, q, session)
+        val r = ask(gw, q, session, kiloAsk)
         val next = ReiIaSession(
             focusAnimeId = if (r.clearFocus) null
                 else r.focusAnimeId ?: session.focusAnimeId,
@@ -331,5 +340,224 @@ class ReiCaixinhaQaHarnessTest {
             "quantos animes eu tenho?", sf)
         assertSemTravei("depois da falha", rDepois)
         println("QA6 modo-teste-fila PASS")
+    }
+
+    // ---------- build 10930: Horimiya apos Witch ----------
+
+    @Test
+    fun `horimiya opiniao episodios nao volta witch`() {
+        // Print exato: "Witch Hat Atelier é bom?"
+        // (card Witch) -> "e o Horimiya é bom? ele
+        // tem quantos episodios?" respondia so
+        // "Tem 13 episódios no total!", com card e
+        // sugestoes Witch repetidos. O "ele" e o
+        // Horimiya do item 1, nao o foco anterior.
+        val gw = Gw().apply {
+            factualCards = listOf(
+                AiAnimeCard(
+                    0, "Witch Hat Atelier", 2026,
+                    listOf("Fantasy"), "★ 8,5",
+                    aniListId = 999001, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Horimiya", 2021,
+                    listOf("Romance", "Drama"),
+                    "★ 8,2",
+                    aniListId = 124080, episodes = 13,
+                ),
+            )
+        }
+        val prompts = mutableListOf<String>()
+        val kiloAsk: suspend (String) -> String? =
+            { prompt ->
+                prompts += prompt
+                when {
+                    "perguntas numeradas" in prompt ->
+                        "1. É bom, sim: romance " +
+                            "leve e direto ao ponto.\n" +
+                            "2. Tem 13 episódios no total!"
+                    // Modelo responde tambem no
+                    // factual com pronome, lendo
+                    // foco e card do prompt (atalho
+                    // local e so fallback).
+                    "Pergunta atual: e quantos " +
+                        "episódios ele tem?" in prompt ->
+                        "Horimiya tem 13 episódios " +
+                            "no total, então é " +
+                            "curtinho e dá pra " +
+                            "maratonar sem cansar."
+                    else ->
+                        "É bom, sim: fantasia " +
+                            "bonita e bem feita."
+                }
+            }
+        var s = ReiIaSession()
+        val (r1, s1) = turn(
+            gw, "Witch Hat Atelier é bom?", s,
+            kiloAsk,
+        )
+        s = s1
+        assertSemTravei("witch bom", r1)
+        assertEquals(
+            listOf("Witch Hat Atelier"),
+            r1.cards.map { it.title },
+        )
+        assertEquals("Witch Hat Atelier", s.focusTitle)
+
+        val callsAntes = gw.calls.size
+        val (r2, s2) = turn(
+            gw,
+            "e o Horimiya é bom? ele tem quantos episodios?",
+            s, kiloAsk,
+        )
+        s = s2
+        assertSemTravei("horimiya bom episodios", r2)
+        // Opiniao E total, sem Witch/12.
+        assertTrue(
+            "opiniao no texto: ${r2.text}",
+            r2.text.contains("É bom, sim", true),
+        )
+        assertTrue(
+            "13 episodios no texto: ${r2.text}",
+            r2.text.contains("13 episódios", true),
+        )
+        assertFalse(
+            "witch vazou no texto: ${r2.text}",
+            r2.text.contains("Witch", true) ||
+                r2.text.contains("12 episódios", true),
+        )
+        // Card so Horimiya.
+        assertEquals(
+            "cards turno2: ${r2.cards}",
+            listOf("Horimiya"),
+            r2.cards.map { it.title },
+        )
+        // Chips sem Witch, sem repetir turno1 e
+        // sem reoferecer opiniao/episodios.
+        assertTrue(
+            "chips witch: ${r2.chips}",
+            r2.chips.none {
+                it.contains("Witch", true)
+            },
+        )
+        assertTrue(
+            "chips repetiram turno1: " +
+                "${r1.chips} x ${r2.chips}",
+            r1.chips.intersect(r2.chips.toSet())
+                .isEmpty(),
+        )
+        assertTrue(
+            "chip opiniao/episodios repetido: " +
+                "${r2.chips}",
+            r2.chips.none {
+                it.contains("vale a pena", true) ||
+                    it.contains(
+                        "quantos episódios", true,
+                    ) ||
+                    it.contains(
+                        "quantos episodios", true,
+                    )
+            },
+        )
+        // Gateway do turno2 nunca buscou Witch;
+        // buscou Horimiya com titulo limpo.
+        val calls2 = gw.calls.drop(callsAntes)
+        assertTrue(
+            "calls turno2 com witch: $calls2",
+            calls2.none {
+                it.contains("witch", true)
+            },
+        )
+        assertTrue(
+            "calls turno2 sem horimiya: $calls2",
+            calls2.any {
+                it.contains("horimiya", true)
+            },
+        )
+        assertTrue(
+            "titulo sujo na busca: $calls2",
+            calls2.none {
+                it.contains("e o horimiya", true)
+            },
+        )
+        // Dados por item do prompt: Horimiya/13,
+        // sem Witch.
+        val prompt2 = prompts.last()
+        val dados = prompt2
+            .substringAfter("Dados por item", "")
+        assertTrue(
+            "sem secao dados: $prompt2",
+            dados.isNotBlank(),
+        )
+        assertTrue(
+            "dados sem horimiya/13: $dados",
+            dados.contains("Horimiya") &&
+                dados.contains("13"),
+        )
+        assertFalse(
+            "dados com witch: $dados",
+            dados.contains("Witch", true),
+        )
+        // Foco virou Horimiya (sessao e contexto),
+        // Witch foi pra pilha de focos anteriores.
+        assertEquals("Horimiya", r2.focusTitle)
+        assertEquals("Horimiya", s.focusTitle)
+        assertEquals(
+            "Horimiya", s.context.focusTitle,
+        )
+        assertEquals(
+            "Horimiya", s.context.communityTitle,
+        )
+        assertEquals("Horimiya", s.context.seedTitle)
+        assertTrue(
+            "witch fora da pilha: " +
+                "${s.context.previousFocusTitles}",
+            s.context.previousFocusTitles.any {
+                it.contains("Witch", true)
+            },
+        )
+        // Controle: pronome no turno seguinte
+        // continua Horimiya.
+        val callsAntes3 = gw.calls.size
+        val (r3, _) = turn(
+            gw, "e quantos episódios ele tem?", s,
+            kiloAsk,
+        )
+        assertSemTravei("pronome horimiya", r3)
+        // Prompt do turno3: foco e card sao
+        // Horimiya/13 (historico pode citar
+        // Witch, foco e dados nao).
+        val prompt3 = prompts.last()
+        assertTrue(
+            "foco prompt3: $prompt3",
+            prompt3.contains("em foco é Horimiya"),
+        )
+        assertTrue(
+            "card prompt3: $prompt3",
+            prompt3.contains(
+                "Horimiya (2021), 13 episodios",
+            ),
+        )
+        assertFalse(
+            "witch/fantasia no texto3: ${r3.text}",
+            r3.text.contains("Witch", true) ||
+                r3.text.contains("fantasia", true) ||
+                r3.text.contains("12 episódios", true),
+        )
+        assertTrue(
+            "pronome perdeu horimiya: ${r3.text} " +
+                "${r3.cards}",
+            r3.text.contains("13 episódios", true) &&
+                r3.cards.map { it.title } ==
+                listOf("Horimiya"),
+        )
+        assertTrue(
+            "calls turno3 com witch: " +
+                "${gw.calls.drop(callsAntes3)}",
+            gw.calls.drop(callsAntes3).none {
+                it.contains("witch", true)
+            },
+        )
+        println("QA6 horimiya-10930 PASS")
     }
 }

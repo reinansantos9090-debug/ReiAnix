@@ -421,4 +421,106 @@ class ReiFontesTest {
             ),
         )
     }
+
+    @Test
+    fun fonteExclusivaNaoVazaEntreItensMulti() {
+        val wiki = ReiFontes.FonteUnica.WIKIPEDIA
+        val data = ReiFontes.FonteUnica.WIKIDATA
+        val msg = "autor de berserk so da wikipedia; " +
+            "autor de frieren so do wikidata; " +
+            "autor de vinland"
+        assertEquals(
+            setOf(wiki, data),
+            ReiFontes.fontesUnicas(msg),
+        )
+        assertEquals(
+            wiki,
+            ReiFontes.fonteUnicaItem(
+                "autor de berserk so da wikipedia", msg,
+            ),
+        )
+        assertEquals(
+            data,
+            ReiFontes.fonteUnicaItem(
+                "autor de frieren so do wikidata", msg,
+            ),
+        )
+        // Item neutro nao herda a primeira exclusiva.
+        assertNull(
+            ReiFontes.fonteUnicaItem(
+                "autor de vinland", msg,
+            ),
+        )
+        assertEquals(
+            "",
+            ReiFontes.sufixoFonteItem(
+                "autor de vinland", msg,
+            ),
+        )
+        assertTrue(
+            ReiFontes.wikipediaPermitidaItem(
+                "autor de vinland", msg,
+            ),
+        )
+        assertTrue(
+            ReiFontes.wikidataPermitidaItem(
+                "autor de vinland", msg,
+            ),
+        )
+        // Ordem global unica continua propagando.
+        val global = "so da wikipedia autor de " +
+            "berserk; autor de frieren"
+        assertEquals(
+            wiki,
+            ReiFontes.fonteUnicaItem(
+                "autor de frieren", global,
+            ),
+        )
+        assertEquals(
+            " so da Wikipedia",
+            ReiFontes.sufixoFonteItem(
+                "autor de frieren", global,
+            ),
+        )
+        // Exclusao de outro item nao vaza pra item
+        // com ordem propria.
+        val exclusoes = "autor de berserk sem " +
+            "wikipedia; autor de frieren sem wikidata"
+        assertTrue(
+            ReiFontes.wikipediaPermitidaItem(
+                "autor de frieren sem wikidata",
+                exclusoes,
+            ),
+        )
+        assertFalse(
+            ReiFontes.wikidataPermitidaItem(
+                "autor de frieren sem wikidata",
+                exclusoes,
+            ),
+        )
+        // Fallback do item neutro nao e barrado
+        // pela exclusiva de outro item.
+        val mista = "recomenda romance so da " +
+            "wikipedia; recomenda terror so do kitsu; " +
+            "recomenda drama"
+        assertTrue(
+            ReiFontes.fallbackKitsuPermitidoItem(
+                "recomenda drama", mista,
+            ),
+        )
+        assertFalse(
+            ReiFontes.fallbackKitsuPermitidoItem(
+                "recomenda romance so da wikipedia",
+                mista,
+            ),
+        )
+        // Gate wiki da multi nao morre pela
+        // exclusiva AniList de outro item.
+        assertTrue(
+            ReiFontes.precisaWikipedia(
+                "recomenda romance so anilist; " +
+                    "autor de berserk so da wikipedia",
+            ),
+        )
+    }
 }

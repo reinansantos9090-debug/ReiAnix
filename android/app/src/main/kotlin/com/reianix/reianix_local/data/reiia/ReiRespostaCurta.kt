@@ -18,8 +18,12 @@ import java.text.Normalizer
  */
 object ReiRespostaCurta {
 
+    // Dica de card/fallback, nunca portao do
+    // modelo (Grupo 2): aceita a fala natural
+    // sem pontuacao e com quanto/qnt/eps
+    // ("Horimiya e bom tem quanto episodios").
     private val REGEX_TOTAL_EPISODIOS = Regex(
-        """\bquantos\s+(?:episodios?|eps?)\b|\b(?:numero|total)\s+de\s+episodios?\b|\bepisodios?\s+tem\b|\btem\s+quantos\s+episodios?\b""",
+        """\b(?:quantos?|quantas?|qnt|qtos)\s+(?:episodios?|eps?)\b|\b(?:numero|total|quantidade)\s+de\s+(?:episodios?|eps?)\b|\b(?:episodios?|eps?)\s+tem\b|\btem\s+(?:quantos?|qnt|qtos)\s+(?:episodios?|eps?)\b""",
     )
 
     data class ItemNumerado(
@@ -27,11 +31,20 @@ object ReiRespostaCurta {
         val texto: String,
     )
 
-    // Tetos generosos (QA 2026-12-27): o
-    // padrao ja e o de detalhe; o prompt diz
-    // estes numeros, sem prometer infinito.
-    const val TETO_TOKENS_PADRAO = 1400
-    const val TETO_CHARS_PADRAO = 4000
+    // Tetos por tipo de pergunta (Grupo 2):
+    // curto/direto nao e o mais curto
+    // possivel. Factual e frase completa
+    // natural, padrao geralmente 2 frases
+    // medias e opiniao 2-3, sem textao;
+    // explicacao um pouco maior e detalhe/
+    // multi mantem os tetos deles. Teto e
+    // limite, nao meta: nao atrasa a corrida.
+    const val TETO_TOKENS_FACTUAL = 450
+    const val TETO_CHARS_FACTUAL = 900
+    const val TETO_TOKENS_PADRAO = 650
+    const val TETO_CHARS_PADRAO = 1800
+    const val TETO_TOKENS_EXPLICACAO = 800
+    const val TETO_CHARS_EXPLICACAO = 2500
     const val TETO_TOKENS_DETALHE = 6000
     const val TETO_CHARS_DETALHE = 16000
     const val TETO_TOKENS_MULTI_BASE = 600
@@ -101,6 +114,101 @@ object ReiRespostaCurta {
             }
         ) return emptyList()
         return itens
+    }
+
+    /**
+     * Multi de verdade sem numeros (Grupo 3
+     * D): numerada manda; senao perguntas
+     * com "?" ou frases de pedido em
+     * sequencia viram itens 1..n na ordem,
+     * reusando completarNumeradas na saida.
+     * Frase solta de conversa/preferencia no
+     * meio barra (nao e multi): "quero
+     * romance. gosto de comedia" e um pedido
+     * so, e saudacao inicial curta sai.
+     */
+    fun segmentarTodas(
+        raw: String,
+    ): List<ItemNumerado> {
+        val numeradas = segmentarNumeradas(raw)
+        if (numeradas.size >= 2) return numeradas
+        // Item unico numerado ("1. quero
+        // romance... O que voce indica?") nao
+        // e multi: o marcador quebrava a frase
+        // e o resto virava 2 itens falsos,
+        // sequestrando o turno simples (kilo
+        // online, rotacao e fonte padrao).
+        if (Regex("^\\s*\\d{1,2}[.)]\\s+")
+                .containsMatchIn(raw)
+        ) return emptyList()
+        // Frases com terminador preservado;
+        // quebra de linha tambem separa.
+        val frases = Regex(
+            """[^?.!;\n]+[?.!;]?""",
+        ).findAll(raw).map {
+            it.value.trim().replace(
+                Regex("\\s+"), " ",
+            )
+        }.filter { it.isNotBlank() }.toList()
+        if (frases.size < 2) return emptyList()
+        // Reformulacao da mesma pergunta
+        // ("...entao? significa que...?") e
+        // um pedido so, nao multi.
+        if (frases.drop(1).any {
+                val q = norm(it)
+                q.startsWith("significa que") ||
+                    q.startsWith("quer dizer") ||
+                    q.startsWith("isso quer dizer") ||
+                    q.startsWith("ou seja")
+            }
+        ) return emptyList()
+        fun pedido(frase: String): Boolean {
+            if (frase.endsWith("?")) return true
+            val q = norm(frase)
+            return Regex(
+                "\\b(recomenda\\w*|indica\\w*|" +
+                    "sugere|sugira|" +
+                    "quero (um|uma|anime|animes)|" +
+                    "queria (um|uma|anime|animes)|" +
+                    "me passa|me manda|" +
+                    "me da|me fala|me conta|" +
+                    "mostra|traz|arruma|separa|" +
+                    "lista|vale a pena|compensa|" +
+                    "quantos|quanto|quantas|qnt|qual|quais|" +
+                    "quem|quando|onde|como|" +
+                    "por que|o que|explica|" +
+                    "compara|favorita\\w*|" +
+                    "segundo da lista|" +
+                    "terceiro da lista)\\b",
+            ).containsMatchIn(q)
+        }
+        var itens = frases
+        // Saudacao/intro curta sem pedido na
+        // frente nao vira item ("oi rei. ...").
+        if (itens.size >= 3 && !pedido(itens.first()) &&
+            itens.first().length <= 40
+        ) {
+            itens = itens.drop(1)
+        }
+        if (itens.size < 2 || itens.size > 8) {
+            return emptyList()
+        }
+        val perguntas = itens.count {
+            it.endsWith("?")
+        }
+        val pedidos = itens.count(::pedido)
+        // Perguntas "?" em sequencia ou frases
+        // todas de pedido; mistura com frase
+        // de conversa nao segmenta.
+        if (pedidos != itens.size) {
+            return emptyList()
+        }
+        if (perguntas == 0 && itens.size < 2) {
+            return emptyList()
+        }
+        return itens.mapIndexed { i, texto ->
+            ItemNumerado(i + 1, texto)
+        }
     }
 
     /**
@@ -228,7 +336,7 @@ object ReiRespostaCurta {
         prompt: String,
     ): String {
         val marcador = "Pergunta atual:"
-        val idx = prompt.indexOf(marcador)
+        val idx = prompt.lastIndexOf(marcador)
         if (idx < 0) return prompt
         val depois = prompt.substring(
             idx + marcador.length,
@@ -277,12 +385,64 @@ object ReiRespostaCurta {
         return depois.substring(0, fim).trim()
     }
 
+    /**
+     * Pergunta factual simples: um dado
+     * objetivo (quantos/quando/ano/nota/
+     * estudio/autor/genero/duracao/status/
+     * data/quem fez/criou/escreveu/dubla/
+     * onde assistir/temporadas/episodios
+     * tem). Multi, detalhe, explicacao e
+     * opiniao/recomendacao/sinopse/resumo
+     * nunca sao factual simples, mesmo
+     * citando nota ou ano no meio.
+     */
+    fun ehFactualSimples(texto: String): Boolean {
+        val pergunta = perguntaCruaDoPrompt(texto)
+        if (segmentarTodas(pergunta).size >= 2) {
+            return false
+        }
+        if (pedeDetalhe(pergunta) ||
+            precisaExplicacao(pergunta)
+        ) return false
+        val q = norm(pergunta)
+        // Identidade nao e factual de 1
+        // frase (print 10961): teto padrao
+        // e temperatura natural pra fala
+        // media completa. Criador de anime
+        // ("quem criou Witch...") segue
+        // factual.
+        if (listOf(
+                "quem e voce", "quem voce e",
+                "quem criou voce",
+                "quem te criou", "quem fez voce",
+                "quem e o rei", "se apresenta",
+                "me apresenta",
+            ).any { it in q }
+        ) return false
+        if (Regex(
+                "\\b(vale a pena|e bom|e boa|" +
+                    "recomenda\\w*|indica\\w*|" +
+                    "sugere|sugestao|opiniao|acha|" +
+                    "sinopse|resume|resumir|resumo)\\b",
+            ).containsMatchIn(q)
+        ) return false
+        return Regex(
+            "\\b(quantos?|quantas?|qnt|quando|ano|" +
+                "nota|estudio|autor|autora|" +
+                "generos?|duracao|status|data|" +
+                "quem fez|quem criou|criou|" +
+                "escreveu|dubla|dublador|" +
+                "dubladora|onde assistir|" +
+                "temporadas?|episodios tem|eps tem)\\b",
+        ).containsMatchIn(q)
+    }
+
     /** Teto de tokens pela pergunta crua:
-     * padrao generoso; detalhe/explicacao e
-     * multi-numerada sobem mais. */
+     * multi intacta; depois detalhe >
+     * factual > explicacao > padrao. */
     fun tetoTokens(prompt: String): Int {
         val pergunta = perguntaCruaDoPrompt(prompt)
-        val itens = segmentarNumeradas(pergunta)
+        val itens = segmentarTodas(pergunta)
         return when {
             itens.size >= 2 -> (
                 TETO_TOKENS_MULTI_BASE +
@@ -291,18 +451,22 @@ object ReiRespostaCurta {
                 ).coerceAtMost(
                     TETO_TOKENS_MULTI_MAX,
                 )
-            pedeDetalhe(pergunta) ||
-                precisaExplicacao(pergunta) ->
+            pedeDetalhe(pergunta) ->
                 TETO_TOKENS_DETALHE
+            ehFactualSimples(pergunta) ->
+                TETO_TOKENS_FACTUAL
+            precisaExplicacao(pergunta) ->
+                TETO_TOKENS_EXPLICACAO
             else -> TETO_TOKENS_PADRAO
         }
     }
 
     /** Teto de caracteres da resposta final,
-     * tambem pela pergunta crua. */
+     * tambem pela pergunta crua e na mesma
+     * ordem de ramos do teto de tokens. */
     fun tetoCaracteres(prompt: String): Int {
         val pergunta = perguntaCruaDoPrompt(prompt)
-        val itens = segmentarNumeradas(pergunta)
+        val itens = segmentarTodas(pergunta)
         return when {
             itens.size >= 2 -> (
                 TETO_CHARS_MULTI_BASE +
@@ -311,60 +475,33 @@ object ReiRespostaCurta {
                 ).coerceAtMost(
                     TETO_CHARS_MULTI_MAX,
                 )
-            pedeDetalhe(pergunta) ||
-                precisaExplicacao(pergunta) ->
+            pedeDetalhe(pergunta) ->
                 TETO_CHARS_DETALHE
+            ehFactualSimples(pergunta) ->
+                TETO_CHARS_FACTUAL
+            precisaExplicacao(pergunta) ->
+                TETO_CHARS_EXPLICACAO
             else -> TETO_CHARS_PADRAO
         }
     }
 
     /**
-     * Instrucao do turno (prompt online e
-     * ferramenta): respostas diretas e curtas,
-     * fatos confirmados, contexto recente e
-     * preferencias respeitadas, sem repeticao.
+     * Delta do turno: a voz e as regras ja
+     * estao no SYSTEM_PROMPT unico, entao
+     * aqui so entra o que muda neste turno
+     * (filtro sem violencia quando pedido);
+     * sem delta, vazio.
      */
-    fun instrucaoCurta(pergunta: String): String {
-        val base = "Seja o Rei: amigavel, inteligente e atencioso, com empatia, humor espontaneo e brincadeiras leves quando couber; reconheca irritacao ou confusao sem ridicularizar e sem roteiro. " +
-            "Responda diretamente na primeira frase. " +
-            "Pergunta factual simples recebe apenas o dado pedido, " +
-            "de preferencia em uma frase; Explique mais apenas quando pedirem; nao conte a historia " +
-            "nem repita a pergunta. No padrao, use 1 a 3 frases " +
-            "curtas; detalhe maior somente quando a pessoa pedir " +
-            "ou for indispensavel para entender. Responda so o " +
-            "que foi pedido. Responda tudo que foi perguntado, inclusive cada item numerado, sem acrescentar assuntos. retome exatamente o assunto em andamento. Nao invente episodios, temporadas, " +
-            "personagens, estudios, notas, datas, sinopse ou " +
-            "acontecimentos: use apenas dados confirmados no " +
-            "contexto, cards ou ferramenta. Se faltar confirmacao, " +
-            "admita em uma frase. Ao opinar sobre um anime, nao " +
-            "acrescente nomes de personagens ou fatos especificos " +
-            "que nao estejam confirmados. Respeite preferencias, " +
-            "restricoes e pedidos sem spoiler; se mudarem, siga " +
-            "a instrucao mais recente. Em recomendacoes, ligue " +
-            "cada titulo ao criterio pedido e use os cards anexados; " +
-            "nao repita no texto todos os dados que o card ja mostra. " +
-            "Corrija enganos com gentileza. Recuse de modo breve, " +
-            "explique o motivo em uma frase e ofereca uma alternativa " +
-            "possivel. Faça no maximo uma pergunta por vez. Use o " +
-            "apelido somente se estiver confirmado no contexto, " +
-            "ocasionalmente e sem forcar intimidade. Sugestoes de " +
-            "continuacao devem avancar a conversa e nunca repetir " +
-            "um assunto que a pessoa ja perguntou ou recebeu. " +
-            "Tamanho medio apenas quando o assunto exigir; limite de 4000 caracteres. Markdown permitido; negrito deve ficar pareado na mesma linha. Nao cite fonte nem pesquisa paralela sem pedido. " +
-            "AniList e Kitsu sao complementares; explique o motivo de cada indicacao; fonte exclusiva pedida respeitada sem fallback. Respeite fonte " +
-            "exclusiva quando pedida. Acoes no app exigem confirmacao " +
-            "antes de executar; nunca finja que concluiu uma acao. " +
-            "Anime pesado, gore ou terror pedido e permitido; pedido " +
-            "sem violencia filtra titulos violentos, sem sermao. Conteudo adulto " +
-            "explicito: recusa curta.";
-        return if (pedeSemViolencia(pergunta)) {
-            base + " A pessoa pediu sem violencia: nao indique " +
-                "titulo violento nem com gore/sangue; se nao puder " +
-                "confirmar, diga isso sem chutar."
+    fun instrucaoCurta(pergunta: String): String =
+        if (pedeSemViolencia(pergunta)) {
+            "A pessoa pediu sem violencia: nao " +
+                "indique titulo violento nem com " +
+                "gore/sangue; se nao puder " +
+                "confirmar, diga isso sem chutar " +
+                "e sem sermao."
         } else {
-            base
+            ""
         }
-    }
 
     /** Detecta pergunta objetiva sobre o total de episodios. */
     fun perguntaTotalEpisodios(pergunta: String): Boolean {
@@ -372,51 +509,223 @@ object ReiRespostaCurta {
         return REGEX_TOTAL_EPISODIOS.containsMatchIn(q)
     }
 
+    /** Marcador de opiniao ("e bom?", "vale a pena?"). */
+    fun perguntaDeOpiniao(pergunta: String): Boolean {
+        val q = norm(pergunta)
+        return listOf(
+            "vale a pena", "vale assistir", "vale ver",
+            "e bom", "eh bom", "e boa", "eh boa",
+            "compensa assistir", "compensa ver",
+            "presta", "o que acha", "o que voce acha",
+            "o que vc acha",
+        ).any { it in q }
+    }
+
+    // Outro pedido junto (alem do fato/opiniao em
+    // questao): atalho de um fato so nao pode
+    // apagar o resto da pergunta (build 10930:
+    // opiniao + episodios virou so episodios).
+    private fun temOutroPedido(q: String): Boolean =
+        listOf(
+            "onde assistir", "onde ver",
+            "onde posso assistir", "personagem",
+            "sinopse", "temporada", "qual a nota",
+            "nota de", "nota do", "nota da",
+            "nota dele", "nota dela", "parecido",
+            "parecida", "semelhante", "quem e",
+            "quem sao", "quem fez", "quem criou",
+            "quando", "estudio", "autor", "criador",
+            "dublad", "de que ano", "qual o ano",
+            "ano de lancamento", "genero de",
+            "quais os generos", "recomenda um",
+            "recomenda uma", "sugere um",
+            "sugere uma", "me recomenda",
+            "me indica", "me sugere",
+        ).any { it in q }
+
+    // Cards de UM titulo so: titulo explicito na
+    // pergunta manda (o mais especifico, quando um
+    // titulo contem o outro); dois titulos
+    // explicitos diferentes = vazio, nunca escolhe
+    // o mais longo. Sem explicito, so vale se
+    // todos os candidatos sao a mesma obra
+    // (pronome com card unico); combinado exige
+    // explicito, pra card velho de outro titulo
+    // nao responder pela obra nova.
+    private fun cardsDoTituloUnico(
+        candidatos: List<AiAnimeCard>,
+        q: String,
+        exigirExplicito: Boolean,
+    ): List<AiAnimeCard> {
+        val explicitos = candidatos.filter {
+            val titulo = norm(it.title)
+            titulo.length >= 4 && titulo in q
+        }
+        if (explicitos.isNotEmpty()) {
+            val titulos = explicitos
+                .map { norm(it.title) }.distinct()
+            val maximos = titulos.filter { titulo ->
+                titulos.none { outro ->
+                    outro != titulo && titulo in outro
+                }
+            }
+            if (maximos.size != 1) return emptyList()
+            return explicitos.filter {
+                norm(it.title) == maximos.single()
+            }
+        }
+        if (exigirExplicito) return emptyList()
+        val titulos = candidatos
+            .map { norm(it.title) }.distinct()
+        return if (titulos.size == 1) {
+            candidatos
+        } else {
+            emptyList()
+        }
+    }
+
+    // AniList e Kitsu podem aparecer juntos para a
+    // mesma obra. So responde quando todos os
+    // cards do titulo concordam no total; nunca
+    // escolhe um valor conflitante.
+    private fun totalEpisodiosConfirmado(
+        correspondentes: List<AiAnimeCard>,
+    ): Int? = correspondentes.mapNotNull {
+        it.episodesOrDetail
+    }.distinct().singleOrNull()
+
+    private fun textoTotalEpisodios(total: Int): String =
+        if (total == 1) {
+            "Tem 1 episódio no total!"
+        } else {
+            "Tem $total episódios no total!"
+        }
+
+    private fun cardsPublicosComTotal(
+        cards: List<AiAnimeCard>,
+    ): List<AiAnimeCard> = cards.filter {
+        !it.gone && it.animeId == 0L &&
+            ReiFontes.cardPublico(it) &&
+            (it.episodesOrDetail ?: 0) > 0
+    }
+
     /**
      * Resposta factual fechada a partir do card publico ja
      * anexado/enriquecido. AniList e Kitsu sao fontes validas:
      * Kitsu nao possui aniListId, por isso a origem e identificada
      * pelo marcador de fonte no detail. Nao consulta rede nem espera.
+     * Fato UNICO: multi, opiniao ou outro pedido junto
+     * retorna null e a resposta completa fica de pe
+     * (nunca troca o texto inteiro so pelo total).
      */
     fun respostaEpisodiosConfirmados(
         pergunta: String,
         cards: List<AiAnimeCard>,
     ): String? {
         if (!perguntaTotalEpisodios(pergunta)) return null
-        val candidatos = cards.filter {
-            !it.gone && it.animeId == 0L &&
-                ReiFontes.cardPublico(it) &&
-                (it.episodesOrDetail ?: 0) > 0
-        }
+        if (segmentarTodas(pergunta).size >= 2) return null
+        if (perguntaDeOpiniao(pergunta)) return null
+        // Formas de opiniao fora do atalho tambem
+        // barram o fato unico.
         val q = norm(pergunta)
-        val explicitos = candidatos.filter {
-            val titulo = norm(it.title)
-            titulo.length >= 4 && titulo in q
-        }
-        val correspondentes = when {
-            explicitos.isNotEmpty() -> {
-                val tituloMaisEspecifico =
-                    explicitos.maxOf { norm(it.title).length }
-                explicitos.filter {
-                    norm(it.title).length == tituloMaisEspecifico
-                }
-            }
-            candidatos.size == 1 -> candidatos
-            else -> emptyList()
-        }
-        // AniList e Kitsu podem aparecer juntos para a mesma obra.
-        // Só responde quando todos os cards que casam com o título
-        // concordam no total; nunca escolhe um valor conflitante.
+        if (listOf(
+                "vale indicar", "compensa comecar",
+                "devo assistir", "devo ver",
+            ).any { it in q }
+        ) return null
+        if (temOutroPedido(q)) return null
+        val correspondentes = cardsDoTituloUnico(
+            cardsPublicosComTotal(cards),
+            norm(pergunta),
+            exigirExplicito = false,
+        )
         if (correspondentes.isEmpty()) return null
-        val totais = correspondentes.mapNotNull {
-            it.episodesOrDetail
-        }.distinct()
-        val total = totais.singleOrNull() ?: return null
-        return if (total == 1) {
-            "Tem 1 episódio no total!"
+        val total = totalEpisodiosConfirmado(
+            correspondentes,
+        ) ?: return null
+        return textoTotalEpisodios(total)
+    }
+
+    // Nucleo da opiniao pelo card: genero/nota
+    // confirmados, sem inventar personagem/sinopse.
+    // Sem genero e sem nota = null (quem chama
+    // mantem a resposta completa, nunca so fato).
+    private fun opiniaoDoCard(
+        pergunta: String,
+        card: AiAnimeCard,
+    ): String? {
+        // Sentido da pergunta (receita Nyx):
+        // "e bom?" nao vira "vale a pena".
+        val q = norm(pergunta)
+        val abertura = if (
+            "vale a pena" in q || "vale assistir" in q ||
+            "vale ver" in q || "compensa" in q
+        ) {
+            "Vale a pena, sim"
         } else {
-            "Tem $total episódios no total!"
+            "É bom, sim"
         }
+        val generos = card.genres.take(2)
+            .map { ReiExportFixB.generosPt(listOf(it)) }
+            .filter { it.isNotBlank() }
+        val nota = Regex("""([0-9]+[,.][0-9]+)""")
+            .find(card.scoreLabel.orEmpty())
+            ?.groupValues?.get(1)
+        if (generos.isNotEmpty()) {
+            val lista = when (generos.size) {
+                1 -> generos.single()
+                else -> generos.joinToString(" e ")
+            }
+            // Nota confirmada do card entra na
+            // segunda frase (Your Lie 8.6):
+            // opiniao 2 frases, sem inventar
+            // personagem/sinopse.
+            return if (nota != null) {
+                "$abertura, se você " +
+                    "curte $lista. A nota no " +
+                    "catálogo é $nota, então é " +
+                    "bem avaliado pra quem " +
+                    "gosta do tema."
+            } else {
+                "$abertura, se você " +
+                    "curte $lista. É uma boa " +
+                    "pedida pra quem gosta " +
+                    "desse tema."
+            }
+        }
+        return nota?.let {
+            "$abertura, se o " +
+                "tema te interessa. A nota " +
+                "no catálogo é $it, então é " +
+                "bem avaliado por quem " +
+                "assistiu."
+        }
+    }
+
+    // Exclusoes da opiniao simples: preferencia/
+    // restricao e outro pedido ficam no fluxo
+    // normal. No combinado, "episodio" nao barra
+    // (e justamente o segundo pedido); o resto
+    // continua barrando igual.
+    private fun opiniaoBarrada(
+        q: String,
+        permitirEpisodio: Boolean,
+    ): Boolean {
+        val exclusoes = listOf(
+            "nao gosto", "nao quero", "nao curto",
+            "sem romance", "sem violencia",
+            "sem gore", "sem ecchi", "sem harem",
+            "sem terror", "evita", "prefiro",
+            "gosto de", "personagem", "sinopse",
+            "temporada", "onde assistir",
+            "qual a nota", "por que", "porque",
+            "mas ",
+        ) + if (permitirEpisodio) {
+            emptyList()
+        } else {
+            listOf("episodio")
+        }
+        return exclusoes.any { it in q }
     }
 
     /**
@@ -430,63 +739,67 @@ object ReiRespostaCurta {
         pergunta: String,
         cards: List<AiAnimeCard>,
     ): String? {
+        if (!perguntaDeOpiniao(pergunta)) return null
+        if (segmentarTodas(pergunta).size >= 2) return null
         val q = norm(pergunta)
-        val perguntaDeOpiniao = listOf(
-            "vale a pena", "vale assistir", "vale ver",
-            "e bom", "eh bom", "e boa", "eh boa",
-            "compensa assistir", "compensa ver", "presta",
-            "o que acha", "o que voce acha", "o que vc acha",
-        ).any { it in q }
-        if (!perguntaDeOpiniao) return null
-        if (listOf(
-                "nao gosto", "nao quero", "nao curto",
-                "sem romance", "sem violencia", "sem violência",
-                "sem gore", "sem ecchi", "sem harem", "sem terror",
-                "evita", "prefiro", "gosto de",
-                "personagem", "episodio", "sinopse",
-                "temporada", "onde assistir", "qual a nota",
-                "por que", "porque", "mas ",
-            ).any { it in q }
-        ) return null
-
+        if (opiniaoBarrada(q, permitirEpisodio = false)) {
+            return null
+        }
         val candidatos = cards.filter {
             !it.gone && it.animeId == 0L &&
                 ReiFontes.cardPublico(it)
         }
-        val explicitos = candidatos.filter {
-            val titulo = norm(it.title)
-            titulo.length >= 4 && titulo in q
+        val correspondentes = cardsDoTituloUnico(
+            candidatos, q, exigirExplicito = false,
+        )
+        return correspondentes.firstNotNullOfOrNull {
+            opiniaoDoCard(pergunta, it)
         }
-        val correspondentes = when {
-            explicitos.isNotEmpty() -> {
-                val tituloMaisEspecifico =
-                    explicitos.maxOf { norm(it.title).length }
-                explicitos.filter {
-                    norm(it.title).length == tituloMaisEspecifico
-                }
-            }
-            candidatos.size == 1 -> candidatos
-            else -> emptyList()
+    }
+
+    /**
+     * Opiniao + total de episodios da MESMA obra
+     * (build 10930: "e o Horimiya e bom? ele tem
+     * quantos episodios?" respondia so o total,
+     * com card/sugestoes da obra anterior).
+     * Exige os dois pedidos, titulo explicito
+     * unico casando com o card e genero/nota pra
+     * opiniao; titulos diferentes, terceiro item
+     * ou outro pedido = null (multi numerada e
+     * resposta completa preservadas). Compoe
+     * curto, 2-3 frases, sem rede.
+     */
+    fun respostaOpiniaoEEpisodiosConfirmados(
+        pergunta: String,
+        cards: List<AiAnimeCard>,
+    ): String? {
+        if (!perguntaDeOpiniao(pergunta)) return null
+        if (!perguntaTotalEpisodios(pergunta)) return null
+        val itens = segmentarTodas(pergunta)
+        if (itens.size > 2) return null
+        if (itens.size == 2 &&
+            !(itens.any { perguntaDeOpiniao(it.texto) } &&
+                itens.any {
+                    perguntaTotalEpisodios(it.texto)
+                })
+        ) return null
+        val q = norm(pergunta)
+        if (opiniaoBarrada(q, permitirEpisodio = true)) {
+            return null
         }
-        val card = correspondentes.distinctBy {
-            norm(it.title)
-        }.singleOrNull() ?: return null
-        val generos = card.genres.take(2)
-            .map { ReiExportFixB.generosPt(listOf(it)) }
-            .filter { it.isNotBlank() }
-        if (generos.isNotEmpty()) {
-            val lista = when (generos.size) {
-                1 -> generos.single()
-                else -> generos.joinToString(" e ")
-            }
-            return "Vale a pena, sim, se você curte $lista."
-        }
-        val nota = Regex("""([0-9]+[,.][0-9]+)""")
-            .find(card.scoreLabel.orEmpty())
-            ?.groupValues?.get(1)
-        return nota?.let {
-            "A nota no catálogo é $it; pode valer a pena se o tema te interessa."
-        }
+        if (temOutroPedido(q)) return null
+        val correspondentes = cardsDoTituloUnico(
+            cardsPublicosComTotal(cards), q,
+            exigirExplicito = true,
+        )
+        if (correspondentes.isEmpty()) return null
+        val total = totalEpisodiosConfirmado(
+            correspondentes,
+        ) ?: return null
+        val opiniao = correspondentes
+            .firstNotNullOfOrNull { opiniaoDoCard(pergunta, it) }
+            ?: return null
+        return opiniao + " " + textoTotalEpisodios(total)
     }
 
     /**
@@ -523,7 +836,9 @@ object ReiRespostaCurta {
             "protagonista", "protagonistas",
         )
         val episodios = jaPerguntou(
-            "episodio", "episodios", "quantos ep", "quantas ep",
+            "episodio", "episodios", "quantos ep",
+            "quanto ep", "quantas ep", "qnt ep",
+            "quantos eps", "quanto eps", "qnt eps",
         )
         val historia = jaPerguntou(
             "me conta mais", "conta mais", "me fala sobre",
@@ -570,7 +885,10 @@ object ReiRespostaCurta {
                 (onde && (c.contains("onde assistir") || c.contains("onde ver"))) ||
                     (parecido && listOf("parecido", "semelhante", "similar", "mais opcoes").any { it in c }) ||
                     (personagens && listOf("personagem", "elenco", "protagonista").any { it in c }) ||
-                    (episodios && listOf("episodio", "quantos ep").any { it in c }) ||
+                    (episodios && listOf(
+                        "episodio", "quantos ep",
+                        "quanto ep", "qnt ep",
+                    ).any { it in c }) ||
                     (historia && listOf("me conta mais", "conta mais", "sinopse", "historia", "enredo").any { it in c }) ||
                     (opiniao && listOf("vale a pena", "e bom", "compensa").any { it in c })
             }.distinct().take(3)
@@ -1067,11 +1385,21 @@ object ReiRespostaCurta {
         }
     }
 
-    /** Corta em no maximo [max] frases completas. */
+    /**
+     * Corta em no maximo [max] frases
+     * completas, mas nunca apaga uma
+     * resposta media valida (Grupo 2):
+     * dentro do teto padrao de caracteres
+     * o texto fica inteiro, mesmo com uma
+     * frase a mais que [max].
+     */
     fun limitarFrases(
         texto: String,
         max: Int,
     ): String {
+        if (texto.trim().length <=
+            TETO_CHARS_PADRAO
+        ) return texto.trim()
         val frases = texto.split(
             Regex("(?<=[.!?])\\s+"),
         ).map { it.trim() }.filter {

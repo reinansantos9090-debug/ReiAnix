@@ -569,17 +569,62 @@ class ReiIaBrainHarnessTest {
         )
     }
 
+
+    // Formato Nyx adaptado ao Rei: 2 frases
+    // medias (3 so dificil/sinopse/final),
+    // paragrafo unico, sem lista/emoji/
+    // saudacao; **negrito** so no titulo
+    // (marcador do card). Multi numerada e
+    // lista pedida sao excecao funcional.
+    private fun assertFormatoRei(
+        q: String, r: ReiIaReply,
+        frases: Int = 2, inicio: String? = null,
+    ) {
+        assertSemTravei(q, r)
+        val t = r.text.trim()
+        assertFalse("paragrafo/lista '$q': $t",
+            t.contains("\n"))
+        assertFalse("lista/markdown '$q': $t",
+            Regex("""(^#|^>|^\s*[-•]\s|^\s*\d+[.)]\s|__|\[[^]]+]\()""")
+                .containsMatchIn(t))
+        assertFalse("emoji '$q': $t",
+            Regex("[\uD83C-\uDBFF\uDC00-\uDFFF]")
+                .containsMatchIn(t))
+        assertFalse("saudacao '$q': $t",
+            Regex("^(oi|olá|ola|e aí|e ai|claro|bom dia|boa tarde|boa noite)\\b",
+                RegexOption.IGNORE_CASE)
+                .containsMatchIn(t))
+        assertFalse("plataforma '$q': $t",
+            t.contains("ReiAnix é uma plataforma", true) ||
+                t.contains("plataforma de streaming", true))
+        val n = t.split(Regex("(?<=[.!?])\\s+"))
+            .count { it.isNotBlank() }
+        assertEquals("frases=$n '$q': $t", frases, n)
+        if (inicio != null) assertTrue(
+            "veredito '$q': $t",
+            t.startsWith(inicio, ignoreCase = true))
+        val chaves = r.cards.map {
+            it.aniListId?.toString()
+                ?: it.title.lowercase()
+        }
+        assertEquals("card repetido '$q': ${r.cards}",
+            chaves.size, chaves.distinct().size)
+    }
+
     @Test
     fun `estilo identidade canonica sem orgulho sem chip`() {
         val criado = ask(FakeGateway(), "quem te criou rei?")
-        assertEstilo("quem te criou", criado, maxFrases = 3, maxChars = 220)
+        assertEstilo("quem te criou", criado, maxFrases = 3, maxChars = 340)
         assertTrue(criado.text,
             criado.text.contains(
                 "Fui criado pela equipe do Reinan"))
         assertTrue(criado.text, criado.text.contains(
             "Como posso te ajudar hoje?"))
+        assertTrue(criado.text, criado.text.contains(
+            "mascote e assistente virtual do ReiAnix"))
+        assertTrue(criado.text, criado.text.contains("no app"))
         assertFalse(criado.text, criado.text.contains(
-            "mascote", true))
+            "plataforma", true))
         val quem = ask(FakeGateway(), "quem e voce")
         assertEstilo("quem e voce", quem, maxChars = 200)
         assertTrue(quem.text, quem.text.contains(
@@ -619,8 +664,10 @@ class ReiIaBrainHarnessTest {
                     r.text.contains("biblioteca") &&
                     r.text.endsWith(
                         "Como posso te ajudar hoje?"))
-            assertFalse("$q mascote: ${r.text}",
-                r.text.contains("mascote", true))
+            assertTrue("$q mascote: ${r.text}",
+                r.text.contains("mascote e assistente virtual do ReiAnix"))
+            assertFalse("$q plataforma: ${r.text}",
+                r.text.contains("plataforma", true))
             assertFalse("$q sequestrado: ${r.text}",
                 r.text.contains("Attack", true) ||
                     r.text.contains("mesmo", true) &&
@@ -2064,13 +2111,16 @@ class ReiIaBrainHarnessTest {
             "wiki nao precisa: $fontesWiki",
             fontesWiki.isEmpty(),
         )
+        // Fonte padrao mora no SYSTEM_PROMPT
+        // unico (prompt do turno nao repete).
         assertTrue(
             "fonte padrao no prompt",
-            prompts.last().contains(
-                "AniList e Kitsu sao complementares",
-            ) && prompts.last().contains(
-                "fonte exclusiva pedida",
-            ),
+            ReiKiloClient.SYSTEM_PROMPT.contains(
+                "AniList e Kitsu são complementares",
+            ) && ReiKiloClient.SYSTEM_PROMPT
+                .contains(
+                    "fonte exclusiva pedida",
+                ),
         )
         assertTrue(
             "sem corte 420: ${r.text.length}",
@@ -3003,12 +3053,22 @@ class ReiIaBrainHarnessTest {
                 prompt.contains("$n."),
             )
         }
+        // Voz no SYSTEM_PROMPT unico; no
+        // turno, ordem curta da multi.
         assertTrue(
             "instrucao curta natural",
-            prompt.contains("amigavel") &&
+            ReiKiloClient.SYSTEM_PROMPT
+                .contains("amigável") &&
+                ReiKiloClient.SYSTEM_PROMPT
+                    .contains(
+                        "Responda tudo que foi " +
+                            "perguntado",
+                    ) &&
                 prompt.contains(
-                    "Responda tudo que foi " +
-                        "perguntado",
+                    "Responda TODAS",
+                ) &&
+                prompt.contains(
+                    "1 a 2 frases diretas",
                 ),
         )
         assertFalse(
@@ -3046,7 +3106,19 @@ class ReiIaBrainHarnessTest {
         assertTrue(linhas[0].contains("Não indico"))
         assertTrue(
             "item 3 conteudo: ${linhas[1]}",
-            linhas[1].contains("anime fechado"),
+            linhas[1].contains("anime fechado") &&
+                linhas[1].contains("One Piece"),
+        )
+        // Item 3 (One Piece) em 1-2 frases,
+        // prompt multi alinhado Grupo 3.
+        assertTrue(
+            "multi 1-2 frases: $prompt",
+            prompt.contains("1 a 2 frases"),
+        )
+        assertTrue(
+            "item3 frases: ${linhas[1]}",
+            linhas[1].substringAfter(". ")
+                .count { it == '.' } <= 2,
         )
         assertTrue(
             "item 4 conteudo: ${linhas[2]}",
@@ -3339,7 +3411,8 @@ class ReiIaBrainHarnessTest {
     }
 
     // Print 10779 Kitsu: fonte pedida e ordem,
-    // card do Kitsu e resposta curta, sem textao.
+    // card do Kitsu e resposta em tamanho
+    // medio, completa e natural, sem textao.
     @Test
     fun `kitsu pedido recomenda card curto`() {
         val gw = FakeGateway()
@@ -3375,10 +3448,19 @@ class ReiIaBrainHarnessTest {
         assertEquals(1, r.cards.size)
         assertEquals("Anime do Kitsu", r.cards[0].title)
         assertTrue(
-            "prompt curto: ${prompts.last()}",
-            prompts.last().contains("curto e direto"),
+            "prompt tamanho medio: ${prompts.last()}",
+            prompts.last().contains(
+                "Responda em tamanho médio, " +
+                    "completo e natural, " +
+                    "sem explicar o Kitsu.",
+            ) && ReiKiloClient.SYSTEM_PROMPT
+                .contains(
+                    "Curto e direto não é o " +
+                        "mais curto possível",
+                ),
         )
         val antes = gw.calls.size
+        val promptsAntes = prompts.size
         val r2 = ask(
             "voce consegue fazer pesquisa no kitsu ne?",
         )
@@ -3388,9 +3470,17 @@ class ReiIaBrainHarnessTest {
             gw.calls.size == antes,
         )
         assertTrue(r2.cards.isEmpty())
+        // Capacidade sem pedido: nao pesquisa
+        // nem chama modelo; regra de tamanho
+        // medio mora no SYSTEM_PROMPT unico.
         assertTrue(
-            "frase1 prompt curto",
-            prompts.last().contains("curto e direto"),
+            "frase1 sem modelo/pesquisa",
+            prompts.size == promptsAntes &&
+                ReiKiloClient.SYSTEM_PROMPT
+                    .contains(
+                        "tamanho médio, completo " +
+                            "e natural",
+                    ),
         )
         println("HARNESS kitsu-pedido PASS")
     }
@@ -3408,6 +3498,7 @@ class ReiIaBrainHarnessTest {
             RuntimeEnvironment.getApplication(),
         )
         val cardsProntos = mutableListOf<String>()
+        val promptsTitulo = mutableListOf<String>()
         var provedorViuCards = false
         fun ask(
             gw: FakeGateway, q: String,
@@ -3417,10 +3508,14 @@ class ReiIaBrainHarnessTest {
                 ReiIaKnowledge(
                     RuntimeEnvironment.getApplication(),
                 ),
-                kiloAsk = {
+                kiloAsk = { pergunta ->
+                    promptsTitulo += pergunta
                     provedorViuCards =
                         cardsProntos.isNotEmpty()
-                    "Resposta curta do Rei."
+                    "É bom sim, romance leve e " +
+                        "direto ao ponto. Vale a " +
+                        "pena pra quem curte o " +
+                        "genero."
                 },
                 kiloOnline = { true },
             ).reply(
@@ -3455,6 +3550,16 @@ class ReiIaBrainHarnessTest {
         assertTrue(
             "horimiya sem gateway: ${gw.calls}",
             gw.calls.isEmpty(),
+        )
+        assertTrue(
+            "horimiya prompt 2-3 medias",
+            promptsTitulo.first().contains(
+                "2 a 3 frases médias",
+            ) && promptsTitulo.first()
+                .contains("Nunca invente"),
+        )
+        assertEquals(
+            2, r.text.count { it == '.' },
         )
 
         // Made in Abyss sem violencia: card so
@@ -10050,8 +10155,10 @@ class ReiIaBrainHarnessTest {
             "como posso te ajudar hoje?",
         )) assertTrue("criador falta [$t]: ${criador.text}",
             criador.text.contains(t, true))
-        assertFalse("criador mascote: ${criador.text}",
-            criador.text.contains("mascote", true))
+        assertTrue("criador mascote: ${criador.text}",
+            criador.text.contains("mascote e assistente virtual do ReiAnix"))
+        assertFalse("criador plataforma: ${criador.text}",
+            criador.text.contains("plataforma", true))
         val nyx = ask(FakeGateway(), "você é a Nyx?")
         assertSemTravei("nyx", nyx)
         for (t in listOf(
@@ -13177,7 +13284,7 @@ class ReiIaBrainHarnessTest {
             "A AniList é responsável por armazenar os episódios locais do usuário? Explique." to
                 "não guarda",
             "Por que o ReiAnix deve preservar sua proposta de organizador offline em vez de depender de um serviço de streaming?" to
-                "organiza os vídeos",
+                "é um app que organiza",
             "Qual é a diferença entre memória de conversa e informações permanentes da biblioteca do usuário?" to
                 "coisas separadas",
         )) {
@@ -13267,5 +13374,392 @@ class ReiIaBrainHarnessTest {
                     "gosta de animes de ação")
         }
         println("HARNESS frenteC PASS")
+    }
+
+    // Grupo 3 D/E/F: filtros por tag,
+    // sem-violencia sem reabrir genero,
+    // ecchi genero proprio, complemento
+    // da multi com tags e wiki exclusiva
+    // sem resultado sem provedor.
+    @Test
+    fun `filtros tag sem violencia ecchi multi wiki exclusiva`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        fun brainFiltro(
+            gw: FakeGateway,
+            prompts: MutableList<String>,
+        ) = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(
+                RuntimeEnvironment.getApplication(),
+            ),
+            kiloAsk = { pergunta ->
+                prompts += pergunta
+                if ("perguntas numeradas" in
+                    pergunta
+                ) {
+                    "1. Shounen e pra garotos " +
+                        "e seinen pra adultos.\n" +
+                        "2. Indico esses de " +
+                        "romance com luta."
+                } else {
+                    "Separei esses pelo " +
+                        "criterio pedido."
+                }
+            },
+            kiloOnline = { true },
+            wikiAsk = { _, _ -> null },
+        )
+        fun gwCards(): FakeGateway {
+            val gw = FakeGateway()
+            gw.filtrarAniPorCriterios = true
+            gw.ani = listOf(
+                AiAnimeCard(
+                    0, "Romance Leve", 2021,
+                    listOf("Romance"), "8.0",
+                    aniListId = 1, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Luta Boa", 2020,
+                    listOf("Action"), "8.1",
+                    aniListId = 2, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Drama Triste", 2019,
+                    listOf("Drama"), "8.2",
+                    aniListId = 3, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Terror Gore", 2018,
+                    listOf("Horror"), "8.3",
+                    aniListId = 4, episodes = 12,
+                ),
+                AiAnimeCard(
+                    0, "Romance Luta", 2022,
+                    listOf("Romance", "Action"),
+                    "8.4", aniListId = 5,
+                    episodes = 12,
+                ),
+            )
+            return gw
+        }
+        fun askFiltro(q: String): Pair<
+            ReiIaReply, FakeGateway,
+        > {
+            val gw = gwCards()
+            val prompts = mutableListOf<String>()
+            val r = runBlocking {
+                brainFiltro(gw, prompts).reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(),
+                    true,
+                )
+            }
+            return r to gw
+        }
+        // luta -> Action + tag Martial Arts
+        var (r, gw) = askFiltro(
+            "recomenda 3 animes de luta",
+        )
+        assertTrue(
+            "luta tags: ${gw.calls}",
+            gw.calls.any {
+                it.contains("Martial Arts")
+            } && gw.calls.any {
+                it == "generoAni:Action"
+            },
+        )
+        // tragedia/morte -> Drama + Tragedy
+        val (r2, gw2) = askFiltro(
+            "recomenda 3 animes de tragedia " +
+                "com morte",
+        )
+        assertTrue(
+            "tragedia tags: ${gw2.calls}",
+            gw2.calls.any {
+                it.contains("Tragedy")
+            } && gw2.calls.any {
+                it == "generoAni:Drama"
+            },
+        )
+        // gore -> Horror + tag Gore
+        val (r3, gw3) = askFiltro(
+            "recomenda 3 animes de gore",
+        )
+        assertTrue(
+            "gore tags: ${gw3.calls}",
+            gw3.calls.any {
+                it.contains("Gore")
+            } && gw3.calls.any {
+                it == "generoAni:Horror"
+            },
+        )
+        // sem violencia + ninguem morre:
+        // Action/Horror fora de verdade,
+        // avoidTags Gore+Tragedy, card so
+        // romance compativel.
+        val (r4, gw4) = askFiltro(
+            "recomenda 3 romances sem " +
+                "violencia, ninguem morre",
+        )
+        assertTrue(
+            "sem violencia avoid: ${gw4.calls}",
+            gw4.calls.any {
+                it.startsWith("avoidAni:") &&
+                    it.contains("Action") &&
+                    it.contains("Horror")
+            } && gw4.calls.any {
+                it.startsWith("avoidTagsAni:") &&
+                    it.contains("Gore") &&
+                    it.contains("Tragedy")
+            },
+        )
+        assertTrue(
+            "cards sem violencia: ${r4.cards}",
+            r4.cards.none {
+                "Action" in it.genres ||
+                    "Horror" in it.genres
+            },
+        )
+        // ecchi e genero Ecchi, nao Comedy.
+        val (r5, gw5) = askFiltro(
+            "recomenda 3 romances sem ecchi",
+        )
+        assertTrue(
+            "ecchi avoid: ${gw5.calls}",
+            gw5.calls.any {
+                it.startsWith("avoidAni:") &&
+                    it.contains("Ecchi") &&
+                    !it.contains("Comedy")
+            },
+        )
+        // Multi complemento: item de
+        // recomendacao completa cards com
+        // tags do item.
+        val gw6 = gwCards()
+        val prompts6 = mutableListOf<String>()
+        val r6 = runBlocking {
+            brainFiltro(gw6, prompts6).reply(
+                "1. Qual a diferenca entre " +
+                    "shounen e seinen?\n" +
+                    "2. Me recomenda 5 animes " +
+                    "de romance com luta",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(),
+                true,
+            )
+        }
+        assertTrue(
+            "multi complemento tags: " +
+                gw6.calls,
+            gw6.calls.count {
+                it.contains("Martial Arts")
+            } >= 1,
+        )
+        assertTrue(
+            "multi prompt 1-2: $prompts6",
+            prompts6.any {
+                it.contains("1 a 2 frases")
+            },
+        )
+        assertTrue(r6.text.contains("1. "))
+        assertTrue(r6.text.contains("2. "))
+        // Wiki exclusiva sem resultado:
+        // retorno local exato, provedor
+        // nunca chamado.
+        for ((q, esperado) in listOf(
+            "quem criou Frieren, só pela " +
+                "Wikipedia?" to
+                "Pesquisei na Wikipedia e " +
+                "não achei nada confirmado " +
+                "lá. Não vou inventar uma " +
+                "resposta.",
+            "quem criou Frieren, só pelo " +
+                "Wikidata?" to
+                "Pesquisei no Wikidata e " +
+                "não achei nada confirmado " +
+                "lá. Não vou inventar uma " +
+                "resposta.",
+        )) {
+            var provedor = 0
+            val gwWiki = gwCards()
+            val rWiki = runBlocking {
+                ReiIaBrain(
+                    gwWiki,
+                    ReiIaKnowledge(
+                        RuntimeEnvironment
+                            .getApplication(),
+                    ),
+                    kiloAsk = {
+                        provedor++
+                        "nao devia chamar"
+                    },
+                    kiloOnline = { true },
+                    wikiAsk = { _, _ -> null },
+                ).reply(
+                    q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(),
+                    true,
+                )
+            }
+            assertEquals(esperado, rWiki.text)
+            assertEquals(
+                "wiki exclusiva sem provedor",
+                0, provedor,
+            )
+        }
+        println("HARNESS grupo3-filtros-wiki PASS")
+    }
+
+    // Perguntas dificeis/diferentes do estudo
+    // Nyx (Frieren a AoT): modelo falso devolve
+    // a fala; teste trava sentido da pergunta,
+    // ressalva real, formato e prompt com card.
+    // Qualidade do modelo real = aparelho.
+    @Test
+    fun `opiniao dificil veredito ressalva formato`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication())
+        data class Caso(
+            val q: String, val card: AiAnimeCard,
+            val modelo: String, val inicio: String,
+            val deve: List<String>,
+            val nao: List<String> = emptyList(),
+        )
+        fun card(t: String, ano: Int, g: List<String>,
+                 nota: String, eps: Int, id: Int) =
+            AiAnimeCard(0, t, ano, g, nota,
+                aniListId = id, episodes = eps,
+                statusLabel = "FINISHED")
+        val casos = listOf(
+            Caso("Frieren é bom? eu gosto é de ação",
+                card("Sousou no Frieren", 2023,
+                    listOf("Fantasy", "Adventure"),
+                    "9.3", 28, 154587),
+                "É bom, sim, mas é lento e contemplativo, " +
+                    "com pouca luta. Pra quem quer ação " +
+                    "toda hora, ele pode cansar.",
+                "É bom, sim, mas",
+                listOf("lento", "ação")),
+            Caso("vale a pena Vinland Saga pra quem " +
+                    "não gosta de violência?",
+                card("Vinland Saga", 2019,
+                    listOf("Action", "Drama"),
+                    "8.8", 24, 101348),
+                "Pra quem não gosta de violência, não " +
+                    "vale a pena, porque tem guerra e " +
+                    "morte desde o começo. A história é " +
+                    "forte, mas não é leve.",
+                "Pra quem não gosta de violência, não vale",
+                listOf("guerra", "não é leve")),
+            Caso("Monster vale a pena mesmo sendo " +
+                    "antigo e longo?",
+                card("Monster", 2004,
+                    listOf("Mystery", "Psychological"),
+                    "8.9", 74, 19),
+                "Vale a pena, sim, mas são 74 episódios " +
+                    "de 2004, então pede paciência. É um " +
+                    "suspense adulto que vai crescendo " +
+                    "sem pressa.",
+                "Vale a pena, sim, mas são 74 episódios",
+                listOf("2004", "paciência")),
+            Caso("Steins;Gate é bom ou demora pra engatar?",
+                card("Steins;Gate", 2011,
+                    listOf("Sci-Fi", "Thriller"),
+                    "9.1", 24, 9253),
+                "É bom, sim, mas demora pra engatar e o " +
+                    "começo é bem parado. Depois que a " +
+                    "trama aperta, fica difícil largar.",
+                "É bom, sim, mas demora",
+                listOf("começo", "parado")),
+            Caso("Madoka é pesado? parece desenho " +
+                    "de criança",
+                card("Mahou Shoujo Madoka Magica", 2011,
+                    listOf("Drama", "Fantasy"),
+                    "8.4", 12, 9756),
+                "É bom, sim, mas é pesado e não é pra " +
+                    "criança, apesar do visual fofo. Em " +
+                    "12 episódios ele fecha uma história " +
+                    "triste e bem amarrada.",
+                "É bom, sim, mas é pesado",
+                listOf("não é pra criança", "12 episódios")),
+            Caso("qual a ordem pra assistir Evangelion?",
+                card("Neon Genesis Evangelion", 1995,
+                    listOf("Action", "Drama"),
+                    "8.5", 26, 30),
+                "Assista primeiro a série de TV e depois " +
+                    "o filme The End of Evangelion. Os " +
+                    "filmes Rebuild são uma versão " +
+                    "separada, pra ver depois se quiser.",
+                "Assista primeiro a série de TV",
+                listOf("The End of Evangelion", "Rebuild")),
+            Caso("o final de Cowboy Bebop é bom? " +
+                    "sem spoiler",
+                card("Cowboy Bebop", 1998,
+                    listOf("Action", "Sci-Fi"),
+                    "8.8", 26, 1),
+                "O final é bom, sim, e fecha a história " +
+                    "sem deixar ponta solta. Ele é mais " +
+                    "melancólico do que grandioso, e isso " +
+                    "combina com a série.",
+                "O final é bom, sim",
+                listOf("fecha", "melancólico"),
+                nao = listOf("Spike", "morre")),
+            Caso("vejo Fullmetal Alchemist 2003 ou " +
+                    "o Brotherhood?",
+                card("Fullmetal Alchemist: Brotherhood",
+                    2009, listOf("Action", "Drama"),
+                    "9.1", 64, 5114),
+                "Comece pelo Brotherhood, que segue o " +
+                    "mangá e fecha a história em 64 " +
+                    "episódios. O de 2003 inventa outro " +
+                    "rumo e vale só como curiosidade depois.",
+                "Comece pelo Brotherhood",
+                listOf("64 episódios", "2003")),
+            Caso("o final de Attack on Titan é bom " +
+                    "ou estragou tudo? sem spoiler",
+                card("Attack on Titan", 2013,
+                    listOf("Action", "Drama"),
+                    "8.9", 89, 16498),
+                "É um final bom, mas divide opiniões " +
+                    "porque nem todo mundo aceita as " +
+                    "escolhas do protagonista. Ele fecha " +
+                    "a história, sem deixar a trama aberta.",
+                "É um final bom, mas divide",
+                listOf("fecha a história"),
+                nao = listOf("Eren", "morre")),
+        )
+        for (c in casos) {
+            val gw = FakeGateway()
+            gw.factualCards = listOf(c.card)
+            val prompts = mutableListOf<String>()
+            val r = runBlocking {
+                ReiIaBrain(gw, ReiIaKnowledge(
+                    RuntimeEnvironment.getApplication()),
+                    kiloAsk = { p ->
+                        prompts += p; c.modelo },
+                    kiloOnline = { true },
+                    wikiAsk = { _, _ -> null },
+                ).reply(c.q, ReiIaPersonality.AMIGAVEL,
+                    ReiIaSession(), emptyList(), true)
+            }
+            assertFormatoRei(c.q, r, inicio = c.inicio)
+            for (d in c.deve) assertTrue(
+                "falta [$d] '${c.q}': ${r.text}",
+                r.text.contains(d, true))
+            for (n in c.nao) assertFalse(
+                "spoiler [$n] '${c.q}': ${r.text}",
+                r.text.contains(n, true))
+            assertTrue("prompt com card '${c.q}'",
+                prompts.any {
+                    it.contains(c.card.title, true) })
+        }
+        // Identidade: Rei, app, nunca Nyx/plataforma.
+        val id = ask(FakeGateway(), "você é a Nyx?")
+        assertTrue("identidade: ${id.text}",
+            id.text.contains("eu sou o Rei", true) &&
+                !id.text.contains("plataforma", true))
+        println("HARNESS opiniao-dificil PASS")
     }
 }

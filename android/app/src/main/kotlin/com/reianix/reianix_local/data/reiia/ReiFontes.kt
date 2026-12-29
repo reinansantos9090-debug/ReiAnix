@@ -51,7 +51,9 @@ object ReiFontes {
      * wikipedia", "so quero do kitsu", "kitsu
      * somente". "Nao so anilist" nao restringe.
      */
-    fun fonteUnica(qBruta: String): FonteUnica? {
+    private fun ocorrenciasFonteUnica(
+        qBruta: String,
+    ): List<Pair<Int, FonteUnica>> {
         val q = norm(qBruta)
         val padroes = listOf(
             Regex(
@@ -80,6 +82,7 @@ object ReiFontes {
                     """exclusivamente|unicamente)\b""",
             ),
         )
+        val achadas = mutableListOf<Pair<Int, FonteUnica>>()
         for (padrao in padroes) {
             for (m in padrao.findAll(q)) {
                 // Negacao com janela maior (rodada 3):
@@ -113,13 +116,31 @@ object ReiFontes {
                         f.first
                     }
                 } ?: continue
-                return fontesPorNome
+                val fonte = fontesPorNome
                     .firstOrNull { it.first == nome }
-                    ?.second
+                    ?.second ?: continue
+                achadas += m.range.first to fonte
             }
         }
-        return null
+        return achadas.sortedBy { it.first }
+            .distinctBy { it.second }
     }
+
+    /**
+     * Todas as fontes exclusivas distintas pedidas,
+     * na ordem em que foram ditas. Multi com "so
+     * Wikipedia" num item e "so Wikidata" noutro tem
+     * as duas aqui — nenhuma pode vazar pros itens
+     * neutros como se fosse ordem global.
+     */
+    fun fontesUnicas(
+        qBruta: String,
+    ): Set<FonteUnica> = ocorrenciasFonteUnica(qBruta)
+        .map { it.second }
+        .toSet()
+
+    fun fonteUnica(qBruta: String): FonteUnica? =
+        fontesUnicas(qBruta).firstOrNull()
 
 
     /**
@@ -229,6 +250,30 @@ object ReiFontes {
      * AniList/Kitsu. Item com fonte exclusiva
      * propria manda nele.
      */
+    /** Item ja traz ordem de fonte propria? */
+    private fun mencionaOrdemFonte(
+        q: String,
+    ): Boolean = fontesUnicas(q).isNotEmpty() ||
+        listOf(
+            FonteUnica.ANILIST, FonteUnica.KITSU,
+            FonteUnica.WIKIPEDIA, FonteUnica.WIKIDATA,
+        ).any { excluida(q, it) }
+
+    /**
+     * Exclusao por item sem vazar: a do proprio item
+     * sempre vale; a da mensagem toda so propaga
+     * pro item sem ordem nenhuma. Item com ordem
+     * propria ("sem Wikidata") nao herda a exclusao
+     * dita em outro item ("sem Wikipedia").
+     */
+    private fun excluidaItem(
+        item: String,
+        mensagemToda: String,
+        fonte: FonteUnica,
+    ): Boolean = excluida(item, fonte) ||
+        (!mencionaOrdemFonte(item) &&
+            excluida(mensagemToda, fonte))
+
     fun wikipediaPermitidaItem(
         item: String,
         mensagemToda: String,
@@ -239,14 +284,10 @@ object ReiFontes {
         if (unica != null &&
             unica != FonteUnica.WIKIPEDIA
         ) return false
-        val excluido = excluida(
-            item, FonteUnica.WIKIPEDIA,
-        ) || (fonteUnica(item) == null &&
-            excluida(
-                mensagemToda,
-                FonteUnica.WIKIPEDIA,
-            ))
-        return !excluido
+        return !excluidaItem(
+            item, mensagemToda,
+            FonteUnica.WIKIPEDIA,
+        )
     }
 
     fun wikidataPermitidaItem(
@@ -259,29 +300,27 @@ object ReiFontes {
         if (unica != null &&
             unica != FonteUnica.WIKIDATA
         ) return false
-        val excluido = excluida(
-            item, FonteUnica.WIKIDATA,
-        ) || (fonteUnica(item) == null &&
-            excluida(
-                mensagemToda,
-                FonteUnica.WIKIDATA,
-            ))
-        return !excluido
+        return !excluidaItem(
+            item, mensagemToda,
+            FonteUnica.WIKIDATA,
+        )
     }
 
     /**
      * Sufixo de fonte propagado pro item da
-     * multi sem fonte propria: a ferramenta
-     * do item enxerga a ordem dita em outro
-     * item ("so Wikipedia", "sem Wikipedia",
-     * "so AniList"...). Vazio sem ordem.
+     * multi sem ordem propria: so quando a
+     * mensagem tem UMA exclusiva distinta
+     * (ordem global). Com exclusivas distintas
+     * por item, nada vaza pro item neutro.
      */
     fun sufixoFonteItem(
         item: String,
         mensagemToda: String,
     ): String {
-        if (fonteUnica(item) != null) return ""
-        return when (fonteUnica(mensagemToda)) {
+        if (mencionaOrdemFonte(item)) return ""
+        return when (fonteUnicaItem(
+            item, mensagemToda,
+        )) {
             FonteUnica.ANILIST -> " so do AniList"
             FonteUnica.KITSU -> " so do Kitsu"
             FonteUnica.WIKIPEDIA ->
@@ -292,32 +331,24 @@ object ReiFontes {
                 if (excluida(
                         mensagemToda,
                         FonteUnica.ANILIST,
-                    ) && !excluida(
-                        item, FonteUnica.ANILIST,
                     )
                 ) append(" sem AniList")
                 if (excluida(
                         mensagemToda,
                         FonteUnica.KITSU,
-                    ) && !excluida(
-                        item, FonteUnica.KITSU,
                     )
                 ) append(" sem Kitsu")
                 // Wikipedia/Wikidata pelo gate
                 // por item (QA 10834): exclusao
-                // composta dita em outro item
-                // ("sem Wikipedia nem
-                // Wikidata") propaga as duas.
+                // composta ("sem Wikipedia nem
+                // Wikidata") propaga as duas pro
+                // item neutro.
                 if (!wikipediaPermitidaItem(
                         item, mensagemToda,
-                    ) && !excluida(
-                        item, FonteUnica.WIKIPEDIA,
                     )
                 ) append(" sem Wikipedia")
                 if (!wikidataPermitidaItem(
                         item, mensagemToda,
-                    ) && !excluida(
-                        item, FonteUnica.WIKIDATA,
                     )
                 ) append(" sem Wikidata")
             }
@@ -351,11 +382,31 @@ object ReiFontes {
      * pros itens sem fonte propria; item com
      * fonte exclusiva propria manda nele.
      */
+    /**
+     * Fonte exclusiva do item sem vazar entre
+     * itens da multi: exclusiva propria manda;
+     * item com ordem propria nao herda a de
+     * outro item; exclusiva da mensagem so
+     * propaga quando e UMA distinta (ordem
+     * global). Duas exclusivas distintas na
+     * mensagem = ordens por item, item neutro
+     * fica sem exclusiva em vez de herdar a
+     * primeira que aparece.
+     */
     fun fonteUnicaItem(
         item: String,
         mensagemToda: String,
-    ): FonteUnica? = fonteUnica(item)
-        ?: fonteUnica(mensagemToda)
+    ): FonteUnica? {
+        val proprias = fontesUnicas(item)
+        if (proprias.size == 1) {
+            return proprias.first()
+        }
+        if (proprias.size > 1) return null
+        if (mencionaOrdemFonte(item)) return null
+        val globais = fontesUnicas(mensagemToda)
+        if (globais.size != 1) return null
+        return globais.first()
+    }
 
     fun fallbackKitsuPermitidoItem(
         item: String,
@@ -364,15 +415,12 @@ object ReiFontes {
         val unica = fonteUnicaItem(
             item, mensagemToda,
         )
-        val excluido = excluida(
-            item, FonteUnica.KITSU,
-        ) || (fonteUnica(item) == null &&
-            excluida(
-                mensagemToda, FonteUnica.KITSU,
-            ))
         return (unica == null ||
             unica == FonteUnica.KITSU) &&
-            !excluido
+            !excluidaItem(
+                item, mensagemToda,
+                FonteUnica.KITSU,
+            )
     }
 
     fun fallbackAniListPermitidoItem(
@@ -382,16 +430,12 @@ object ReiFontes {
         val unica = fonteUnicaItem(
             item, mensagemToda,
         )
-        val excluido = excluida(
-            item, FonteUnica.ANILIST,
-        ) || (fonteUnica(item) == null &&
-            excluida(
-                mensagemToda,
-                FonteUnica.ANILIST,
-            ))
         return (unica == null ||
             unica == FonteUnica.ANILIST) &&
-            !excluido
+            !excluidaItem(
+                item, mensagemToda,
+                FonteUnica.ANILIST,
+            )
     }
 
     /** Fonte excluida pelo nome (B3/B4): "sem
@@ -522,16 +566,16 @@ object ReiFontes {
      */
     fun precisaWikipedia(qBruta: String): Boolean {
         val q = norm(qBruta)
-        val unica = fonteUnica(q)
-        if (unica == FonteUnica.ANILIST ||
-            unica == FonteUnica.KITSU
-        ) return false
+        val unicas = fontesUnicas(q)
+        if (unicas.any {
+                it == FonteUnica.WIKIPEDIA ||
+                    it == FonteUnica.WIKIDATA
+            }
+        ) return true
+        if (unicas.isNotEmpty()) return false
         if (excluida(q, FonteUnica.WIKIPEDIA) &&
             excluida(q, FonteUnica.WIKIDATA)
         ) return false
-        if (unica == FonteUnica.WIKIPEDIA ||
-            unica == FonteUnica.WIKIDATA
-        ) return true
         if (contem(
                 q,
                 "quem criou voce", "quem te criou",

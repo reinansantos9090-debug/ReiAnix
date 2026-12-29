@@ -41,6 +41,73 @@ object ReiContextoConversa {
         ).find(q)?.groupValues?.get(1)?.toIntOrNull()
     }
 
+    /**
+     * Corta no meio preservando cabeca e
+     * cauda (o fim costuma trazer a
+     * restricao/foco, ex. "so pelo kitsu",
+     * "sem spoiler"), com marcador e teto
+     * respeitado.
+     */
+    fun truncarCabecaCauda(
+        texto: String,
+        teto: Int,
+    ): String {
+        if (teto <= 0) return ""
+        if (texto.length <= teto) return texto
+        val marcador = " … "
+        if (teto <= marcador.length) {
+            return texto.take(teto)
+        }
+        val disponivel = teto - marcador.length
+        val cabeca = disponivel * 3 / 5
+        val cauda = disponivel - cabeca
+        return texto.take(cabeca).trimEnd() +
+            marcador +
+            texto.takeLast(cauda).trimStart()
+    }
+
+    /**
+     * Restricao ou correcao da pessoa entra
+     * no resumo mesmo sem vocabulario de
+     * anime ("nao quero nada triste", "sem
+     * spoiler", "na verdade prefiro o
+     * outro"), mas os vetos de privacidade
+     * existentes continuam valendo: rota
+     * privada, marcador privado, fato
+     * pessoal e card local vetam a fala.
+     */
+    fun restricaoOuCorrecaoPermitida(
+        mensagem: ReiIaMessage,
+    ): Boolean {
+        if (!mensagem.fromUser) return false
+        val t = ReiRespostaCurta.norm(
+            mensagem.text,
+        )
+        if (t.isBlank()) return false
+        if (ReiFontes.rotaPrivada(t)) return false
+        if (marcadorPrivado.containsMatchIn(t)) {
+            return false
+        }
+        if (fatoPessoal.containsMatchIn(t)) {
+            return false
+        }
+        if (mensagem.cards.any {
+                it.animeId > 0 && !cardPublico(it)
+            }
+        ) return false
+        return Regex(
+            "\\b(nao (quero|gosto|curto|curti|" +
+                "gostei|gostou|quer|gosta|curte|" +
+                "indica|recomenda|manda|coloca|" +
+                "traz|era|e esse)|esse nao|" +
+                "sem \\w+|nada de|nenhum|nenhuma|" +
+                "nunca|jamais|evita\\w*|prefiro|" +
+                "na verdade|quis dizer|corrige|" +
+                "correcao|mudou de ideia|" +
+                "agora (quero|prefiro|nao))\\b",
+        ).containsMatchIn(t)
+    }
+
     /** Opcoes listadas na ultima fala do Rei
      * (numeradas ou com marcador), na ordem. */
     fun opcoesDaUltimaFala(
@@ -663,18 +730,21 @@ object ReiContextoConversa {
     }
 
     /**
-     * Resumo minimo: ultimas 3 trocas (ate 6
-     * falas, truncadas), opcao ordinal resolvida
-     * quando a pergunta usa referencia, e a
-     * instrucao de nao repetir pergunta ja
-     * respondida. Vazio sem historico util.
+     * Resumo minimo orcado em 2200: linhas
+     * "Contexto da conversa:" + foco/opcoes
+     * + falas, com o orcamento gasto nas
+     * falas recentes primeiro (a ultima
+     * negacao/restricao nunca e a parte
+     * cortada, mesmo fora das ultimas 6) e
+     * saida em ordem cronologica. Vazio sem
+     * historico util.
      */
     fun resumoMinimo(
         historico: List<ReiIaMessage>,
         perguntaAtual: String,
         focoTitulo: String?,
     ): String {
-        val uteis = historico
+        val permitidas = historico
             .mapIndexedNotNull { indice, mensagem ->
                 mensagem.takeIf {
                     it.text.isNotBlank() && (
@@ -682,22 +752,35 @@ object ReiContextoConversa {
                             contextoFamiliarAnonimo(it) ||
                             respostaCurtaContinuaTurno(
                                 historico, indice,
-                            )
+                            ) ||
+                            restricaoOuCorrecaoPermitida(it)
                         )
-                }
+                }?.let { indice to it }
             }
-            .takeLast(6)
-        if (uteis.isEmpty()) return ""
-        val partes = mutableListOf<String>()
+        if (permitidas.isEmpty()) return ""
+        val ultimaRestricao = permitidas
+            .lastOrNull {
+                restricaoOuCorrecaoPermitida(it.second)
+            }?.first
+        val indices = (
+            permitidas.takeLast(6).map { it.first } +
+                listOfNotNull(ultimaRestricao)
+            ).distinct().sorted()
+        val selecionadas = permitidas.filter {
+            it.first in indices
+        }
+        val cabecalho = mutableListOf(
+            "Contexto da conversa:",
+        )
         val ordinal = referenciaOrdinal(perguntaAtual)
         if (ordinal != null) {
             val opcoes = opcoesDaUltimaFala(historico)
             opcoes.getOrNull(ordinal - 1)?.let {
-                partes += "A opcao $ordinal citada " +
+                cabecalho += "A opcao $ordinal citada " +
                     "e: $it."
             }
             if (opcoes.size >= 2) {
-                partes += "Opcoes ja mostradas, " +
+                cabecalho += "Opcoes ja mostradas, " +
                     "na ordem: " +
                     opcoes.joinToString("; ") + "."
             }
@@ -708,25 +791,55 @@ object ReiContextoConversa {
                 "\\b(aquele|aquela|esse|essa|ele|ela|dele|dela)\\b",
             ).containsMatchIn(q)
         ) {
-            partes += "Aquele/esse anime e " +
+            cabecalho += "Aquele/esse anime e " +
                 "$focoTitulo."
         }
-        partes += "Ultimas trocas da conversa " +
-            "(resumo, use como memoria e nao " +
-            "repita pergunta ja respondida):"
-        for (m in uteis) {
-            val quem = if (m.fromUser) {
+        val teto = 2200
+        val cabecalhoTexto = truncarCabecaCauda(
+            cabecalho.joinToString("\n"), 600,
+        )
+        val linhas = selecionadas.associate {
+            (indice, mensagem) ->
+            val quem = if (mensagem.fromUser) {
                 "Pessoa"
             } else {
                 "Rei"
             }
-            partes += "$quem: " +
-                anonimizarFamilia(m.text)
-                    .replace(
-                        Regex("\\s+"), " ",
-                    ).trim().take(280)
+            indice to truncarCabecaCauda(
+                "$quem: " + anonimizarFamilia(
+                    mensagem.text,
+                ).replace(
+                    Regex("\\s+"), " ",
+                ).trim(),
+                520,
+            )
         }
-        return partes.joinToString(" ")
-            .take(2200)
+        // Orcamento nas recentes primeiro, com
+        // a ultima restricao na frente da fila.
+        var restante = teto - cabecalhoTexto.length - 1
+        val prioridade = (
+            listOfNotNull(ultimaRestricao) +
+                selecionadas.map { it.first }
+                    .asReversed()
+            ).distinct()
+        val alocadas = mutableMapOf<Int, String>()
+        for (indice in prioridade) {
+            val linha = linhas[indice] ?: continue
+            if (restante < 60) break
+            val alocacao = minOf(
+                linha.length, restante - 1,
+            )
+            alocadas[indice] = truncarCabecaCauda(
+                linha, alocacao,
+            )
+            restante -= alocadas.getValue(indice)
+                .length + 1
+        }
+        val partes = mutableListOf(cabecalhoTexto)
+        for ((indice, _) in selecionadas) {
+            alocadas[indice]?.let { partes += it }
+        }
+        return partes.joinToString("\n")
+            .take(teto)
     }
 }

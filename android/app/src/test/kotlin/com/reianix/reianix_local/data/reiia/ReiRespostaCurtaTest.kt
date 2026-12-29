@@ -55,6 +55,116 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
+    fun segmentarTodasPerguntasEPedidos() {
+        // Perguntas "?" em sequencia.
+        val perguntas = ReiRespostaCurta
+            .segmentarTodas(
+                "Horimiya é bom? Quantos " +
+                    "episódios tem One Piece? " +
+                    "Me recomenda 3 romances?",
+            )
+        assertEquals(
+            listOf(1, 2, 3),
+            perguntas.map { it.numero },
+        )
+        assertTrue(
+            perguntas[1].texto
+                .contains("One Piece"),
+        )
+        // Frases de pedido sem "?".
+        val pedidos = ReiRespostaCurta
+            .segmentarTodas(
+                "Me recomenda 3 romances " +
+                    "curtinhos. Me fala do " +
+                    "segundo da lista.",
+            )
+        assertEquals(2, pedidos.size)
+        // Numerada manda e preserva numeros.
+        assertEquals(
+            listOf(2, 3),
+            ReiRespostaCurta.segmentarTodas(
+                "2. Horimiya é bom?\n" +
+                    "3. E Kaguya?",
+            ).map { it.numero },
+        )
+        // Um pedido so com preferencia nao
+        // vira multi; conversa tambem nao.
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "Quero um anime de romance. " +
+                    "Gosto de comédia leve.",
+            ).isEmpty(),
+        )
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "Oi Rei, tudo bem?",
+            ).isEmpty(),
+        )
+        // Item unico numerado nao vira multi
+        // falso (hijack do turno simples).
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "1. Quero um anime de romance " +
+                    "curtinho. O que você " +
+                    "indica e por quê?",
+            ).isEmpty(),
+        )
+        // Reformulacao da mesma pergunta
+        // tambem nao vira multi.
+        assertTrue(
+            ReiRespostaCurta.segmentarTodas(
+                "Você consegue me ajudar a " +
+                    "assistir então? Significa " +
+                    "que pelo ReiAnix dá pra " +
+                    "assistir animes online?",
+            ).isEmpty(),
+        )
+        // Saida reusa completarNumeradas.
+        val saida = ReiRespostaCurta
+            .completarNumeradas(
+                "1. É bom e leve.\n" +
+                    "2. Tem muitos episódios.\n" +
+                    "3. Indico três curtinhos.",
+                perguntas,
+            )
+        assertEquals(3, saida.lines().size)
+        assertTrue(saida.startsWith("1. "))
+    }
+
+    @Test
+    fun opiniaoYourLieNota86SemInventar() {
+        val card = AiAnimeCard(
+            animeId = 0L,
+            title = "Your Lie in April",
+            year = 2014,
+            genres = listOf("Romance", "Drama"),
+            scoreLabel = "★ 8.6",
+            aniListId = 20665,
+            episodes = 22,
+        )
+        val resposta = ReiRespostaCurta
+            .respostaOpiniaoConfirmada(
+                "Your Lie in April é bom?",
+                listOf(card),
+            )
+        assertTrue(
+            "nota 8.6 confirmada: $resposta",
+            resposta.orEmpty().contains("8.6"),
+        )
+        // Opiniao em 2 frases; o terceiro
+        // ponto e o decimal da nota 8.6.
+        assertEquals(
+            3,
+            resposta.orEmpty()
+                .count { it == '.' },
+        )
+        assertFalse(
+            resposta.orEmpty()
+                .contains("Kousei"),
+        )
+    }
+
+    @Test
     fun semViolenciaSoQuandoPedido() {
         assertTrue(
             ReiRespostaCurta.pedeSemViolencia(
@@ -98,68 +208,53 @@ class ReiRespostaCurtaTest {
 
     @Test
     fun instrucaoCurtaNaturalSemEngessar() {
+        // Delta: exatas28 pede sem violencia,
+        // entao so o filtro entra; sem pedido,
+        // instrucao vazia (a voz esta no
+        // SYSTEM_PROMPT unico).
         val instrucao = ReiRespostaCurta
             .instrucaoCurta(exatas28)
-        assertTrue(instrucao.contains("amigavel"))
-        assertTrue(
-            instrucao.contains("Responda so o que foi pedido"),
+        assertTrue(instrucao.contains("sem violencia"))
+        assertTrue(instrucao.contains("sem sermao"))
+        assertEquals(
+            "",
+            ReiRespostaCurta.instrucaoCurta("oi, tudo bem?"),
         )
-        assertTrue(
-            instrucao.contains("Explique mais apenas quando pedirem"),
-        )
-        assertTrue(
-            instrucao.contains("primeira frase"),
-        )
-        assertTrue(
-            instrucao.contains("1 a 3 frases"),
-        )
-        assertTrue(
-            instrucao.contains("Nao invente episodios"),
-        )
-        assertTrue(
-            instrucao.contains("personagens"),
-        )
-        assertTrue(
-            instrucao.contains("sem violencia"),
-        )
-        assertTrue(
-            instrucao.contains("sem sermao"),
-        )
-        assertFalse(
-            instrucao.contains("responda completo"),
-        )
-        // Prompt online na mesma linha.
         val sistema = ReiKiloClient.SYSTEM_PROMPT
         assertTrue(sistema.contains("amigável"))
+        assertTrue(sistema.contains("primeira frase"))
         assertTrue(
-            sistema.contains("primeira frase"),
-        )
-        assertTrue(
-            sistema.contains("1 a 3 frases curtas"),
+            sistema.contains("2 a 3 frases médias"),
         )
         assertTrue(
             sistema.contains("Nunca invente episódios"),
         )
-        assertTrue(
-            sistema.contains("personagens"),
-        )
-        assertFalse(
-            sistema.contains("responda completo"),
-        )
-        assertFalse(
-            sistema.contains("sem resumir"),
-        )
+        assertTrue(sistema.contains("personagens"))
+        assertFalse(sistema.contains("responda completo"))
+        assertFalse(sistema.contains("sem resumir"))
         assertFalse(
             sistema.contains(
                 "Quando a fonte importar, cite",
             ),
         )
+        // Prompt unico: curto e o mesmo texto.
         val sistemaCurto = ReiKiloClient.SYSTEM_PROMPT_CURTO
+        assertEquals(sistema, sistemaCurto)
         assertTrue(sistemaCurto.contains("primeira frase"))
-        assertTrue(sistemaCurto.contains("1 a 3 frases curtas"))
-        assertTrue(sistemaCurto.contains("Nunca invente episódios"))
-        assertTrue(sistemaCurto.contains("personagens não confirmados ao opinar"))
-        assertTrue(sistemaCurto.contains("mudanças mais recentes"))
+        assertTrue(
+            sistemaCurto.contains("2 a 3 frases médias"),
+        )
+        assertTrue(
+            sistemaCurto.contains("Nunca invente episódios"),
+        )
+        assertTrue(
+            sistemaCurto.contains(
+                "personagens não confirmados ao opinar",
+            ),
+        )
+        assertTrue(
+            sistemaCurto.contains("mudanças mais recentes"),
+        )
     }
 
     @Test
@@ -285,7 +380,9 @@ class ReiRespostaCurtaTest {
             listOf(card),
         )
         assertEquals(
-            "Vale a pena, sim, se você curte Drama e Mecha.",
+            "É bom, sim, se você curte " +
+                "Drama e Mecha. É uma boa pedida " +
+                "pra quem gosta desse tema.",
             resposta,
         )
         assertFalse(resposta.orEmpty().contains("Hiro"))
@@ -319,6 +416,168 @@ class ReiRespostaCurtaTest {
                 "DARLING in the FRANXX é bom?",
                 listOf(card.copy(genres = emptyList(), scoreLabel = null)),
             ),
+        )
+    }
+
+    @Test
+    fun opiniaoEEpisodiosHorimiyaSemApagarOpiniao() {
+        // Build 10930 exato: Witch no turno
+        // anterior, depois opiniao + episodios do
+        // Horimiya; a tela trocava tudo por
+        // "Tem 13 episódios no total!".
+        val horimiya = AiAnimeCard(
+            animeId = 0L,
+            title = "Horimiya",
+            year = 2021,
+            genres = listOf("Romance", "Drama"),
+            scoreLabel = "★ 8,2",
+            aniListId = 124080,
+            episodes = 13,
+        )
+        val witch = AiAnimeCard(
+            animeId = 0L,
+            title = "Witch Hat Atelier",
+            genres = listOf("Fantasy"),
+            scoreLabel = "★ 8,5",
+            aniListId = 999001,
+            episodes = 12,
+        )
+        val pergunta =
+            "e o Horimiya é bom? ele tem quantos episodios?"
+        val itens = ReiRespostaCurta
+            .segmentarTodas(pergunta)
+        assertEquals(2, itens.size)
+        assertTrue(itens[0].texto.contains("Horimiya"))
+        assertTrue(
+            itens[1].texto.contains("quantos episodios"),
+        )
+        val combinado = ReiRespostaCurta
+            .respostaOpiniaoEEpisodiosConfirmados(
+                pergunta, listOf(witch, horimiya),
+            )
+        assertEquals(
+            "É bom, sim, se você curte " +
+                "Romance e Drama. A nota no " +
+                "catálogo é 8,2, então é bem " +
+                "avaliado pra quem gosta do tema. " +
+                "Tem 13 episódios no total!",
+            combinado,
+        )
+        // Atalhos de um fato/opiniao so nao
+        // sobrescrevem a pergunta dupla.
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    pergunta, listOf(horimiya),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoConfirmada(
+                    pergunta, listOf(horimiya),
+                ),
+        )
+        // Fato puro e opiniao pura inalterados.
+        assertEquals(
+            "Tem 13 episódios no total!",
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    "quantos episodios tem Horimiya?",
+                    listOf(horimiya),
+                ),
+        )
+        assertEquals(
+            "Tem 13 episódios no total!",
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    "ele tem quantos episodios?",
+                    listOf(horimiya),
+                ),
+        )
+        assertEquals(
+            "É bom, sim, se você curte " +
+                "Romance e Drama. A nota no " +
+                "catálogo é 8,2, então é bem " +
+                "avaliado pra quem gosta do tema.",
+            ReiRespostaCurta
+                .respostaOpiniaoConfirmada(
+                    "Horimiya é bom?",
+                    listOf(horimiya),
+                ),
+        )
+        // Titulos diferentes: combinado e fato
+        // unico null, multi preservada (nunca
+        // escolhe o titulo mais longo).
+        val doisTitulos =
+            "Horimiya é bom? Witch Hat Atelier " +
+                "tem quantos episodios?"
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    doisTitulos,
+                    listOf(horimiya, witch),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    doisTitulos,
+                    listOf(horimiya, witch),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaEpisodiosConfirmados(
+                    "Horimiya e Witch Hat Atelier, " +
+                        "quantos episodios tem?",
+                    listOf(horimiya, witch),
+                ),
+        )
+        // Sem genero/nota: combinado null, tela
+        // mantem a resposta completa (nunca so
+        // o fato).
+        val semMetadado = horimiya.copy(
+            genres = emptyList(), scoreLabel = null,
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    pergunta, listOf(semMetadado),
+                ),
+        )
+        // Combinado exige titulo explicito: card
+        // velho de outra obra nao responde pelo
+        // pronome/titulo novo.
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    pergunta, listOf(witch),
+                ),
+        )
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    "ele é bom? ele tem quantos " +
+                        "episodios?",
+                    listOf(horimiya),
+                ),
+        )
+        // Terceiro item/outro pedido: null.
+        assertEquals(
+            null,
+            ReiRespostaCurta
+                .respostaOpiniaoEEpisodiosConfirmados(
+                    "$pergunta onde assistir?",
+                    listOf(horimiya),
+                ),
         )
     }
 
@@ -430,22 +689,30 @@ class ReiRespostaCurtaTest {
     @Test
     fun tetoGenerosoSemLimiteRigido() {
         assertEquals(
-            1400,
+            650,
             ReiRespostaCurta.tetoTokens(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
         assertEquals(
-            4000,
+            1800,
             ReiRespostaCurta.tetoCaracteres(
                 "Pergunta atual: oi, tudo bem?",
             ),
         )
-        assertTrue(
+        assertEquals(
+            800,
             ReiRespostaCurta.tetoTokens(
                 "qual a diferenca entre shounen " +
                     "e seinen?",
-            ) > 1400,
+            ),
+        )
+        assertEquals(
+            2500,
+            ReiRespostaCurta.tetoCaracteres(
+                "qual a diferenca entre shounen " +
+                    "e seinen?",
+            ),
         )
         // Multi teto menor por velocidade
         // (print 10840 >1min): 7 itens cabem
@@ -701,12 +968,12 @@ class ReiRespostaCurtaTest {
                 "oi, tudo bem?",
             )
         assertEquals(
-            1400,
+            650,
             ReiRespostaCurta
                 .tetoTokens(promptSimples),
         )
         assertEquals(
-            4000,
+            1800,
             ReiRespostaCurta
                 .tetoCaracteres(promptSimples),
         )
@@ -717,12 +984,12 @@ class ReiRespostaCurtaTest {
             "seinen?\n\nDados de ferramenta " +
             "do app: " + instrucao
         assertEquals(
-            6000,
+            800,
             ReiRespostaCurta
                 .tetoTokens(promptExplicacao),
         )
         assertEquals(
-            16000,
+            2500,
             ReiRespostaCurta
                 .tetoCaracteres(promptExplicacao),
         )
@@ -960,6 +1227,85 @@ class ReiRespostaCurtaTest {
     }
 
     @Test
+    fun factualSimplesTetoEExclusoes() {
+        assertTrue(
+            ReiRespostaCurta.ehFactualSimples(
+                "quantos episodios tem Frieren?",
+            ),
+        )
+        assertTrue(
+            ReiRespostaCurta.ehFactualSimples(
+                "qual o estudio e o ano de Frieren?",
+            ),
+        )
+        assertTrue(
+            ReiRespostaCurta.ehFactualSimples(
+                "onde assistir Horimiya?",
+            ),
+        )
+        assertEquals(
+            450,
+            ReiRespostaCurta.tetoTokens(
+                "quantos episodios tem Frieren?",
+            ),
+        )
+        assertEquals(
+            900,
+            ReiRespostaCurta.tetoCaracteres(
+                "quantos episodios tem Frieren?",
+            ),
+        )
+        // Opiniao/recomendacao/sinopse/resumo
+        // e explicacao nao esfriam nem encurtam.
+        for (pergunta in listOf(
+            "Frieren e bom? qual a nota?",
+            "vale a pena ver Frieren? quantos episodios tem?",
+            "me recomenda um anime de 2020",
+            "o que voce acha do estudio de Frieren?",
+            "me conta a sinopse e o ano de Frieren",
+            "resume Frieren, quantas temporadas tem?",
+            "por que Frieren tem essa nota?",
+        )) {
+            assertFalse(
+                pergunta,
+                ReiRespostaCurta
+                    .ehFactualSimples(pergunta),
+            )
+        }
+    }
+
+    @Test
+    fun detalheEMultiIntactos() {
+        assertEquals(
+            6000,
+            ReiRespostaCurta.tetoTokens(
+                "explica tudo detalhado: quantos " +
+                    "episodios tem Frieren?",
+            ),
+        )
+        assertEquals(
+            16000,
+            ReiRespostaCurta.tetoCaracteres(
+                "explica tudo detalhado: quantos " +
+                    "episodios tem Frieren?",
+            ),
+        )
+        val multi = "1. quantos episodios tem Frieren?\n" +
+            "2. qual o ano de Horimiya?"
+        assertFalse(
+            ReiRespostaCurta.ehFactualSimples(multi),
+        )
+        assertEquals(
+            600 + 2 * 350,
+            ReiRespostaCurta.tetoTokens(multi),
+        )
+        assertEquals(
+            3000 + 2 * 700,
+            ReiRespostaCurta.tetoCaracteres(multi),
+        )
+    }
+
+    @Test
     fun promptCurtoPreservaNumeradas() {
         val longo = "Pergunta atual: perguntas " +
             "numeradas\n" + exatas28 + "\n" +
@@ -975,5 +1321,70 @@ class ReiRespostaCurtaTest {
         }
         assertTrue(curto.contains("Made in Abyss"))
         assertTrue(curto.contains("[6]"))
+    }
+
+    // Grupo 2: fala natural do print e
+    // variacoes sao dica de card/fallback,
+    // nunca portao do modelo.
+    @Test
+    fun totalEpisodiosFalaNatural() {
+        for (q in listOf(
+            "Horimiya é bom tem quanto episodios?",
+            "Horimiya é bom tem quanto episodios",
+            "Horimiya é bom quantos episodios tem",
+            "Horimiya é bom tem qnt eps",
+            "quantos eps tem Horimiya",
+            "Horimiya tem quanto episodios",
+        )) {
+            assertTrue(
+                q,
+                ReiRespostaCurta
+                    .perguntaTotalEpisodios(q),
+            )
+        }
+        val horimiya = AiAnimeCard(
+            animeId = 0L,
+            title = "Horimiya",
+            year = 2021,
+            genres = listOf("Romance", "Drama"),
+            scoreLabel = "★ 8,2",
+            aniListId = 124080,
+            episodes = 13,
+        )
+        val combinado = ReiRespostaCurta
+            .respostaOpiniaoEEpisodiosConfirmados(
+                "Horimiya é bom tem quanto episodios?",
+                listOf(horimiya),
+            )
+        assertTrue(
+            "combinado print: $combinado",
+            combinado.orEmpty().contains("Vale a pena") &&
+                combinado.orEmpty()
+                    .contains("13 episódios"),
+        )
+    }
+
+    // Resposta media valida nao e cortada
+    // por limitarFrases; textao continua
+    // limitado em frases completas.
+    @Test
+    fun limitarFrasesNaoCortaMediaValida() {
+        val media = "Horimiya é bom, sim, porque " +
+            "o romance é leve e direto. O casal " +
+            "conversa de verdade, sem enrolação. " +
+            "Ele tem 13 episódios no total."
+        assertEquals(
+            media,
+            ReiRespostaCurta.limitarFrases(media, 2),
+        )
+        val textao = (1..40).joinToString(" ") {
+            "Frase numero $it com bastante " +
+                "conteudo pra passar do teto " +
+                "padrao de caracteres do Rei."
+        }
+        val cortado = ReiRespostaCurta
+            .limitarFrases(textao, 2)
+        assertTrue(cortado.length < textao.length)
+        assertTrue(cortado.endsWith("."))
     }
 }
