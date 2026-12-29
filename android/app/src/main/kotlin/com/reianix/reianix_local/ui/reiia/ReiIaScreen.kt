@@ -945,9 +945,20 @@ draft = ""
                             // Parcial menor corrigido
                             // tambem entra (Grupo 3
                             // E): guarda e !=, nao
-                            // so maior.
+                            // so maior. Rascunho/
+                            // planejamento nunca
+                            // aparece, nem por um
+                            // instante (video
+                            // 10971): ultima trava
+                            // na tela, mantendo o
+                            // snapshot limpo anterior.
                             if (myTurn == turnId &&
-                                parcial != parcialRei
+                                parcial != parcialRei &&
+                                !ReiKiloClient
+                                    .vazamentoMeta(
+                                        parcial,
+                                        question,
+                                    )
                             ) {
                                 parcialRei = parcial
                             }
