@@ -182,8 +182,11 @@ class ReiKiloClientTest {
                 "Pergunta atual: Horimiya e bom?",
             ),
         )
+        // Capacidade leva a ficha de verdades
+        // junto do sistema unico.
         assertEquals(
-            ReiKiloClient.SYSTEM_PROMPT,
+            ReiKiloClient.SYSTEM_PROMPT + "\n" +
+                ReiKiloClient.FICHA_REI_REIANIX,
             ReiKiloClient.sistemaParaPergunta(
                 "Pergunta atual: o que voce " +
                     "consegue fazer?",
