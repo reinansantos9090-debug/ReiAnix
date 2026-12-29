@@ -7943,8 +7943,10 @@ class ReiIaBrain(
                             .joinToString(" e ") +
                         ": se for reputacao, " +
                         "popularidade ou legado, " +
-                        "resposta equilibrada, " +
-                        "forca de cada um, sem " +
+                        "2 frases médias naturais, " +
+                        "dizendo que os dois são " +
+                        "bons/clássicos/gigantes, " +
+                        "força de cada um, sem " +
                         "declarar vencedor nem " +
                         "indicar um lado. So " +
                         "escolha lado se pedirem " +

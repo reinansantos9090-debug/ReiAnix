@@ -1659,9 +1659,12 @@ class ReiKiloClientTest {
     @Test
     fun comparacaoAberturaErradaProximoGanha() {
         val errada = "Vale a pena, sim. " +
-            "Naruto tem uma reputação mais " +
-            "consolidada entre fãs, com arco " +
-            "longo e impacto cultural."
+            "Os dois são clássicos enormes, " +
+            "cada um com sua força. " +
+            "Dragon Ball Z abriu caminho pro " +
+            "anime no mundo, enquanto Naruto " +
+            "marcou uma geração com " +
+            "personagens e superação."
         val certa = "Os dois são clássicos " +
             "enormes e a reputação de cada " +
             "um vem de um lugar diferente. " +
@@ -1718,9 +1721,12 @@ class ReiKiloClientTest {
     @Test
     fun comparacaoTodosAberturaErradaReservaSai() {
         val errada = "Vale a pena, sim. " +
-            "Naruto tem uma reputação mais " +
-            "consolidada entre fãs, com arco " +
-            "longo e impacto cultural."
+            "Os dois são clássicos enormes, " +
+            "cada um com sua força. " +
+            "Dragon Ball Z abriu caminho pro " +
+            "anime no mundo, enquanto Naruto " +
+            "marcou uma geração com " +
+            "personagens e superação."
         ReiKiloClient.transporteTeste = {
                 _, _ ->
             ReiKiloClient.RespostaTransporteTeste(
@@ -1795,6 +1801,85 @@ class ReiKiloClientTest {
                 equilibrada, pergunta,
             ),
         )
+        // Print 11023: 1 frase superficial,
+        // sem dizer que os dois sao bons,
+        // cai; equilibrada completa passa.
+        val print11023 =
+            "**Naruto** marcou gerações com " +
+                "sua jornada de superação e " +
+                "universo ninja detalhado, " +
+                "enquanto **Dragon Ball Z** se " +
+                "consolidou como referência " +
+                "global de batalhas e " +
+                "personagens icônicos."
+        assertTrue(
+            ReiKiloClient
+                .comparacaoReputacaoCurtaDemais(
+                    pergunta, print11023,
+                ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print11023, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                print11023, pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                print11023, pergunta = pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient
+                .comparacaoReputacaoCurtaDemais(
+                    pergunta, equilibrada,
+                ),
+        )
+        ReiKiloClient.transporteTeste = {
+                candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = equilibrada,
+                    )
+            } else {
+                ReiKiloClient
+                    .RespostaTransporteTeste(
+                        code = 200,
+                        texto = print11023,
+                    )
+            }
+        }
+        val parciais11023 =
+            ConcurrentLinkedQueue<String>()
+        val resposta11023 = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = {
+                    parciais11023.add(it)
+                },
+            )
+        }
+        assertEquals(equilibrada, resposta11023)
+        assertFalse(
+            parciais11023.any {
+                it.contains("referência global")
+            },
+        )
+        ReiKiloClient.limparCooldowns()
+        val respostaAsk11023 = runBlocking {
+            ReiKiloClient.ask(pergunta)
+        }
+        assertEquals(equilibrada, respostaAsk11023)
+        ReiKiloClient.limparCooldowns()
         // Qual assistir primeiro: pode
         // escolher lado.
         assertFalse(

@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei. Quem é/criou você, exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, empatia e humor leve, tamanho médio, completo e natural. Curto e direto não é o mais curto possível. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias (2 a 3 frases médias se difícil/sinopse/final). Opinião: veredito na primeira frase, justificativa depois. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado entre clássicos: equilibrado, força de cada um sem declarar vencedor nem indicar um lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só se útil e nova, da última mensagem. Responda tudo que foi perguntado; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; corrigido conforme a ficha, aceite na hora com desculpa leve, sem teimar. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei. Quem é/criou você, exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, empatia e humor leve, tamanho médio, completo e natural. Curto e direto não é o mais curto possível. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias (2 a 3 frases médias se difícil/sinopse/final). Opinião: veredito na primeira frase, justificativa depois. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado entre clássicos: 2 frases, os dois bons/clássicos, força de cada um, sem vencedor nem indicar lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só se útil e nova, da última mensagem. Responda tudo que foi perguntado; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca; corrigido conforme a ficha, aceite na hora com desculpa leve, sem teimar. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -4407,6 +4407,10 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (comparacaoReputacaoCurtaDemais(
+                pergunta, limpo,
+            )
+        ) return false
         if (recomendacaoForaDoPedido(
                 pergunta, limpo,
             )
@@ -4766,6 +4770,105 @@ object ReiKiloClient {
                 ).none { it in antes }
             }
         }
+    }
+
+    /** Reputacao entre classicos curta/
+     * superficial (Rei, print 11023): 1
+     * frase so com a forca de cada um, sem
+     * dizer que os dois sao bons/classicos,
+     * nao vence nem aparece. Parcial de 1
+     * frase nao vence/exibe e pode crescer;
+     * final/reserva/stream/ask passam por
+     * textoFinalValido, entao o candidato
+     * superficial cai e o proximo modelo
+     * responde completo em 2 frases
+     * medias naturais, sem textao (longa
+     * continua barrada) nem template. */
+    fun comparacaoReputacaoCurtaDemais(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        if (q.isBlank()) return false
+        if (ReiRespostaCurta
+                .segmentarTodas(q).size >= 2
+        ) return false
+        val reputacao = listOf(
+            "reputacao", "popularidade",
+            "mais popular", "legado",
+            "mais famoso", "fama",
+            "impacto historico",
+            "peso historico",
+        ).any { it in q }
+        if (!reputacao) return false
+        val comparando = listOf(
+            " entre ", " vs ", " versus ",
+            " ou ",
+        ).any { it in " $q " }
+        if (!comparando) return false
+        val podeEscolher = listOf(
+            "assistir primeiro",
+            "ver primeiro",
+            "comecar por qual",
+            "qual comecar",
+            "pra comecar", "para comecar",
+            "recomenda", "indica",
+            "nota", "episodio", "duracao",
+            "mais curto", "mais longo",
+            "temporada", "quantos anos",
+            "lancou", "estreou",
+        ).any { it in q }
+        if (podeEscolher) return false
+        val t = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).replace("**", "")
+        val frases = t.split(
+            Regex("(?<=[.!?])\\s+"),
+        ).count { it.isNotBlank() }
+        if (frases < 2) return true
+        val doisBons = listOf(
+            Regex(
+                "\\b(os dois|ambos|os 2)\\b" +
+                    "[^.!?]{0,45}\\b(bons|boas|" +
+                    "classicos|classicas|" +
+                    "gigantes|enormes|monstros|" +
+                    "marcantes|importantes|" +
+                    "fortes|lendarios|" +
+                    "lendarias)\\b",
+            ),
+            Regex(
+                "\\b(dois|duas) (classicos|" +
+                    "gigantes|monstros|" +
+                    "lendarios)\\b",
+            ),
+            Regex(
+                "\\bcomparacao de (gigantes|" +
+                    "classicos|monstros)\\b",
+            ),
+            Regex(
+                "\\bsao (dois )?(bons|boas|" +
+                    "classicos|classicas|" +
+                    "gigantes|enormes|" +
+                    "monstros|lendarios)\\b",
+            ),
+            Regex(
+                "\\b(os dois|ambos)\\b" +
+                    "[^.!?]{0,45}\\b(reputacao|" +
+                    "legado|impacto) (enorme|" +
+                    "gigante|forte|marcante)\\b",
+            ),
+            Regex(
+                "\\bnenhum dos dois\\b" +
+                    "[^.!?]{0,35}\\bfica " +
+                    "devendo\\b",
+            ),
+        ).any { it.containsMatchIn(t) }
+        return !doisBons
     }
 
     /** Recomendacao na quantidade pedida
