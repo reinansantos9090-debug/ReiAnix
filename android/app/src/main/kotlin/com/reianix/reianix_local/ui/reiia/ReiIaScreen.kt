@@ -1062,17 +1062,14 @@ draft = ""
                     reiDedupCards(reply.cards)
                 }.take(REI_MAX_CARDS)
                 // Sem fallback generico na tela.
-                val chipsMensagem = reiApoioSeguro(
-                    reply.chips,
-                ) {
-                    ReiRespostaCurta
-                        .sugestoesContextuais(
-                            question,
-                            withUser.messages.takeLast(24),
-                            cardsMensagem,
-                            reply.chips,
-                        )
-                }.take(ReiIaHistoryWindow.MAX_CHIPS)
+                // Uma maquina de sugestao so:
+                // chips do Brain, da ultima
+                // mensagem. Tela nao regenera
+                // nem ressuscita anime antigo;
+                // Tenta de novo preservado.
+                val chipsMensagem = reply.chips
+                    .distinct()
+                    .take(ReiIaHistoryWindow.MAX_CHIPS)
                     .map {
                         it.take(
                             ReiIaHistoryWindow.MAX_CHIP,
