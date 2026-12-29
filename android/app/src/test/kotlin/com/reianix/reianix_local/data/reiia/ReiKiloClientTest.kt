@@ -3747,6 +3747,195 @@ class ReiKiloClientTest {
         )
     }
 
+    // Video 10971: "e horimiya?" apos
+    // Witch, planejamento em ingles na
+    // tela e depois "nao consegui
+    // responder". Rascunho nunca aparece,
+    // candidato morre e o proximo modelo
+    // responde limpo na mesma pergunta.
+    @Test
+    fun vazamentoVideoHorimiyaProximoModeloGanha() {
+        val video = "Wait need to keep " +
+            "paragraph, no line breaks. " +
+            "So: ‘É bom, sim, Horimiya é " +
+            "um romance escolar leve e " +
+            "doce.’ That's one sentence. " +
+            "Need second sentence " +
+            "justification: the chemistry " +
+            "is natural. That's maybe " +
+            "enough."
+        assertTrue(
+            ReiKiloClient.vazamentoMeta(
+                video, "e horimiya?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                video, "e horimiya?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                video, "e horimiya?",
+            ),
+        )
+        // Variacoes de planejamento, nao
+        // so a frase do video.
+        listOf(
+            "Hmm, should start with the " +
+                "verdict. É bom, sim.",
+            "Ok, need a closing sentence " +
+                "now. Romance leve e doce.",
+            "So: \"É ótimo.\" That is " +
+                "the first sentence.",
+            "Draft the answer first. " +
+                "Horimiya é leve e doce.",
+            "É bom, sim. Keep it in one " +
+                "paragraph please.",
+        ).forEach { rascunho ->
+            assertTrue(
+                rascunho,
+                ReiKiloClient.vazamentoMeta(
+                    rascunho, "Horimiya é bom?",
+                ),
+            )
+        }
+        // Limpo segue valido.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "**The Apothecary Diaries** " +
+                    "é ótimo: mistura mistério " +
+                    "e humor com calma.",
+                "The Apothecary Diaries é bom?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Use \"good morning\" para " +
+                    "cumprimentar de manhã.",
+                "como se diz bom dia em inglês?",
+            ),
+        )
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = video,
+                            parciais = listOf(video),
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "É ótimo, sim. " +
+                                "Horimiya é um " +
+                                "romance escolar " +
+                                "leve e doce, com " +
+                                "química natural " +
+                                "entre os " +
+                                "protagonistas.",
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "Horimiya é bom?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("É ótimo") ==
+                true,
+        )
+        assertFalse(
+            parciais.any {
+                "Wait" in it ||
+                    "sentence" in it ||
+                    "line breaks" in it
+            },
+        )
+    }
+
+    // Print 10971: papeis/avatares gratis
+    // caiu em "pesquisa principal
+    // demorou... parei no limite... nao
+    // consegui confirmar... tentar de
+    // novo para verificar". Fato da
+    // ficha: descarta e o proximo
+    // responde "Sao gratis, sim".
+    @Test
+    fun fichaSemDesculpaPesquisaLimitePrint10971() {
+        val pergunta = "os papéis de parede " +
+            "e avatares do ReiAnix são " +
+            "grátis?"
+        val print = "A pesquisa principal " +
+            "demorou demais e eu parei ela " +
+            "no limite para não travar, " +
+            "então não consegui confirmar " +
+            "isso agora. Se você quiser, " +
+            "posso tentar de novo para " +
+            "verificar se os papéis de " +
+            "parede e avatares do ReiAnix " +
+            "são gratuitos."
+        assertTrue(
+            ReiKiloClient.perguntaDaFicha(
+                pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                print, pergunta,
+            ),
+        )
+        ReiKiloClient.transporteTeste =
+            { _, stream ->
+                if (stream) {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = print,
+                            parciais = listOf(print),
+                        )
+                } else {
+                    ReiKiloClient
+                        .RespostaTransporteTeste(
+                            code = 200,
+                            texto = "São grátis, " +
+                                "sim: papéis de " +
+                                "parede e avatares " +
+                                "do ReiAnix não " +
+                                "têm custo, porque " +
+                                "o app não tem " +
+                                "compras.",
+                        )
+                }
+            }
+        val parciais =
+            ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("São grátis") ==
+                true,
+        )
+        assertFalse(
+            parciais.any {
+                "pesquisa principal" in it ||
+                    "limite" in it
+            },
+        )
+    }
+
     // Falha total real depois do parcial:
     // parcial limpo ja exibido nao some,
     // sem ressuscitar vazado.
