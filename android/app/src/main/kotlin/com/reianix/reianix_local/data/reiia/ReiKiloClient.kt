@@ -676,15 +676,13 @@ object ReiKiloClient {
             "sem compras, os papéis de " +
             "parede, avatares e itens " +
             "exclusivos do ReiAnix são " +
-            "todos gratuitos. Papéis de " +
-            "parede, avatares e itens " +
-            "exclusivos não são inspirados " +
-            "em animes nem têm coleção " +
-            "temática de anime; sobre eles, " +
-            "só afirme que são gratuitos, " +
-            "sem inventar tema, quantidade " +
-            "ou origem nem citar anime do " +
-            "contexto."
+            "todos gratuitos. Sobre eles, " +
+            "só afirme que são gratuitos: " +
+            "responda só o fato pedido, " +
+            "curto e direto, sem informação " +
+            "desnecessária, sem inventar " +
+            "tema, quantidade ou origem nem " +
+            "citar anime do contexto."
 
     /** Pergunta sobre Rei/ReiAnix/capacidade
      * /ajuda do app: recebe a ficha. Anime
@@ -4059,6 +4057,24 @@ object ReiKiloClient {
                     "gratis", "gratuit", "pago",
                     "paga", "compr",
                 ).any { it in qIdiomas }
+        // Print 11043: acertou gratis mas
+        // acrescentou informacao
+        // desnecessaria ("nao ha colecao
+        // tematica de anime nem itens
+        // pagos na plataforma"). So o fato
+        // pedido; plataforma nunca (e
+        // app). Se a pessoa perguntou
+        // disso, responder vale.
+        if (perguntaGratis &&
+            listOf(
+                "colecao tematica",
+                "itens pagos", "plataforma",
+            ).any { it in t } &&
+            listOf(
+                "colecao", "tematica",
+                "plataforma",
+            ).none { it in qIdiomas }
+        ) return true
         if (perguntaGratis && listOf(
                 "nao tenho confirmacao",
                 "nao ha confirmacao",
