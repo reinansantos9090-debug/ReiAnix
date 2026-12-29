@@ -572,14 +572,17 @@ class ReiIaBrainHarnessTest {
     @Test
     fun `estilo identidade canonica sem orgulho sem chip`() {
         val criado = ask(FakeGateway(), "quem te criou rei?")
-        assertEstilo("quem te criou", criado, maxFrases = 3, maxChars = 220)
+        assertEstilo("quem te criou", criado, maxFrases = 3, maxChars = 340)
         assertTrue(criado.text,
             criado.text.contains(
                 "Fui criado pela equipe do Reinan"))
         assertTrue(criado.text, criado.text.contains(
             "Como posso te ajudar hoje?"))
+        assertTrue(criado.text, criado.text.contains(
+            "mascote e assistente virtual do ReiAnix"))
+        assertTrue(criado.text, criado.text.contains("no app"))
         assertFalse(criado.text, criado.text.contains(
-            "mascote", true))
+            "plataforma", true))
         val quem = ask(FakeGateway(), "quem e voce")
         assertEstilo("quem e voce", quem, maxChars = 200)
         assertTrue(quem.text, quem.text.contains(
@@ -619,8 +622,10 @@ class ReiIaBrainHarnessTest {
                     r.text.contains("biblioteca") &&
                     r.text.endsWith(
                         "Como posso te ajudar hoje?"))
-            assertFalse("$q mascote: ${r.text}",
-                r.text.contains("mascote", true))
+            assertTrue("$q mascote: ${r.text}",
+                r.text.contains("mascote e assistente virtual do ReiAnix"))
+            assertFalse("$q plataforma: ${r.text}",
+                r.text.contains("plataforma", true))
             assertFalse("$q sequestrado: ${r.text}",
                 r.text.contains("Attack", true) ||
                     r.text.contains("mesmo", true) &&
@@ -10108,8 +10113,10 @@ class ReiIaBrainHarnessTest {
             "como posso te ajudar hoje?",
         )) assertTrue("criador falta [$t]: ${criador.text}",
             criador.text.contains(t, true))
-        assertFalse("criador mascote: ${criador.text}",
-            criador.text.contains("mascote", true))
+        assertTrue("criador mascote: ${criador.text}",
+            criador.text.contains("mascote e assistente virtual do ReiAnix"))
+        assertFalse("criador plataforma: ${criador.text}",
+            criador.text.contains("plataforma", true))
         val nyx = ask(FakeGateway(), "você é a Nyx?")
         assertSemTravei("nyx", nyx)
         for (t in listOf(
@@ -13235,7 +13242,7 @@ class ReiIaBrainHarnessTest {
             "A AniList é responsável por armazenar os episódios locais do usuário? Explique." to
                 "não guarda",
             "Por que o ReiAnix deve preservar sua proposta de organizador offline em vez de depender de um serviço de streaming?" to
-                "organiza os vídeos",
+                "é um app que organiza",
             "Qual é a diferença entre memória de conversa e informações permanentes da biblioteca do usuário?" to
                 "coisas separadas",
         )) {

@@ -3299,7 +3299,8 @@ class ReiIaBrain(
                 "para que serve o reianix",
                 "principal objetivo do reianix",
             ) ->
-                "O ReiAnix organiza os vídeos que " +
+                "O ReiAnix é um app que " +
+                    "organiza os vídeos que " +
                     "já estão no seu aparelho, por " +
                     "anime, temporada e episódio, " +
                     "com progresso, favoritos e " +
@@ -3309,8 +3310,7 @@ class ReiIaBrain(
                     "catálogo de fora pra assistir, " +
                     "mas também não traz episódio " +
                     "novo — ele cuida da sua " +
-                    "coleção, não é uma plataforma " +
-                    "de vídeo."
+                    "coleção."
             containsAny(
                 q, "memoria de conversa e",
                 "memoria de conversa",
@@ -8524,38 +8524,8 @@ class ReiIaBrain(
                     ?: session.context,
             ))
         }
-        // Grupo 2 (ordem do Rei): configuracao,
-        // atalho, classificador e card NAO
-        // bloqueiam nem substituem o modelo.
-        // Combinado/fato/opiniao confirmados
-        // pelo card sao calculados aqui so
-        // como FALLBACK: com modelo disponivel
-        // o card vai como dado no prompt e
-        // quem escreve e o modelo, em tamanho
-        // medio completo e natural. O atalho
-        // so responde se o modelo falhar ou
-        // estiver pausado de verdade (abaixo,
-        // resposta == null).
-        val respostaCombinada = tool?.let {
-            ReiRespostaCurta
-                .respostaOpiniaoEEpisodiosConfirmados(
-                    rawQuestion, it.cards,
-                )
-        }
-        val respostaEpisodios = respostaContagemEpisodios(
-            rawQuestion, session, tool,
-        )
-        // Foco amplia o casamento do fallback
-        // (card romaji x nome digitado); a
-        // guarda de outro card citado continua
-        // dentro de opiniaoLocalConfirmada.
-        val focoOpiniao = tool?.focusTitle
-            ?: session.context.focusTitle
-        val respostaOpiniao = tool?.let {
-            opiniaoLocalConfirmada(
-                rawQuestion, it.cards, focoOpiniao,
-            )
-        }
+        // Sem fallback generico: quem opina e
+        // responde fato e o modelo da corrida.
         // Fonte wiki exclusiva sem resultado
         // (Grupo 3 F): retorno final local
         // antes do kiloPerguntar, sem chamar
@@ -8663,63 +8633,7 @@ class ReiIaBrain(
                 chips = defaultChips(),
                 context = session.context,
             )
-            // Grupo 2: modelo falhou/pausou de
-            // verdade, so agora o atalho local
-            // responde, com os dados do card e
-            // tamanho medio completo: combinado
-            // (opiniao+episodios), opiniao e/ou
-            // fato, sem inventar e sem repetir a
-            // pergunta nos chips.
-            val textoFallback = respostaCombinada
-                ?: listOfNotNull(
-                    respostaOpiniao
-                        ?: opiniaoLocalConfirmada(
-                            rawQuestion, base.cards,
-                            focoOpiniao,
-                        ),
-                    respostaEpisodios?.text,
-                ).distinct().joinToString(" ")
-                    .takeIf { it.isNotBlank() }
-            if (textoFallback != null) {
-                val cardsFallback =
-                    respostaEpisodios?.cards
-                        ?.takeIf {
-                            respostaCombinada == null &&
-                                respostaOpiniao == null
-                        } ?: base.cards
-                notificarCardsProntos(cardsFallback)
-                return comAcaoMulti(base.copy(
-                    text = textoFallback,
-                    cards = cardsFallback,
-                    chips = ReiRespostaCurta
-                        .sugestoesContextuais(
-                            rawQuestion,
-                            session.history,
-                            cardsFallback,
-                            base.chips,
-                        ),
-                    focusTitle = titulo
-                        ?: cardsFallback
-                            .firstOrNull()?.title,
-                    context = (
-                        base.context
-                            ?: session.context
-                        ).copy(
-                        pendingRequest = null,
-                        fallbackStreak = 0,
-                        focusTitle = titulo
-                            ?: cardsFallback
-                                .firstOrNull()?.title
-                            ?: session.context
-                                .focusTitle,
-                        seedTitle = titulo
-                            ?: cardsFallback
-                                .firstOrNull()?.title
-                            ?: session.context
-                                .seedTitle,
-                    ),
-                ))
-            }
+            // Todos falharam: sem template generico.
             // Identidade/criador sem modelo:
             // apresentacao completa em tamanho
             // medio, nunca erro pelado nem frase
@@ -56290,12 +56204,15 @@ class ReiIaBrain(
                 "ReiAnix. Sem internet, respondo " +
                 "com meu entendimento local."
         const val CRIADOR_REI =
-            "Fui criado pela equipe do Reinan. " +
-                "Posso te ajudar a achar um anime, " +
-                "ver sua biblioteca e ler nota, " +
-                "reviews, fórum e feed da " +
-                "comunidade do AniList. Como posso " +
-                "te ajudar hoje?"
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix! " +
+                "Fui criado pela equipe do " +
+                "Reinan pra te ajudar aqui no " +
+                "app a achar um anime, ver sua " +
+                "biblioteca e ler nota, reviews, " +
+                "fórum e feed da comunidade do " +
+                "AniList. Como posso te ajudar " +
+                "hoje?"
 
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",

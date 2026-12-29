@@ -1061,39 +1061,7 @@ draft = ""
                 ) {
                     reiDedupCards(reply.cards)
                 }.take(REI_MAX_CARDS)
-                // Grupo 2: atalho de card e so
-                // fallback. Com modelo disponivel
-                // quem escreveu foi o modelo (card
-                // como dado no prompt); a tela nao
-                // troca a voz dele por template
-                // depois do enrich. So resgata
-                // quando a resposta e a falha
-                // humana (modelo falhou/pausou) e o
-                // card enriquecido agora confirma
-                // opiniao/episodios.
-                val respostaCard =
-                    reiApoioSeguro<String?>(null) {
-                        if (cleanText.isBlank() ||
-                            cleanText.startsWith(
-                                "Não consegui " +
-                                    "responder agora",
-                            )
-                        ) {
-                            ReiRespostaCurta
-                                .respostaOpiniaoEEpisodiosConfirmados(
-                                    question, cardsMensagem,
-                                ) ?: ReiRespostaCurta
-                                .respostaEpisodiosConfirmados(
-                                    question, cardsMensagem,
-                                ) ?: ReiRespostaCurta
-                                .respostaOpiniaoConfirmada(
-                                    question, cardsMensagem,
-                                )
-                        } else {
-                            null
-                        }
-                    }
-                respostaCard?.let { cleanText = it }
+                // Sem fallback generico na tela.
                 val chipsMensagem = reiApoioSeguro(
                     reply.chips,
                 ) {
@@ -1334,45 +1302,7 @@ draft = ""
                                         if (patched == message) {
                                             message
                                         } else {
-                                            // Grupo 2: enrich
-                                            // tardio so resgata
-                                            // falha humana com
-                                            // card confirmado;
-                                            // nunca sobrescreve
-                                            // a voz do modelo.
-                                            // Atalho e apoio
-                                            // isolado: lancar
-                                            // nao perde o patch.
-                                            val textoCard =
-                                                reiApoioSeguro<String?>(null) {
-                                                    if (patched.text.isBlank() ||
-                                                        patched.text.startsWith(
-                                                            "Não consegui responder agora",
-                                                        )
-                                                    ) {
-                                                        ReiRespostaCurta
-                                                            .respostaOpiniaoEEpisodiosConfirmados(
-                                                                question,
-                                                                patched.cards,
-                                                            )
-                                                            ?: ReiRespostaCurta
-                                                                .respostaEpisodiosConfirmados(
-                                                                    question,
-                                                                    patched.cards,
-                                                                )
-                                                            ?: ReiRespostaCurta
-                                                                .respostaOpiniaoConfirmada(
-                                                                    question,
-                                                                    patched.cards,
-                                                                )
-                                                    } else {
-                                                        null
-                                                    }
-                                                }
-                                            patched.copy(
-                                                text = textoCard
-                                                    ?: patched.text,
-                                            )
+                                            patched
                                         }
                                     }
                                 }

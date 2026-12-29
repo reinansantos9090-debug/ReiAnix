@@ -577,4 +577,15 @@ class ReiCaixinhaUiContractTest {
         )
         println("QA-UI grupo3-patch-parcial-shikimori PASS")
     }
+
+    @Test
+    fun `tela nao ressuscita fallback generico`() {
+        val fonte = tela()
+        assertFalse(fonte.contains(
+            "respostaOpiniaoEEpisodiosConfirmados"))
+        assertFalse(fonte.contains(
+            "respostaEpisodiosConfirmados"))
+        assertFalse(fonte.contains(
+            "respostaOpiniaoConfirmada"))
+    }
 }

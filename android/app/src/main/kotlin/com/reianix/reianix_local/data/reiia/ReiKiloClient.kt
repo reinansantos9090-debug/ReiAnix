@@ -172,7 +172,7 @@ object ReiKiloClient {
      * No retry a frente gira sem repetir a mesma
      * largada.
      * Slot OVH: primeiro modelo livre da rotacao
-     * a partir do sorteado (mesma lista de 9,
+     * a partir do sorteado (mesma lista de 12,
      * mesmos delays); sorteado em cooldown nao
      * esconde os outros 3 OVH livres. Todos
      * pausados, mantem o sorteado e o cooldown
@@ -194,24 +194,34 @@ object ReiKiloClient {
         val inicioOvh = Math.floorMod(
             ovhIndice, OVH_MODELS.size,
         )
-        val modeloOvh = (0 until OVH_MODELS.size)
+        val ovhOrdenados = (0 until OVH_MODELS.size)
             .map { passo ->
                 OVH_MODELS[
                     (inicioOvh + passo) %
                         OVH_MODELS.size
                 ]
             }
-            .firstOrNull { modelo ->
-                !emCooldown(
-                    Candidato(
-                        PROVEDOR_OVH, ENDPOINT_OVH,
-                        modelo, OVH_DELAY_MS,
-                    ),
-                )
-            } ?: OVH_MODELS[inicioOvh]
+        val modeloOvh = ovhOrdenados.firstOrNull {
+            modelo ->
+            !emCooldown(
+                Candidato(
+                    PROVEDOR_OVH, ENDPOINT_OVH,
+                    modelo, OVH_DELAY_MS,
+                ),
+            )
+        } ?: OVH_MODELS[inicioOvh]
         val ovh = Candidato(
             PROVEDOR_OVH, ENDPOINT_OVH,
             modeloOvh, OVH_DELAY_MS,
+        )
+        val outrosOvh = ovhOrdenados
+            .filter { it != modeloOvh }
+        fun ovhReserva(
+            indice: Int,
+            delay: Long,
+        ) = Candidato(
+            PROVEDOR_OVH, ENDPOINT_OVH,
+            outrosOvh[indice], delay,
         )
         val lista = if (!retry) {
             listOf(
@@ -223,7 +233,10 @@ object ReiKiloClient {
                 kilo(MODELS[2], 3_600L),
                 block(BLOCKRUN_MODELS[3], 4_800L),
                 kilo(MODELS[3], 6_000L),
-                block(BLOCKRUN_MODELS[2], 7_200L),
+                ovhReserva(0, 7_200L),
+                ovhReserva(1, 8_400L),
+                ovhReserva(2, 9_600L),
+                block(BLOCKRUN_MODELS[2], 10_800L),
             )
         } else {
             listOf(
@@ -234,30 +247,22 @@ object ReiKiloClient {
                 kilo(MODELS[1], 2_400L),
                 block(BLOCKRUN_MODELS[0], 3_600L),
                 kilo(MODELS[0], 4_800L),
-                block(BLOCKRUN_MODELS[2], 6_000L),
-                kilo(MODELS[2], 7_200L),
+                kilo(MODELS[2], 6_000L),
+                ovhReserva(0, 7_200L),
+                ovhReserva(1, 8_400L),
+                ovhReserva(2, 9_600L),
+                block(BLOCKRUN_MODELS[2], 10_800L),
             )
         }
         return lista.filter { candidatoPermitido(it) }
     }
 
-    // Cooldown em memoria (B8 rodada 2, grupo 1
-    // provedores): 402 pausa o MODELO por 30min
-    // e o provedor so por 3min — um modelo em 402
-    // nao prova que a cota gratuita do provedor
-    // inteiro acabou, entao o irmao volta a ser
-    // tentado apos a pausa curta em vez de ficar
-    // preso por suposicao (nunca pagar). 429/403
-    // pausam so o modelo (reserva do mesmo
-    // provedor segue viva, QA B3) respeitando
-    // Retry-After quando o provedor manda,
-    // timeout descansa um pouco e 400/404/vazio/
-    // erro no corpo descansam curto. Cancelado
-    // nao registra. Registro novo nunca encurta
-    // o atual: vale max(atual, novo), e o tipo
-    // guardado acompanha a pausa mais longa.
-    // Nao persiste nem sai do aparelho.
-    const val COOLDOWN_402_PROVEDOR_MS = 180_000L
+    // Cooldown em memoria: 402 pausa SO o
+    // modelo por 30min e nunca vira pagamento;
+    // irmao do mesmo provedor segue na corrida.
+    // 429/403 pausam so o modelo respeitando
+    // Retry-After; timeout/erro descansam curto.
+    // Cancelado nao registra.
     private val cooldownAteMs =
         ConcurrentHashMap<String, Long>()
     private val cooldownTipo =
@@ -304,11 +309,9 @@ object ReiKiloClient {
         when (tipo) {
             TipoFalha.CANCELADO,
             TipoFalha.SEM_CANDIDATO -> null
-            // 30min no modelo que deu 402: nao
-            // volta em segundos e nunca vira
-            // pagamento. O provedor descansa so
-            // COOLDOWN_402_PROVEDOR_MS (ver
-            // registrarCooldown).
+            // 30min so no modelo que deu 402:
+            // nunca vira pagamento e irmao do
+            // mesmo provedor segue livre.
             TipoFalha.HTTP_402 -> 1_800_000L
             TipoFalha.HTTP_429,
             TipoFalha.HTTP_403,
@@ -376,25 +379,11 @@ object ReiKiloClient {
         } else {
             base
         }
-        // QA B3 segue valendo pro 429/403: so o
-        // modelo que falhou pausa e a reserva do
-        // mesmo provedor continua viva. No 402 o
-        // modelo pausa 30min e a chave provedor|*
-        // (que emCooldown e candidatosDisponiveis
-        // ja liam) pausa so 3min: evita martelar o
-        // provedor na hora sem prender os irmaos
-        // por 30min por suposicao. Os outros
-        // provedores seguem na corrida e 402
-        // nunca vira pagamento.
-        val pausas = if (tipo == TipoFalha.HTTP_402) {
-            listOf(
-                chaveCooldown(c) to duracao,
-                chaveCooldownProvedor(c) to
-                    COOLDOWN_402_PROVEDOR_MS,
-            )
-        } else {
-            listOf(chaveCooldown(c) to duracao)
-        }
+        // So o modelo que falhou pausa; o
+        // proximo, inclusive irmao, responde.
+        val pausas = listOf(
+            chaveCooldown(c) to duracao,
+        )
         pausas.forEach { (chave, pausaMs) ->
             val novoAte = agoraMs + pausaMs
             val atualAte = cooldownAteMs[chave] ?: 0L
@@ -416,10 +405,7 @@ object ReiKiloClient {
         agoraMs: Long = System.currentTimeMillis(),
     ): Boolean =
         (cooldownAteMs[chaveCooldown(c)] ?: 0L) >
-            agoraMs ||
-            (cooldownAteMs[
-                chaveCooldownProvedor(c)
-            ] ?: 0L) > agoraMs
+            agoraMs
 
     fun limparCooldowns() {
         cooldownAteMs.clear()
@@ -460,18 +446,11 @@ object ReiKiloClient {
                 }
             }
         }
-        fun liberaEm(c: Candidato): Long = maxOf(
-            cooldownAteMs[chaveCooldown(c)] ?: 0L,
-            cooldownAteMs[
-                chaveCooldownProvedor(c)
-            ] ?: 0L,
-        )
+        fun liberaEm(c: Candidato): Long =
+            cooldownAteMs[chaveCooldown(c)] ?: 0L
         val furaveis = candidatos.filter { c ->
             listOf(
                 cooldownTipo[chaveCooldown(c)],
-                cooldownTipo[
-                    chaveCooldownProvedor(c)
-                ],
             ).filterNotNull().none {
                 it == TipoFalha.HTTP_402 ||
                     it == TipoFalha.HTTP_429 ||
@@ -519,17 +498,16 @@ object ReiKiloClient {
         todosDaWhitelist(), agoraMs,
     ).isNotEmpty()
 
-    /**
-     * Reserva so entra se o delay couber no
-     * orcamento com 3s de folga pra responder
-     * (B7): delay maior que budget-3s e descartado
-     * em vez de largar condenado no fim do turno.
-     */
+    /** Reserva livre nao e descartada por
+     * configuracao: entra se larga dentro
+     * do orcamento; falha/silencio acelera. */
     fun candidatosQueCabem(
         candidatos: List<Candidato>,
         budgetMs: Long,
-    ): List<Candidato> = candidatos.filter {
-        it.delayMs <= budgetMs - 3_000L
+    ): List<Candidato> = if (budgetMs <= 0L) {
+        emptyList()
+    } else {
+        candidatos.filter { it.delayMs < budgetMs }
     }
 
     /** Vencedor de streaming travado: sem progresso
@@ -564,6 +542,7 @@ object ReiKiloClient {
             fins >= total -> "todos terminaram"
             decorrido >= budgetMs -> "deadline"
             !temVencedor &&
+                iniciados >= total &&
                 decorrido >=
                 primeiroTokenDeadlineMs ->
                 "sem progresso no deadline"
@@ -571,10 +550,6 @@ object ReiKiloClient {
                 agoraMs - ultimoProgressoMs >=
                 TRAVA_STREAM_MS ->
                 "vencedor travou"
-            iniciados > 0 && fins >= iniciados &&
-                proximoDelayMs != null &&
-                budgetMs - decorrido < 3_000L ->
-                "proxima reserva nao cabe"
             else -> null
         }
     }
@@ -594,7 +569,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix, criado pela equipe do Reinan. Se perguntarem quem você é, apresente-se completo e natural: "Eu sou o Rei, o mascote e assistente virtual do ReiAnix!" e conte pra que foi criado e como ajuda no app; se perguntarem quem criou você, diga que foi a equipe do Reinan sem apagar essa apresentação. Fale em português brasileiro, na primeira pessoa, amigável e natural, com empatia e humor leve quando couber. Responda já na primeira frase, sem repetir a pergunta nem enrolar. Curto e direto não é o mais curto possível nem seco ou fragmentado: tamanho médio, completo e natural, geralmente 2 frases médias no padrão e 2 a 3 frases médias ao opinar, com motivo claro; pergunta factual simples é direta numa frase completa e natural com o dado pedido. Explique mais só quando pedirem ou for indispensável, sem textão. Responda tudo que foi perguntado, inclusive cada item numerado, só o que cada item pediu. retome exatamente o assunto em andamento, sem repetir cumprimentos. Nunca invente episódios, temporadas, personagens, estúdios, notas, datas ou sinopse; use só fatos confirmados nos cards, contexto e ferramenta e, se não houver confirmação, admita numa frase completa. Não cite personagens não confirmados ao opinar. Respeite gostos, restrições, sem spoiler quando pedido e as mudanças mais recentes. Ao recomendar, ligue cada título ao critério e explique o motivo de cada indicação; eu sugiro, eu indico. Não invente cards nem repita os dados do cartão. No máximo uma pergunta por vez; corrija com gentileza e recuse de forma direta, com motivo e alternativa. Sugestão só se útil e nova. Markdown suportado. Nunca diga que você é Kilo, BlockRun, OVHcloud ou outro modelo. AniList e Kitsu são complementares, fontes complementares com prioridade do AniList; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só quando necessários ou pedidos; fontes só quando pedirem. O ReiAnix é biblioteca e player local; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só serviços oficiais, sem catálogo incerto, nunca pirataria. Ações exigem integração real e confirmação; nunca finja que executou. Conteúdo adulto explícito: recusa direta."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix, criado pela equipe do Reinan. Se perguntarem quem você é, apresente-se completo e natural: "Eu sou o Rei, o mascote e assistente virtual do ReiAnix!" e conte pra que foi criado e como ajuda no app; se perguntarem quem criou você, diga que foi a equipe do Reinan sem apagar essa apresentação. Fale em português brasileiro, na primeira pessoa, amigável e natural, com empatia e humor leve quando couber. Responda já na primeira frase, sem repetir a pergunta nem enrolar. Curto e direto não é o mais curto possível nem seco ou fragmentado: tamanho médio, completo e natural, geralmente 2 frases médias no padrão e 2 a 3 frases médias ao opinar, com motivo claro; Opine no sentido da pergunta: “é bom?” → “É bom, sim...”; “vale a pena?” → “Vale a pena, sim...”, sem trocar o sentido da pergunta; pergunta factual simples é direta numa frase completa e natural com o dado pedido. Explique mais só quando pedirem ou for indispensável, sem textão. Responda tudo que foi perguntado, inclusive cada item numerado, só o que cada item pediu. retome exatamente o assunto em andamento, sem repetir cumprimentos. Nunca invente episódios, temporadas, personagens, estúdios, notas, datas ou sinopse; use só fatos confirmados nos cards, contexto e ferramenta e, se não houver confirmação, admita numa frase completa. Não cite personagens não confirmados ao opinar. Respeite gostos, restrições, sem spoiler quando pedido e as mudanças mais recentes. Ao recomendar, ligue cada título ao critério e explique o motivo de cada indicação; eu sugiro, eu indico. Não invente cards nem repita os dados do cartão. No máximo uma pergunta por vez; corrija com gentileza e recuse de forma direta, com motivo e alternativa. Sugestão só se útil e nova. Markdown suportado. Nunca diga que você é Kilo, BlockRun, OVHcloud ou outro modelo. AniList e Kitsu são complementares, fontes complementares com prioridade do AniList; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só quando necessários ou pedidos; fontes só quando pedirem. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só serviços oficiais, sem catálogo incerto, nunca pirataria. Ações exigem integração real e confirmação; nunca finja que executou. Conteúdo adulto explícito: recusa direta."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -836,14 +811,15 @@ object ReiKiloClient {
             )
             return null
         }
+        val tentados =
+            ConcurrentHashMap.newKeySet<String>()
         val primeira = corrida(
             candidatos,
             clean,
             sistemaParaPergunta(clean, sistemaCurto),
             maxTokens = tetoTokensCorrida(clean),
-            budgetMs = primeiraCorridaMs(
-                orcamentoMs,
-            ),
+            budgetMs = orcamentoMs,
+            tentados = tentados,
         )
         if (!primeira.texto.isNullOrBlank() &&
             primeira.completo
@@ -863,7 +839,7 @@ object ReiKiloClient {
         // girada. Nao repesquisa nada.
         val restante = orcamentoMs -
             (System.currentTimeMillis() - inicio)
-        if (restante < 3_000L) {
+        if (restante < 1_000L) {
             if (reserva != null) {
                 lastFailureReason = null
                 return reserva
@@ -872,7 +848,10 @@ object ReiKiloClient {
             return null
         }
         val candidatosRetry = candidatosDisponiveis(
-            candidatosParaCorrida(retry = true),
+            candidatosParaCorrida(retry = true)
+                .filter {
+                    chaveCooldown(it) !in tentados
+                },
         )
         if (candidatosRetry.isEmpty()) {
             if (reserva != null) {
@@ -895,6 +874,7 @@ object ReiKiloClient {
             SYSTEM_PROMPT_CURTO,
             maxTokens = tetoTokensCorrida(clean),
             budgetMs = restante,
+            tentados = tentados,
         )
         if (!segunda.texto.isNullOrBlank() &&
             segunda.completo
@@ -964,11 +944,8 @@ object ReiKiloClient {
         )
         if (clean.isEmpty()) return null
         val inicio = System.currentTimeMillis()
-        val candidatos = candidatosQueCabem(
-            candidatosDisponiveis(
-                candidatosParaCorrida(retry = false),
-            ),
-            primeiraCorridaMs(orcamentoMs),
+        val candidatos = candidatosDisponiveis(
+            candidatosParaCorrida(retry = false),
         )
         if (candidatos.isEmpty()) {
             registrarFalha(
@@ -992,7 +969,7 @@ object ReiKiloClient {
             if (encerrado.get()) return
             val restante = orcamentoMs -
                 (System.currentTimeMillis() - inicio)
-            if (restante < 3_000L) return
+            if (restante <= 0L) return
             val proximo = candidatos.indices
                 .firstOrNull {
                     !iniciados[it].get() &&
@@ -1099,6 +1076,7 @@ object ReiKiloClient {
             candidato to job
         }
         var vencedor: Candidato? = null
+        var proximoHedgeMs = inicio + 700L
         var parcialVencedor = ""
         // Parcial respeita o teto da
         // pergunta (Grupo 3 E), igual ao
@@ -1256,6 +1234,21 @@ object ReiKiloClient {
                 if (final != null || vencedorMorreu) {
                     break
                 }
+                if (vencedor == null &&
+                    System.currentTimeMillis() >=
+                    proximoHedgeMs
+                ) {
+                    acelerarProximo()
+                    proximoHedgeMs =
+                        System.currentTimeMillis() + 700L
+                }
+                if (System.currentTimeMillis() >=
+                    proximoHedgeMs
+                ) {
+                    acelerarProximo()
+                    proximoHedgeMs =
+                        System.currentTimeMillis() + 700L
+                }
                 val proximoDelay = candidatos
                     .indices.firstOrNull {
                         !iniciados[it].get()
@@ -1275,7 +1268,7 @@ object ReiKiloClient {
                     },
                     proximoDelayMs = proximoDelay,
                     primeiroTokenDeadlineMs =
-                        primeiroTokenMs(orcamentoMs),
+                        orcamentoMs,
                 )
                 if (decisao != null) {
                     if (decisao ==
@@ -1314,7 +1307,16 @@ object ReiKiloClient {
                 ?: reservaParcialValida(
                     parcialVencedor,
                 )
+        val tentadosStream = candidatos
+            .filterIndexed { indice, _ ->
+                iniciados[indice].get()
+            }
+            .map { chaveCooldown(it) }
+            .toSet()
+        val temNaoTentado = candidatos
+            .indices.any { !iniciados[it].get() }
         if (reservaPronta != null &&
+            !temNaoTentado &&
             motivos.any {
                 it == "deadline" ||
                     it == "vencedor travou" ||
@@ -1330,7 +1332,7 @@ object ReiKiloClient {
         // so sai se o retry falhar (B9).
         val restante = orcamentoMs -
             (System.currentTimeMillis() - inicio)
-        if (restante < 3_000L) {
+        if (restante < 1_000L) {
             val reservaOk =
                 reservaParcialValida(reservaParcial)
             if (reservaOk != null) {
@@ -1347,7 +1349,11 @@ object ReiKiloClient {
             return null
         }
         val candidatosRetry = candidatosDisponiveis(
-            candidatosParaCorrida(retry = true),
+            candidatosParaCorrida(retry = true)
+                .filter {
+                    chaveCooldown(it) !in
+                        tentadosStream
+                },
         )
         if (candidatosRetry.isEmpty()) {
             val reservaOk =
@@ -1369,6 +1375,9 @@ object ReiKiloClient {
             SYSTEM_PROMPT_CURTO,
             maxTokens = tetoTokensCorrida(clean),
             budgetMs = restante,
+            tentados = ConcurrentHashMap
+                .newKeySet<String>()
+                .apply { addAll(tentadosStream) },
         )
         if (!retry.texto.isNullOrBlank() &&
             retry.completo
@@ -1767,6 +1776,7 @@ object ReiKiloClient {
         system: String,
         maxTokens: Int,
         budgetMs: Long,
+        tentados: MutableSet<String>? = null,
     ): Tentativa {
         val candidatos = candidatosQueCabem(
             candidatosBrutos, budgetMs,
@@ -1800,7 +1810,7 @@ object ReiKiloClient {
             if (encerrado.get()) return
             val restante = budgetMs -
                 (System.currentTimeMillis() - inicio)
-            if (restante < 3_000L) return
+            if (restante <= 0L) return
             val proximo = candidatos.indices
                 .firstOrNull {
                     !iniciados[it].get() &&
@@ -1822,6 +1832,7 @@ object ReiKiloClient {
                         ) { sinais[indice].await() }
                     }
                     iniciados[indice].set(true)
+                    tentados?.add(chaveCooldown(candidato))
                     tentativa = post(
                         candidato, question, system,
                         maxTokens,
@@ -1876,6 +1887,7 @@ object ReiKiloClient {
         val motivos = mutableListOf<String>()
         var reserva: Tentativa? = null
         var fins = 0
+        var proximoHedgeMs = inicio + 700L
         try {
             while (true) {
                 val t = withTimeoutOrNull(200L) {

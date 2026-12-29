@@ -79,7 +79,10 @@ class ReiKiloClientTest {
     @Test
     fun promptSabeQueReiAnixNaoEStreaming() {
         val prompt = ReiKiloClient.SYSTEM_PROMPT
-        assertTrue(prompt.contains("biblioteca e player local"))
+        assertTrue(prompt.contains("é um app de biblioteca e player local"))
+        assertTrue(prompt.contains("nunca o chame de plataforma"))
+        assertTrue(prompt.contains("“é bom?” → “É bom, sim...”"))
+        assertTrue(prompt.contains("“vale a pena?” → “Vale a pena, sim...”"))
         assertTrue(prompt.contains("não é streaming"))
         assertTrue(
             prompt.contains(
@@ -334,7 +337,7 @@ class ReiKiloClientTest {
         // Reservas reais escalonadas curtas,
         // reasoning por ultimo.
         assertTrue(
-            c.drop(3).all { it.delayMs in 1..7_200L },
+            c.drop(3).all { it.delayMs in 1..10_800L },
         )
         assertTrue(
             "reasoning" in c.last().model,
@@ -362,9 +365,8 @@ class ReiKiloClientTest {
         )
         assertTrue(
             cabem.all {
-                it.delayMs <=
-                    ReiKiloClient.FIRST_RACE_MS -
-                    3_000L
+                it.delayMs <
+                    ReiKiloClient.FIRST_RACE_MS
             },
         )
         assertTrue(
@@ -458,18 +460,9 @@ class ReiKiloClientTest {
         val irmaoBlock = c.first {
             it.provedor == "BlockRun" && it != c[1]
         }
-        assertTrue(
-            ReiKiloClient.emCooldown(
-                irmaoBlock, agora + 61_000L,
-            ),
-        )
         assertFalse(
             ReiKiloClient.emCooldown(
-                irmaoBlock,
-                agora +
-                    ReiKiloClient
-                        .COOLDOWN_402_PROVEDOR_MS +
-                    1_000L,
+                irmaoBlock, agora + 1L,
             ),
         )
         val livres = ReiKiloClient
@@ -643,20 +636,26 @@ class ReiKiloClientTest {
         ReiKiloClient.limparCooldowns()
     }
 
-    // B7: reserva so cabe com 3s de folga.
     @Test
     fun reservaSoCabeNoOrcamento() {
         val c = ReiKiloClient.candidatosParaCorrida(
             retry = false, ovhIndice = 0,
         )
-        val cabem = ReiKiloClient.candidatosQueCabem(
-            c, budgetMs = 8_000L,
-        )
-        assertTrue(cabem.all { it.delayMs <= 5_000L })
-        assertTrue(cabem.isNotEmpty())
+        assertEquals(12, c.size)
         assertTrue(
             ReiKiloClient.candidatosQueCabem(
+                c, budgetMs = 8_000L,
+            ).all { it.delayMs < 8_000L },
+        )
+        assertEquals(
+            3,
+            ReiKiloClient.candidatosQueCabem(
                 c, budgetMs = 2_000L,
+            ).size,
+        )
+        assertTrue(
+            ReiKiloClient.candidatosQueCabem(
+                c, budgetMs = 0L,
             ).isEmpty(),
         )
     }
@@ -674,7 +673,7 @@ class ReiKiloClientTest {
                 budgetMs = 28_000L,
                 temVencedor = false,
                 ultimoProgressoMs = inicio,
-                fins = 2, total = 9, iniciados = 3,
+                fins = 9, total = 9, iniciados = 9,
                 proximoDelayMs = 6_000L,
                 primeiroTokenDeadlineMs = 16_000L,
             ),
@@ -693,18 +692,16 @@ class ReiKiloClientTest {
                 primeiroTokenDeadlineMs = 16_000L,
             ),
         )
-        // Iniciados mortos e reserva nao cabe.
-        assertEquals(
-            "proxima reserva nao cabe",
+        assertNull(
             ReiKiloClient.decisaoEncerrarCorrida(
                 agoraMs = inicio + 26_000L,
                 inicioMs = inicio,
                 budgetMs = 28_000L,
                 temVencedor = false,
                 ultimoProgressoMs = inicio,
-                fins = 3, total = 9, iniciados = 3,
+                fins = 3, total = 12, iniciados = 3,
                 proximoDelayMs = 14_000L,
-                primeiroTokenDeadlineMs = 28_000L,
+                primeiroTokenDeadlineMs = 16_000L,
             ),
         )
         // Progresso recente continua.
@@ -1324,6 +1321,7 @@ class ReiKiloClientTest {
             setOf("Kilo", "BlockRun", "OVHcloud"),
             chamadas.map { it.provedor }.toSet(),
         )
+        assertEquals(12, chamadas.size)
         val agora = System.currentTimeMillis()
         assertTrue(
             ReiKiloClient.emCooldown(
@@ -1363,7 +1361,7 @@ class ReiKiloClientTest {
         )
         // So os 6 que cabem na primeira corrida;
         // retry vazio = sem martelar o 402.
-        assertEquals(6, chamadas.size)
+        assertEquals(12, chamadas.size)
         val chaves = chamadas.map {
             it.provedor + "|" + it.model
         }
@@ -1435,15 +1433,11 @@ class ReiKiloClientTest {
                 it.provedor == ReiKiloClient.PROVEDOR_OVH
             },
         )
-        // Kilo: modelo nunca chamado segue na
-        // pausa curta do provedor apos o 402.
-        val kiloNaoChamado = ReiKiloClient.Candidato(
-            ReiKiloClient.PROVEDOR_KILO,
-            ReiKiloClient.ENDPOINT_KILO,
-            ReiKiloClient.MODELS[3], 0L,
-        )
         assertTrue(
-            ReiKiloClient.emCooldown(kiloNaoChamado),
+            chamadas.count {
+                it.provedor ==
+                    ReiKiloClient.PROVEDOR_KILO
+            } > 1,
         )
         // BlockRun: 429 e so do modelo chamado, a
         // reserva minimax continua livre.
@@ -1480,14 +1474,15 @@ class ReiKiloClientTest {
         val c = ReiKiloClient.candidatosParaCorrida(
             retry = false, ovhIndice = 0,
         )
-        assertEquals(9, c.size)
+        assertEquals(12, c.size)
         assertEquals(
             ReiKiloClient.OVH_MODELS[1], c[2].model,
         )
         assertEquals(
             listOf(
                 0L, 0L, 0L, 1_200L, 2_400L, 3_600L,
-                4_800L, 6_000L, 7_200L,
+                4_800L, 6_000L, 7_200L, 8_400L,
+                9_600L, 10_800L,
             ),
             c.map { it.delayMs },
         )
@@ -1521,6 +1516,72 @@ class ReiKiloClientTest {
                 retry = false, ovhIndice = 2,
             )[2].model,
         )
+    }
+
+    @Test
+    fun primeiroFalhaSegundoResponde() {
+        val chamadas =
+            ConcurrentLinkedQueue<ReiKiloClient.Candidato>()
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            chamadas.add(candidato)
+            if (candidato.model ==
+                "poolside/laguna-xs-2.1"
+            ) {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "É bom, sim: é leve, " +
+                        "bonito e direto ao ponto.",
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 500,
+                )
+            }
+        }
+        val resposta = runBlocking {
+            ReiKiloClient.ask("Horimiya é bom?")
+        }
+        assertTrue(
+            resposta?.startsWith("É bom, sim") == true,
+        )
+        assertTrue(chamadas.any {
+            it.model == "liquid/lfm-3-1.7b:free"
+        })
+        assertTrue(chamadas.any {
+            it.model == "poolside/laguna-xs-2.1"
+        })
+    }
+
+    @Test
+    fun variosFalhamProximoModeloGanha() {
+        val chamadas =
+            ConcurrentLinkedQueue<ReiKiloClient.Candidato>()
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            chamadas.add(candidato)
+            if ("reasoning" in candidato.model) {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "Vale a pena, sim: " +
+                        "é curto, leve e fecha bem.",
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 429, retryAfter = "120",
+                )
+            }
+        }
+        val resposta = runBlocking {
+            ReiKiloClient.ask("Horimiya vale a pena?")
+        }
+        assertTrue(
+            resposta?.startsWith(
+                "Vale a pena, sim",
+            ) == true,
+        )
+        assertTrue(chamadas.any {
+            "reasoning" in it.model
+        })
+        assertTrue(chamadas.size > 3)
     }
 
     @Test
@@ -1632,11 +1693,11 @@ class ReiKiloClientTest {
             ),
             ReiKiloClient.TipoFalha.HTTP_402, agora,
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.temCandidatoLivre(agora + 1),
         )
         val aposPausaCurta = agora +
-            ReiKiloClient.COOLDOWN_402_PROVEDOR_MS + 1
+            180_001L
         assertTrue(
             ReiKiloClient.temCandidatoLivre(
                 aposPausaCurta,

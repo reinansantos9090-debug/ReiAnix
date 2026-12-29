@@ -586,17 +586,17 @@ class ReiModeloPrimeiroCardPretoTest {
             gw.calls.any { it.startsWith("buscarAniList") },
         )
         assertTrue(
-            "opiniao local do card: " + r.text,
-            r.text.contains("Vale a pena") &&
-                r.text.contains("8,2"),
+            r.text.contains(
+                "Não consegui responder agora",
+            ),
         )
         assertFalse(
-            "sem texto tecnico: " + r.text,
-            r.text.contains("Não consegui") ||
+            r.text.contains("Vale a pena") ||
+                r.text.contains("8,2") ||
                 r.text.contains("429") ||
-                r.text.contains("402") ||
-                r.text.contains("provedores"),
+                r.text.contains("402"),
         )
+        assertEquals("Tenta de novo", r.chips.first())
         assertFalse(
             "chip nao repete a opiniao: " + r.chips,
             r.chips.any {
@@ -902,22 +902,22 @@ class ReiModeloPrimeiroCardPretoTest {
         // medias / Nunca invente, card
         // certo junto e nenhuma nota/
         // personagem inventado no prompt.
-        for (titulo in listOf(
-            "DARLING in the FRANXX",
-            "Your Lie in April",
+        for ((titulo, pergunta, abertura) in listOf(
+            Triple("DARLING in the FRANXX", "é bom?", "É bom, sim"),
+            Triple("Your Lie in April", "vale a pena?", "Vale a pena, sim"),
         )) {
             val gw =
                 ReiIaBrainHarnessTest.FakeGateway()
             val prompts = mutableListOf<String>()
             val r = runBlocking {
-                brain(gw) { pergunta ->
-                    prompts += pergunta
-                    "Vale a pena sim, pelo tema " +
+                brain(gw) { prompt ->
+                    prompts += prompt
+                    abertura + ", pelo tema " +
                         "e pelo ritmo da obra. " +
                         "Se esse estilo te pega, " +
                         "vai sem medo."
                 }.reply(
-                    "$titulo é bom?",
+                    "$titulo $pergunta",
                     ReiIaPersonality.AMIGAVEL,
                     ReiIaSession(), emptyList(),
                     true,
@@ -945,6 +945,7 @@ class ReiModeloPrimeiroCardPretoTest {
                 "sem gateway: " + gw.calls,
                 gw.calls.isEmpty(),
             )
+            assertTrue(r.text.startsWith(abertura))
             assertEquals(
                 2, r.text.count { it == '.' },
             )
@@ -1139,11 +1140,15 @@ class ReiModeloPrimeiroCardPretoTest {
         }
         assertTrue("modelo tentado", chamadas >= 1)
         assertTrue(
-            "opiniao+episodios fallback: " + r.text,
-            r.text.contains("Vale a pena") &&
+            r.text.contains(
+                "Não consegui responder agora",
+            ) && r.text.contains("guardei os cards"),
+        )
+        assertFalse(
+            r.text.contains("Vale a pena") ||
                 r.text.contains("13 episódios"),
         )
-        assertFalse(r.text.contains("Não consegui"))
+        assertEquals("Tenta de novo", r.chips.first())
         assertEquals(
             listOf("Horimiya"),
             r.cards.map { it.title },
@@ -1200,6 +1205,8 @@ class ReiModeloPrimeiroCardPretoTest {
             )
         }
         assertEquals(1, chamadas)
+        assertTrue(comModelo.text.contains("app"))
+        assertFalse(comModelo.text.contains("plataforma", true))
         assertTrue(
             comModelo.text.contains(
                 "Eu sou o Rei, o mascote e " +
@@ -1225,6 +1232,10 @@ class ReiModeloPrimeiroCardPretoTest {
         )
         assertFalse(
             semModelo.text.contains("Não consegui"),
+        )
+        assertTrue(semModelo.text.contains("app"))
+        assertFalse(
+            semModelo.text.contains("plataforma", true),
         )
         // Tamanho medio: 2 frases, sem textao.
         assertEquals(

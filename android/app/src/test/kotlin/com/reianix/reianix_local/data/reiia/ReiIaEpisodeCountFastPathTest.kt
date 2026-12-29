@@ -126,7 +126,7 @@ class ReiIaEpisodeCountFastPathTest {
         }
 
     @Test
-    fun `modelo falha e fallback usa singular do card`() =
+    fun `modelo falha sem fallback generico de episodios`() =
         runBlocking {
             val gateway = ReiIaBrainHarnessTest.FakeGateway().apply {
                 factualCards = listOf(
@@ -161,7 +161,9 @@ class ReiIaEpisodeCountFastPathTest {
                 memoryEnabled = true,
             )
 
-            assertEquals("Tem 1 episódio no total!", resposta.text)
+            assertTrue(resposta.text.contains("Não consegui responder agora"))
+            assertFalse(resposta.text.contains("Tem 1 episódio"))
+            assertTrue(resposta.cards.isNotEmpty())
             assertEquals(1, chamadasKilo)
         }
 }

@@ -373,7 +373,7 @@ class ReiCaixinhaQaHarnessTest {
                 prompts += prompt
                 when {
                     "perguntas numeradas" in prompt ->
-                        "1. Vale a pena, sim: romance " +
+                        1. É bom, sim: romance " +
                             "leve e direto ao ponto.\n" +
                             "2. Tem 13 episódios no total!"
                     // Modelo responde tambem no
@@ -387,7 +387,7 @@ class ReiCaixinhaQaHarnessTest {
                             "curtinho e dá pra " +
                             "maratonar sem cansar."
                     else ->
-                        "Vale a pena, sim: fantasia " +
+                        É bom, sim: fantasia " +
                             "bonita e bem feita."
                 }
             }
@@ -415,7 +415,7 @@ class ReiCaixinhaQaHarnessTest {
         // Opiniao E total, sem Witch/12.
         assertTrue(
             "opiniao no texto: ${r2.text}",
-            r2.text.contains("Vale a pena", true),
+            r2.text.contains("É bom, sim", true),
         )
         assertTrue(
             "13 episodios no texto: ${r2.text}",
