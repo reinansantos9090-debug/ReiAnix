@@ -656,6 +656,209 @@ class ReiKiloClientTest {
         )
     }
 
+    // Print 10947: identidade inventou
+    // pedidos, dicas de jogos e livros.
+    // Regra do Rei: so verdade confirmada
+    // sobre Rei/ReiAnix; capacidade falsa
+    // descarta e o proximo modelo responde.
+    // Jogo/livro em conversa geral, sem
+    // atribuir ao Rei/ReiAnix, nao bloqueia.
+    @Test
+    fun capacidadeFalsaPrint10947() {
+        val pergunta =
+            "quem é você quem criou voce?"
+        val inventado = "Sou o Rei, mascote e " +
+            "assistente virtual do ReiAnix, " +
+            "criado pela equipe do Reinan. " +
+            "Fui feito pra te ajudar no app " +
+            "de biblioteca e player local, " +
+            "respondendo rápido sobre " +
+            "pedidos, catálogos e dicas de " +
+            "jogos. Se você gosta de explorar " +
+            "livros ou jogar, eu tô aqui pra " +
+            "dar uma mãozinha."
+        assertTrue(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                pergunta, inventado,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.parcialValido(
+                inventado, pergunta,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                ReiKiloClient.sanitize(inventado),
+                pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.reservaParcialValida(
+                inventado, pergunta = pergunta,
+            ),
+        )
+        assertNull(
+            ReiKiloClient.parseContent(
+                "{\"choices\":[{\"message\":" +
+                    "{\"content\":\"" +
+                    inventado.replace("\"", "\\\"") +
+                    "\"}}]}",
+                pergunta,
+            ),
+        )
+        // Identidade limpa, so anime, aceita.
+        val limpa = "Eu sou o Rei, o mascote e " +
+            "assistente virtual do ReiAnix! " +
+            "Fui criado pela equipe do Reinan " +
+            "pra te ajudar com anime na " +
+            "biblioteca, no player local e " +
+            "nas recomendações."
+        assertFalse(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                pergunta, limpa,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.parcialValido(
+                limpa, pergunta,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                limpa, pergunta,
+            ),
+        )
+        // Negacao verdadeira nao e capacidade
+        // falsa: nao e streaming/plataforma.
+        val verdade = "Sou o Rei, mascote do " +
+            "ReiAnix. O ReiAnix não é " +
+            "streaming nem plataforma: é um " +
+            "app de biblioteca e player local " +
+            "de anime, sem catálogo online."
+        assertFalse(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                "o que é o ReiAnix?", verdade,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                verdade, "o que é o ReiAnix?",
+            ),
+        )
+        // Capacidade falsa fora da identidade
+        // tambem descarta.
+        assertTrue(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                "o que você consegue fazer?",
+                "Consigo te ajudar com pedidos, " +
+                    "compras e livros também.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                "o ReiAnix tem jogos?",
+                "Tem sim, o ReiAnix tem dicas " +
+                    "de jogos pra você.",
+            ),
+        )
+        // Conversa geral sobre jogo/livro,
+        // pedida pelo usuario e sem atribuir
+        // ao Rei/ReiAnix, segue valida.
+        val jogo = "Que tal Elden Ring? É um " +
+            "jogo difícil e enorme, pra quem " +
+            "curte explorar sem pressa."
+        assertFalse(
+            ReiKiloClient.capacidadeFalsaReiAnix(
+                "me indica um jogo bom", jogo,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                jogo, "me indica um jogo bom",
+            ),
+        )
+        val livro = "Dom Casmurro é um livro " +
+            "curto e clássico, bom pra quem " +
+            "curte romance e ciúme."
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                livro, "me indica um livro",
+            ),
+        )
+        // Prompt obriga so verdade confirmada
+        // e identidade so com anime.
+        val prompt = ReiKiloClient.SYSTEM_PROMPT
+        assertTrue(prompt.contains("ajuda só com anime"))
+        assertTrue(
+            prompt.contains(
+                "Sobre Rei/ReiAnix, só verdade " +
+                    "confirmada",
+            ),
+        )
+        assertTrue(
+            prompt.contains("nunca invente função"),
+        )
+        assertTrue(
+            prompt.contains(
+                "sem confirmação, admita",
+            ),
+        )
+        assertFalse(prompt.contains("dicas de jogos"))
+    }
+
+    @Test
+    fun capacidadeFalsaDescartadaProximoGanha() {
+        val inventado = "Sou o Rei, mascote e " +
+            "assistente virtual do ReiAnix, " +
+            "criado pela equipe do Reinan. " +
+            "Fui feito pra te ajudar com " +
+            "pedidos, dicas de jogos e " +
+            "explorar livros ou jogar."
+        ReiKiloClient.transporteTeste = { candidato, _ ->
+            if (candidato.provedor ==
+                ReiKiloClient.PROVEDOR_OVH
+            ) {
+                Thread.sleep(50L)
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200,
+                    texto = "Eu sou o Rei, o " +
+                        "mascote e assistente " +
+                        "virtual do ReiAnix! Fui " +
+                        "criado pela equipe do " +
+                        "Reinan pra te ajudar " +
+                        "com anime na biblioteca " +
+                        "e no player local.",
+                )
+            } else {
+                ReiKiloClient.RespostaTransporteTeste(
+                    code = 200, texto = inventado,
+                )
+            }
+        }
+        val parciais = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                "quem é você quem criou voce?",
+                onPartial = { parciais.add(it) },
+            )
+        }
+        assertTrue(
+            "resposta: $resposta",
+            resposta?.startsWith("Eu sou o Rei") ==
+                true,
+        )
+        assertFalse(
+            parciais.any { "dicas de jogos" in it },
+        )
+        assertFalse(
+            resposta.orEmpty().contains("livros"),
+        )
+        assertFalse(
+            resposta.orEmpty().contains("pedidos"),
+        )
+    }
+
     // B8/QA B3: cooldown max(atual, novo), curto
     // em 400/404/vazio/erro, cancelado nao
     // registra e 402/429 nunca furados. Grupo 1:
