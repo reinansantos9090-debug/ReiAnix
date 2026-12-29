@@ -31190,7 +31190,7 @@ class ReiIaBrain(
                 .matches(q)
         ) {
             return ReiIaReply(
-                "Rei sou eu, mascote e assistente virtual do ReiAnix — nota " +
+                "Rei sou eu, o mascote e assistente virtual do ReiAnix — nota " +
                     "minha não existe. Se você quis um anime chamado " +
                     "Rei, me confirma que eu busco a nota dele no AniList.",
                 chips = listOf("Nota do anime Rei", "Quem é você?"),
@@ -31500,7 +31500,7 @@ class ReiIaBrain(
                 val rec = inner(recPart)
                 val nota = inner("qual a nota de $title")
                 return rec.copy(
-                    text = "Sou o Rei, mascote e assistente virtual do ReiAnix. " +
+                    text = "Sou o Rei, o mascote e assistente virtual do ReiAnix. " +
                         rec.text + " " + nota.text,
                     cards = rec.cards + nota.cards,
                 )
@@ -43324,24 +43324,13 @@ class ReiIaBrain(
         val facetas = listOf(cap, nome, quem, criador, ia, nyx)
             .count { it }
         if (facetas < 2 && !ia && !nyx) return null
-        val abertura = when {
-            nyx -> "Não sou a Nyx não — eu sou o Rei, mascote e assistente virtual do ReiAnix"
-            ia -> "Sou uma IA sim — eu sou o Rei, mascote e assistente virtual do ReiAnix"
-            cap -> "Consigo sim — eu sou o Rei, mascote e assistente virtual do ReiAnix"
-            else -> "Eu sou o Rei, mascote e assistente virtual do ReiAnix"
-        }
-        val primeira = abertura +
-            (if (criador || ia || nyx) ", criado pela equipe do ReiAnix" else "") + "."
-        val segunda = if (cap) {
-            "Eu leio sua biblioteca local, acesso o AniList pra recomendar e " +
-                "vejo nota, reviews, fórum e feed da comunidade do AniList — me fala um " +
-                "gênero que eu já começo."
-        } else {
-            "Leio sua biblioteca local e a comunidade do AniList — bora achar um bom pra hoje?"
-        }
+        // Identidade somente a frase exata,
+        // sem continuacao inventada.
         return ReiIaReply(
-            primeira + " " + segunda,
-            chips = defaultChips(),
+            IDENTIDADE_REI,
+            chips = listOf(
+                "Recomenda um anime pra hoje",
+            ),
         )
     }
 
@@ -43452,7 +43441,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "episodio", "temporada") // pE: ramo guarda 6
         ) {
             return ReiIaReply(
-                "Idade eu não tenho — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
+                "Idade eu não tenho — eu sou o Rei, o mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
                 chips = defaultChips(),
             )
         }
@@ -43601,7 +43590,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                "Eu sou o Rei, mascote e assistente virtual do ReiAnix — " +
+                "Eu sou o Rei, o mascote e assistente virtual do ReiAnix — " +
                     "e respondo só em português. Eu te ajudo a achar " +
                     "anime e cuido da sua biblioteca.",
                 chips = listOf(
@@ -49148,7 +49137,7 @@ class ReiIaBrain(
                 !containsAny(q, "inteligencia artificial", "robozinho", "chatbot")
             ) {
                 return ReiIaReply(
-                    "Humano eu não sou — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas converso contigo de boa.",
+                    "Humano eu não sou — eu sou o Rei, o mascote e assistente virtual do ReiAnix. Mas converso contigo de boa.",
                     chips = defaultChips(),
                 )
             }
@@ -53332,7 +53321,7 @@ class ReiIaBrain(
                 )
             containsAny(q, "quantos anos voce tem", "sua idade") ->
                 ReiIaReply(
-                    "Idade eu não tenho — eu sou o Rei, mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
+                    "Idade eu não tenho — eu sou o Rei, o mascote e assistente virtual do ReiAnix. Mas de anime eu entendo: quer uma recomendação?",
                     chips = defaultChips(),
                 )
             q in setOf("tchau", "ate mais", "fui", "falou", "ate logo") ->
