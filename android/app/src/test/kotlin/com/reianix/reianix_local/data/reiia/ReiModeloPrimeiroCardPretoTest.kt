@@ -554,6 +554,17 @@ class ReiModeloPrimeiroCardPretoTest {
     @Test
     fun diretoFalhaPermiteUmaRecuperacaoLimitadaDepoisDaPesquisa() {
         val gw = ReiIaBrainHarnessTest.FakeGateway()
+        // Card confirmado com genero/nota: apos a
+        // falha total, o fallback local responde a
+        // opiniao com ele (build 10927), sem texto
+        // tecnico de provedor na tela.
+        gw.factualCards = listOf(
+            AiAnimeCard(
+                0, "Horimiya", 2021,
+                listOf("Romance"), "8,2",
+                aniListId = 124080, episodes = 13,
+            ),
+        )
         var chamadas = 0
         val r = runBlocking {
             brain(gw, orcamentoDiretoMs = 50L) {
@@ -575,10 +586,140 @@ class ReiModeloPrimeiroCardPretoTest {
             gw.calls.any { it.startsWith("buscarAniList") },
         )
         assertTrue(
-            r.text.contains("Não consegui responder agora"),
+            "opiniao local do card: " + r.text,
+            r.text.contains("Vale a pena") &&
+                r.text.contains("8,2"),
+        )
+        assertFalse(
+            "sem texto tecnico: " + r.text,
+            r.text.contains("Não consegui") ||
+                r.text.contains("429") ||
+                r.text.contains("402") ||
+                r.text.contains("provedores"),
+        )
+        assertFalse(
+            "chip nao repete a opiniao: " + r.chips,
+            r.chips.any {
+                it.contains("Vale a pena assistir")
+            },
         )
         assertTrue(r.cards.isNotEmpty())
         assertFalse(r.cards.any { it.ehPlaceholderRei() })
+    }
+
+    @Test
+    fun falhaTotalSemDadoNoCardMensagemHumana() {
+        // Card sem genero/nota: nada pra opinar
+        // local sem inventar. Mensagem curta e
+        // humana, cards guardados e retry armado,
+        // sem codigo nem provedor na tela.
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        var chamadas = 0
+        val r = runBlocking {
+            brain(gw) {
+                chamadas++
+                null
+            }.reply(
+                "Horimiya é bom?",
+                ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertEquals(2, chamadas)
+        assertTrue(
+            "mensagem humana: " + r.text,
+            r.text.contains(
+                "Não consegui responder agora, " +
+                    "mas guardei os cards aqui",
+            ),
+        )
+        assertFalse(
+            "sem tecnico: " + r.text +
+                " / " + r.originLabel,
+            r.text.contains("429") ||
+                r.text.contains("402") ||
+                r.text.contains("provedores") ||
+                r.originLabel.contains("provedores"),
+        )
+        assertTrue(r.cards.isNotEmpty())
+        assertEquals("Tenta de novo", r.chips.first())
+        assertEquals(
+            "Horimiya é bom?",
+            r.context?.pendingRequest,
+        )
+    }
+
+    @Test
+    fun retryComCardsGuardadosFallbackSemProvedor() {
+        // "Tenta de novo" com card ja resolvido
+        // (romaji no card, ingles digitado, outro
+        // card junto) e foco guardado: opiniao
+        // local do card em foco, zero chamada nova
+        // ao provedor e sem repesquisar.
+        val gw = ReiIaBrainHarnessTest.FakeGateway()
+        val cards = listOf(
+            AiAnimeCard(
+                0, "Tongari Boushi no Atelier",
+                2026, listOf("Fantasy"), "8,5",
+                aniListId = 170577,
+            ),
+            AiAnimeCard(
+                0, "Outro Anime", 2024,
+                listOf("Action"), "7,0",
+                aniListId = 999001,
+            ),
+        )
+        val sessao = ReiIaSession(
+            history = listOf(
+                ReiIaMessage(
+                    "u1", true,
+                    "Witch Hat Atelier é bom?",
+                ),
+                ReiIaMessage(
+                    "r1", false,
+                    "Não consegui responder agora, " +
+                        "mas guardei os cards aqui. " +
+                        "Tenta de novo daqui a " +
+                        "pouquinho que eu respondo " +
+                        "com eles.",
+                    cards = cards,
+                ),
+            ),
+            context = ReiConversationContext(
+                pendingRequest =
+                    "Witch Hat Atelier é bom?",
+                focusTitle =
+                    "Tongari Boushi no Atelier",
+            ),
+        )
+        var chamadas = 0
+        val r = runBlocking {
+            brain(gw) {
+                chamadas++
+                "voz do provedor"
+            }.reply(
+                "tenta de novo",
+                ReiIaPersonality.AMIGAVEL,
+                sessao, emptyList(), true,
+            )
+        }
+        assertEquals(
+            "retry nao queima cota: " + r.text,
+            0, chamadas,
+        )
+        assertTrue(
+            "opiniao do card em foco: " + r.text,
+            r.text.contains("Vale a pena") &&
+                r.text.contains("8,5"),
+        )
+        assertEquals(
+            cards.map { it.title },
+            r.cards.map { it.title },
+        )
+        assertTrue(
+            "sem repesquisa: " + gw.calls,
+            gw.calls.isEmpty(),
+        )
     }
 
     @Test

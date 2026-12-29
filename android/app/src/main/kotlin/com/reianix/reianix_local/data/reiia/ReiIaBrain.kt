@@ -5178,6 +5178,45 @@ class ReiIaBrain(
             tokens.all { it in cardNorm }
     }
 
+    /** Opiniao local confirmada (build 10927):
+     * casamento estrito primeiro; se ele falhar
+     * porque o card exibe romaji e a pessoa
+     * digitou outro nome, aceita SO o card do
+     * foco resolvido neste turno/retry. Se o
+     * titulo citado casa com outro card, o foco
+     * nao responde por ele. Genero/nota seguem
+     * vindo so do card publico, sem inventar. */
+    private fun opiniaoLocalConfirmada(
+        pergunta: String,
+        cards: List<AiAnimeCard>,
+        focusTitle: String?,
+    ): String? {
+        ReiRespostaCurta.respostaOpiniaoConfirmada(
+            pergunta, cards,
+        )?.let { return it }
+        val foco = focusTitle
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        val focoNorm = normalizeInformal(foco)
+        val doFoco = cards.filter {
+            normalizeInformal(it.title) == focoNorm
+        }
+        if (doFoco.isEmpty()) return null
+        val citado = tituloCitadoOpiniao(
+            normalizeInformal(pergunta),
+        )
+        if (citado != null && cards.any {
+                normalizeInformal(it.title) !=
+                    focoNorm &&
+                    cardDoTituloCitado(it, citado)
+            }
+        ) return null
+        return ReiRespostaCurta
+            .respostaOpiniaoConfirmada(
+                pergunta, doFoco,
+            )
+    }
+
     /** Recomendacao simples do ramo direto
      * modelo-primeiro: mesma familia de
      * gatilhos ja reconhecida na repesquisa/
@@ -7457,6 +7496,12 @@ class ReiIaBrain(
         // o deadline da ferramenta e se a
         // segunda chamada de provedor cabe.
         var diretoFalhouEmMs: Long? = null
+        // Pausa total ja na 1a chamada (todos os
+        // candidatos em cooldown de limite): a
+        // 2a chamada so queimaria cota/tempo, o
+        // turno vai direto ao fallback local ou
+        // a mensagem humana com os cards.
+        var diretoPausaTotal = false
         if (reusoCards == null &&
             (tituloDireto != null ||
                 recomendacaoDireta) &&
@@ -7690,6 +7735,20 @@ class ReiIaBrain(
             // somar outra espera de provedor.
             diretoFalhouEmMs =
                 System.currentTimeMillis()
+            // Sinal confiavel existente: o cliente
+            // so registra "em pausa por limite"
+            // quando nenhum candidato esta livre
+            // (cooldown 402/429/403). Exige falha
+            // deste turno pra motivo velho de outro
+            // turno nao pular a recuperacao. O
+            // motivo/codigo nunca vai pra tela.
+            diretoPausaTotal =
+                ReiKiloClient.lastFailureAtMs >=
+                    inicioTurnoMs &&
+                    ReiKiloClient.lastFailureReason
+                        ?.contains(
+                            "em pausa por limite",
+                        ) == true
             // A segunda chamada nao comeca aqui:
             // primeiro a ferramenta aproveita a
             // janela compartilhada para preparar
@@ -8433,7 +8492,9 @@ class ReiIaBrain(
                 )
         }
         if (respostaCombinada != null && tool != null &&
-            diretoFalhouEmMs == null
+            (diretoFalhouEmMs == null ||
+                diretoPausaTotal ||
+                reusoCards != null)
         ) {
             notificarCardsProntos(tool.cards)
             return comAcaoMulti(
@@ -8472,17 +8533,65 @@ class ReiIaBrain(
         // Opiniao simples: usa apenas genero/nota que ja estao
         // confirmados no card publico. Evita o modelo inventar elenco
         // ou historia numa pergunta que so pediu "é bom?".
+        // Foco so amplia o casamento quando o
+        // provedor ja falhou em pausa total ou no
+        // retry com cards guardados; no caminho
+        // normal vale o casamento estrito de antes.
+        val focoOpiniao = if (
+            diretoPausaTotal || reusoCards != null
+        ) {
+            tool?.focusTitle
+                ?: session.context.focusTitle
+        } else {
+            null
+        }
         val respostaOpiniao = tool?.let {
-            ReiRespostaCurta.respostaOpiniaoConfirmada(
-                rawQuestion, it.cards,
+            opiniaoLocalConfirmada(
+                rawQuestion, it.cards, focoOpiniao,
             )
         }
         if (respostaOpiniao != null && tool != null &&
-            diretoFalhouEmMs == null
+            (diretoFalhouEmMs == null ||
+                diretoPausaTotal ||
+                reusoCards != null)
         ) {
             notificarCardsProntos(tool.cards)
+            // Caminho normal intacto; pausa total
+            // ou retry com cards guardados nao
+            // chama provedor de novo e os chips
+            // nao repetem o ja perguntado.
             return comAcaoMulti(
-                tool.copy(text = respostaOpiniao),
+                if (diretoFalhouEmMs == null &&
+                    reusoCards == null
+                ) {
+                    tool.copy(text = respostaOpiniao)
+                } else {
+                    tool.copy(
+                        text = respostaOpiniao,
+                        chips = ReiRespostaCurta
+                            .sugestoesContextuais(
+                                rawQuestion,
+                                session.history,
+                                tool.cards,
+                                tool.chips,
+                            ),
+                        focusTitle = focoOpiniao
+                            ?: tool.focusTitle,
+                        context = (
+                            tool.context
+                                ?: session.context
+                            ).copy(
+                            pendingRequest = null,
+                            fallbackStreak = 0,
+                            focusTitle = focoOpiniao
+                                ?: session.context
+                                    .focusTitle,
+                            seedTitle = focoOpiniao
+                                ?: session.context
+                                    .seedTitle,
+                        ),
+                    )
+                },
             )
         }
         // Fonte wiki exclusiva sem resultado
@@ -8525,7 +8634,12 @@ class ReiIaBrain(
             tool?.cards.orEmpty(),
         )
         val resposta = (
-            if (diretoFalhouEmMs != null) {
+            if (diretoPausaTotal) {
+                // Todos pausados ja na 1a chamada:
+                // sem 2a chamada ao provedor, cai
+                // direto no fallback/mensagem abaixo.
+                null
+            } else if (diretoFalhouEmMs != null) {
                 // Orcamento unico (QA B2): segunda
                 // chamada so dentro do restante
                 // ate inicio+15s do turno.
@@ -8584,12 +8698,52 @@ class ReiIaBrain(
                 chips = defaultChips(),
                 context = session.context,
             )
-            val motivoKilo = ReiKiloClient
-                .lastFailureReason?.takeIf {
-                    System.currentTimeMillis() -
-                        ReiKiloClient.lastFailureAtMs <
-                        120_000L
-                }
+            // Fallback local antes da falha (build
+            // 10927): direto falhou por pausa e a
+            // 2a chamada tambem, mas o card ja tem
+            // genero/nota confirmados. Sem a trava
+            // do direto, responde opiniao (ou
+            // opiniao+episodios) com os mesmos
+            // cards, sem inventar e sem repetir a
+            // pergunta nos chips.
+            val opiniaoFallback =
+                respostaCombinada
+                    ?: opiniaoLocalConfirmada(
+                        rawQuestion, base.cards,
+                        tool?.focusTitle
+                            ?: session.context
+                                .focusTitle
+                                .takeIf {
+                                    reusoCards != null
+                                },
+                    )
+            if (opiniaoFallback != null) {
+                notificarCardsProntos(base.cards)
+                return comAcaoMulti(base.copy(
+                    text = opiniaoFallback,
+                    chips = ReiRespostaCurta
+                        .sugestoesContextuais(
+                            rawQuestion,
+                            session.history,
+                            base.cards,
+                            base.chips,
+                        ),
+                    focusTitle = titulo,
+                    context = (
+                        base.context
+                            ?: session.context
+                        ).copy(
+                        pendingRequest = null,
+                        fallbackStreak = 0,
+                        focusTitle = titulo
+                            ?: session.context
+                                .focusTitle,
+                        seedTitle = titulo
+                            ?: session.context
+                                .seedTitle,
+                    ),
+                ))
+            }
             val fatoWiki = extrasFontes
                 .lineSequence()
                 .filter {
@@ -8597,23 +8751,26 @@ class ReiIaBrain(
                         "wikidata" in it.lowercase()
                 }
                 .joinToString("\n")
+            // Mensagem humana curta: sem motivo
+            // tecnico, sem codigo e sem rotulo de
+            // provedor na tela. Cards e retry
+            // guardados do mesmo jeito de antes.
             return comAcaoMulti(base.copy(
                 text = (if (fatoWiki.isBlank()) {
                     ""
                 } else {
                     fatoWiki + "\n"
-                }) + "Não consegui responder agora" +
-                    if (motivoKilo.isNullOrBlank()) {
-                        ". Tenta de novo que eu " +
-                            "respondo."
-                    } else {
-                        " porque os provedores " +
-                            "gratuitos falharam " +
-                            "($motivoKilo). Tenta de " +
-                            "novo que eu respondo com " +
-                            "os mesmos cards."
-                    },
-                originLabel = "Consulta aos provedores gratuitos",
+                }) + if (base.cards.isNotEmpty()) {
+                    "Não consegui responder agora, " +
+                        "mas guardei os cards aqui. " +
+                        "Tenta de novo daqui a " +
+                        "pouquinho que eu respondo " +
+                        "com eles."
+                } else {
+                    "Não consegui responder agora. " +
+                        "Tenta de novo daqui a " +
+                        "pouquinho que eu respondo."
+                },
                 chips = (
                     listOf("Tenta de novo") + base.chips
                     ).distinct().take(3),
@@ -8624,6 +8781,10 @@ class ReiIaBrain(
                     pendingRequest =
                         rawQuestion.trim().take(300),
                     fallbackStreak = 0,
+                    focusTitle = titulo
+                        ?: session.context.focusTitle,
+                    seedTitle = titulo
+                        ?: session.context.seedTitle,
                 ),
             ))
         }
