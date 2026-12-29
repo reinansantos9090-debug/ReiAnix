@@ -989,7 +989,8 @@ object ReiKiloClient {
             tentados = tentados,
         )
         if (!primeira.texto.isNullOrBlank() &&
-            primeira.completo
+            primeira.completo &&
+            textoFinalValido(primeira.texto, clean)
         ) {
             lastFailureReason = null
             return primeira.texto
@@ -1065,7 +1066,8 @@ object ReiKiloClient {
             tentados = tentados,
         )
         if (!segunda.texto.isNullOrBlank() &&
-            segunda.completo
+            segunda.completo &&
+            textoFinalValido(segunda.texto, clean)
         ) {
             lastFailureReason = null
             return segunda.texto
@@ -1384,6 +1386,14 @@ object ReiKiloClient {
                                     }
                                     parcialVencedor = ""
                                     vencedorMorreu = true
+                                    jobs.forEach {
+                                        (c, j) ->
+                                        if (c ==
+                                            evento.candidato
+                                        ) {
+                                            j.cancel()
+                                        }
+                                    }
                                 } else if (
                                     vencedor == null
                                 ) {
@@ -1495,7 +1505,7 @@ object ReiKiloClient {
                                                     it, clean,
                                                 )
                                         }
-                                when {
+                                if (!vencedorMorreu) when {
                                     textoFinal != null &&
                                         evento.completo ->
                                         final = textoFinal
@@ -1670,7 +1680,9 @@ object ReiKiloClient {
                     break
                 }
             }
-            if (!final.isNullOrBlank()) {
+            if (!final.isNullOrBlank() &&
+                textoFinalValido(final, clean)
+            ) {
                 lastFailureReason = null
                 return final
             }
@@ -1781,7 +1793,8 @@ object ReiKiloClient {
                 .apply { addAll(tentadosStream) },
         )
         if (!retry.texto.isNullOrBlank() &&
-            retry.completo
+            retry.completo &&
+            textoFinalValido(retry.texto, clean)
         ) {
             lastFailureReason = null
             return retry.texto
@@ -1994,7 +2007,11 @@ object ReiKiloClient {
             }
             // Ultimo parcial sempre entregue pra tela
             // não ficar atras do texto final.
-            if (acumulado.isNotEmpty()) {
+            if (acumulado.isNotEmpty() &&
+                !vazamentoMeta(
+                    acumulado.toString(), question,
+                )
+            ) {
                 runCatching {
                     onPartial(acumulado.toString())
                 }
@@ -2329,7 +2346,10 @@ object ReiKiloClient {
                             acelerarProximo()
                         }
                         !t.texto.isNullOrBlank() &&
-                            t.completo -> return t
+                            t.completo &&
+                            textoFinalValido(
+                                t.texto, question,
+                            ) -> return t
                         !t.texto.isNullOrBlank() &&
                             reservaParcialValida(
                                 t.texto,
@@ -3279,6 +3299,64 @@ object ReiKiloClient {
             if (citado.isNotEmpty() &&
                 depois.startsWith(citado)
             ) return true
+        }
+        // Gate por frase (print 10971):
+        // planejamento em ingles misturado
+        // com fala em portugues e invisivel
+        // pro inglesObvio global (sinal PT
+        // desliga). Frase predominantemente
+        // instrucional em ingles, sem sinal
+        // PT nela, mata mesmo com PT no
+        // resto. Titulo em negrito e citacao
+        // entre aspas saem antes; ingles
+        // pedido pelo usuario nao morre aqui.
+        val qNormFrase = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val pediuInglesFrase = listOf(
+            "ingles", "english", "tradu",
+            "como se diz", "como fala",
+            "in english",
+        ).any { it in qNormFrase }
+        if (!pediuInglesFrase) {
+            val semTituloCitacao = t
+                .replace(
+                    Regex("\\*\\*[^*]+\\*\\*"),
+                    " ",
+                )
+                .replace(
+                    Regex("\"[^\"]{0,160}\""),
+                    " ",
+                )
+            val metaIngles = setOf(
+                "need", "must", "should",
+                "keep", "sentence", "sentences",
+                "paragraph", "verdict",
+                "justification", "mention",
+                "ensure", "respond", "answer",
+                "write", "friendly", "warm",
+                "patient", "brief", "concise",
+                "only", "extra", "first",
+                "second", "third", "then",
+                "next", "make", "sure",
+            )
+            val vazouFrase = semTituloCitacao
+                .split(Regex("(?<=[.!?])\\s+"))
+                .any { frase ->
+                    val palavras = palavrasDe(frase)
+                    palavras.count {
+                        it in metaIngles ||
+                            it in palavrasIngles
+                    } >= 3 &&
+                        palavras.any {
+                            it in metaIngles
+                        } &&
+                        !sinalPortugues(frase)
+                }
+            if (vazouFrase) return true
         }
         // Meta curta solta: frase inglesa de
         // planejamento entre fala em portugues.

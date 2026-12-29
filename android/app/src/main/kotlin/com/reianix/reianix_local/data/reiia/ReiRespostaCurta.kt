@@ -701,14 +701,15 @@ object ReiRespostaCurta {
         val disponiveis = cards.filterNot { it.gone }
         val sugestoes = mutableListOf<String>()
         // Ultima mensagem manda: pergunta do
-        // app sem card nao herda sugestao de
-        // anime antigo; Tenta de novo fica.
+        // app nao herda sugestao de anime
+        // antigo, mesmo com card presente;
+        // Tenta de novo fica.
         val qAtual = norm(pergunta)
-        if (disponiveis.isEmpty() &&
-            listOf(
+        if (listOf(
                 "idioma", "idiomas",
                 "papel de parede", "papeis de parede",
-                "wallpaper", "reianix",
+                "wallpaper", "avatar",
+                "itens exclusivos", "traducao",
                 "quem e voce", "quem criou",
             ).any { it in qAtual }
         ) {

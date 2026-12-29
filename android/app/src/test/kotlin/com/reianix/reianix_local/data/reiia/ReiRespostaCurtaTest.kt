@@ -1124,5 +1124,27 @@ class ReiRespostaCurtaTest {
                 ),
             )
         assertEquals(listOf("Tenta de novo"), chips)
+        // Print 10971: papeis de parede com
+        // card Horimiya presente tambem nao
+        // herda sugestao do anime antigo.
+        val chipsPapeis = ReiRespostaCurta
+            .sugestoesContextuais(
+                "os papéis de parede no " +
+                    "ReiAnix são todos grátis?",
+                emptyList(),
+                listOf(
+                    AiAnimeCard(
+                        animeId = 1L,
+                        title = "Horimiya",
+                    ),
+                ),
+                listOf(
+                    "Me conta mais sobre horimiya",
+                    "Tenta de novo",
+                ),
+            )
+        assertEquals(
+            listOf("Tenta de novo"), chipsPapeis,
+        )
     }
 }

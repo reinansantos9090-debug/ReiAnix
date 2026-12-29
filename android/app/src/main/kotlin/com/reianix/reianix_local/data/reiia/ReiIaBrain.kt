@@ -9218,15 +9218,19 @@ class ReiIaBrain(
     ): List<String> {
         val q = normalizeInformal(pergunta)
         // Ultima mensagem manda: pergunta do
-        // app/meta sem card novo nao gera
-        // sugestao do anime em foco antigo.
-        if (cards.isEmpty() && containsAny(
+        // app/meta nao gera sugestao do anime
+        // em foco antigo, mesmo se a resposta
+        // citar o anime e nascer card dele
+        // (print 10971: chip Horimiya preso
+        // na pergunta de papeis de parede).
+        if (containsAny(
                 q, "idioma", "papel de parede",
                 "papeis de parede", "wallpaper",
-                "avatares", "itens exclusivos",
-                "quem e voce", "quem criou",
-                "reianix tem", "reianix e",
-                "o app tem", "traducao",
+                "avatar", "itens exclusivos",
+                "itens do perfil", "quem e voce",
+                "quem criou", "traducao",
+                "reianix tem suporte",
+                "o app tem",
             )
         ) return emptyList()
         val chips = mutableListOf<String>()
