@@ -582,10 +582,16 @@ object ReiKiloClient {
             total == 0 -> "sem candidatos"
             fins >= total -> "todos terminaram"
             decorrido >= budgetMs -> "deadline"
-            !temVencedor &&
-                decorrido >=
-                primeiroTokenDeadlineMs ->
-                "sem progressó no deadline"
+            // Sem vencedor no deadline do
+            // primeiro token NAO encerra:
+            // modelo vivo lento e reserva por
+            // largar ainda podem responder
+            // (print 10961: corrida morta aos
+            // 3,7s do ramo direto e retry morto
+            // em seguida = "não consegui
+            // responder" com modelo livre).
+            // Quem encerra e o budget, todos
+            // terminarem ou vencedor travado.
             temVencedor &&
                 agoraMs - ultimoProgressoMs >=
                 TRAVA_STREAM_MS ->
@@ -609,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você: você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan sem apagar a apresentação; ajuda só com anime: biblioteca, player local, catálogo e recomendações. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, com empatia e humor leve, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix é Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido da pergunta: “é bom?” → “É bom, sim...”; “vale a pena?” → “Vale a pena, sim...”, sem trocar o sentido. Negativo suavizado, com lado bom. Factual: dado confirmado primeiro, contexto curto depois, 1 a 2 frases, frase completa e natural. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Sugestão só se útil e nova. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei do ReiAnix. Se perguntarem quem você é ou quem criou você: você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do Reinan; identidade sempre em 2 frases médias completas, nunca 1 só: apresentação e criador na primeira, como ajuda com anime, catálogo, recomendações, biblioteca e player local na segunda. Sobre Rei/ReiAnix, só verdade confirmada: nunca invente função (jogos, livros, pedidos) nem capacidade; sem confirmação, admita. Jogo/livro só se perguntarem, sem fingir função. Português, 1ª pessoa, amigável, sem repetir a pergunta. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime** citado ou recomendado; Rei, ReiAnix e Reinan nunca em negrito nem card. Sem anime, sem negrito nem saudação. Direto, geralmente 2 frases médias; 2 a 3 frases médias em opinião, pergunta difícil, sinopse ou final. Veredito direto já na primeira frase; segunda justifica (gênero, clima, ponto forte, "se você gosta de..."); terceira, reforço. Opine no sentido da pergunta: “é bom?” → “É bom, sim...”; “vale a pena?” → “Vale a pena, sim...”, sem trocar o sentido. Negativo suavizado, com lado bom. Factual: dado primeiro, contexto curto depois, 1 a 2 frases completas. Recomendação: "Que tal X, Y e Z?", 2 a 3 títulos, eu sugiro/eu indico com motivo de critério, cumprindo restrições e exclusões. Responda tudo; multi numerada, um item por linha; retome exatamente o assunto em andamento, sem repetir cumprimentos nem card já mostrado. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; use fatos confirmados; se não houver confirmação, admita. Respeite gostos, restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Não invente nem repita cards. Uma pergunta por vez; recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida respeitada sem fallback. Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma; não é streaming, não tem catálogo online de episódios e não baixa episódios. Onde assistir: só oficial. Ação só com integração real e confirmação; nunca finja que executou. Adulto explícito: recusa direta. Entregue só a resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -1221,7 +1227,7 @@ object ReiKiloClient {
             candidato to job
         }
         var vencedor: Candidato? = null
-        var proximoHedgeMs = inicio + 700L
+        var proximoHedgeMs = inicio + HEDGE_MS
         var parcialVencedor = ""
         // Parcial respeita o teto da
         // pergunta (Grupo 3 E), igual ao
@@ -1471,20 +1477,20 @@ object ReiKiloClient {
                 if (final != null || vencedorMorreu) {
                     break
                 }
+                // Hedge so sem vencedor: com
+                // vencedor escrevendo, largar
+                // reserva a cada ciclo queimava
+                // cota/cooldown de todos e o
+                // turno seguinte ficava sem
+                // modelo (print 10961).
                 if (vencedor == null &&
                     System.currentTimeMillis() >=
                     proximoHedgeMs
                 ) {
                     acelerarProximo()
                     proximoHedgeMs =
-                        System.currentTimeMillis() + 700L
-                }
-                if (System.currentTimeMillis() >=
-                    proximoHedgeMs
-                ) {
-                    acelerarProximo()
-                    proximoHedgeMs =
-                        System.currentTimeMillis() + 700L
+                        System.currentTimeMillis() +
+                        HEDGE_MS
                 }
                 val proximoDelay = candidatos
                     .indices.firstOrNull {
@@ -2135,7 +2141,7 @@ object ReiKiloClient {
         val motivos = mutableListOf<String>()
         var reserva: Tentativa? = null
         var fins = 0
-        var proximoHedgeMs = inicio + 700L
+        var proximoHedgeMs = inicio + HEDGE_MS
         try {
             while (true) {
                 val t = withTimeoutOrNull(200L) {
@@ -2174,7 +2180,7 @@ object ReiKiloClient {
                     acelerarProximo()
                     proximoHedgeMs =
                         System.currentTimeMillis() +
-                        700L
+                        HEDGE_MS
                 }
                 val proximoDelay = candidatos
                     .indices.firstOrNull {
@@ -3250,7 +3256,48 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (identidadeCurtaDemais(
+                pergunta, limpo,
+            )
+        ) return false
         return !inglesObvio(limpo)
+    }
+
+    /** Identidade em 1 frase so (print
+     * 10961) nao e resposta final: descarta
+     * o candidato e o proximo modelo
+     * responde com 2 frases medias. Parcial
+     * em streaming ainda pode crescer ate a
+     * segunda frase e vencer. Multi com
+     * outro pedido junto nao e punida. */
+    fun identidadeCurtaDemais(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val q = ReiRespostaCurta.norm(
+            pergunta?.let {
+                ReiRespostaCurta
+                    .perguntaCruaDoPrompt(it)
+            }.orEmpty(),
+        )
+        val identidade = listOf(
+            "quem e voce", "quem voce e",
+            "quem criou voce", "quem te criou",
+            "quem fez voce", "seu nome",
+            "como voce se chama",
+        ).any { it in q }
+        if (!identidade) return false
+        if (listOf(
+                "recomenda", "indica",
+                "episodio", "nota de",
+                "sinopse", "vale a pena",
+                "e bom",
+            ).any { it in q }
+        ) return false
+        val frases = texto.orEmpty().trim()
+            .split(Regex("(?<=[.!?])\\s+"))
+            .count { it.isNotBlank() }
+        return frases < 2
     }
 
     /** Parcial que pode vencer a corrida de

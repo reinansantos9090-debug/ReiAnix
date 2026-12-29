@@ -84,13 +84,18 @@ class ReiIaBrain(
     private val kiloStreamAskRapido:
         (suspend (String, (String) -> Unit) ->
             String?)? = null,
-    /** Orcamento do ramo direto (QA/Juiz
-     * item 9): direto que falha depois
-     * disso nao soma ferramenta + segunda
-     * chamada de provedor sem limite.
+    /** Orcamento do ramo direto: 12s, o
+     * teto do cliente (print 10961: 7s
+     * matava modelo lento valido e caia
+     * em "não consegui responder"; sucesso
+     * rapido continua igual, primeiro
+     * valido vence sem esperar o teto).
+     * Direto que falha depois disso nao
+     * soma ferramenta + segunda chamada
+     * de provedor sem limite.
      * Injetavel pro harness provar sem
      * esperar o teto real. */
-    private val orcamentoDiretoMs: Long = 7_000L,
+    private val orcamentoDiretoMs: Long = 12_000L,
     /** Callbacks opcionais adicionados ao fim para
      * preservar a ordem dos parametros posicionais
      * existentes nos testes e integrações antigas. */
@@ -8590,13 +8595,13 @@ class ReiIaBrain(
             } else if (diretoFalhouEmMs != null) {
                 // Orcamento unico (QA B2): segunda
                 // chamada so dentro do restante
-                // ate inicio+15s do turno.
+                // ate inicio+18s do turno.
                 // Havendo candidato livre, a
                 // recuperacao tem janela minima:
                 // mensagem humana nunca sai com
                 // modelo livre sem tentativa.
                 val restanteTurnoMs = maxOf(
-                    inicioTurnoMs + 15_000L -
+                    inicioTurnoMs + 18_000L -
                         System.currentTimeMillis(),
                     if (ReiKiloClient
                             .temCandidatoLivre()
