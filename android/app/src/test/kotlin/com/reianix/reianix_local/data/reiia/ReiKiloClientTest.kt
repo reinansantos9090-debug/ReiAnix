@@ -1767,7 +1767,7 @@ class ReiKiloClientTest {
         }
         assertNull(resposta)
         assertTrue(parciais.isEmpty())
-        assertEquals(12, chamadas.size)
+        assertEquals(15, chamadas.size)
         val chaves = chamadas.map {
             it.provedor + "|" + it.model
         }
@@ -2339,14 +2339,14 @@ class ReiKiloClientTest {
         val c = ReiKiloClient.candidatosParaCorrida(
             retry = false, ovhIndice = 0,
         )
-        assertEquals(12, c.size)
+        assertEquals(15, c.size)
         // Reserva nao e descartada, mas o
         // escalonamento nao encolhe: lancar
         // os 12 em poucos segundos queimava
         // a cota dos turnos seguintes.
         val cabem = ReiKiloClient
             .candidatosQueCabem(c, budgetMs = 2_000L)
-        assertEquals(12, cabem.size)
+        assertEquals(15, cabem.size)
         assertEquals(
             c.map { it.delayMs },
             cabem.map { it.delayMs },
@@ -3025,7 +3025,7 @@ class ReiKiloClientTest {
             setOf("Kilo", "BlockRun", "OVHcloud"),
             chamadas.map { it.provedor }.toSet(),
         )
-        assertEquals(12, chamadas.size)
+        assertEquals(15, chamadas.size)
         val agora = System.currentTimeMillis()
         assertTrue(
             ReiKiloClient.emCooldown(
@@ -3065,7 +3065,7 @@ class ReiKiloClientTest {
         )
         // So os 6 que cabem na primeira corrida;
         // retry vazio = sem martelar o 402.
-        assertEquals(12, chamadas.size)
+        assertEquals(15, chamadas.size)
         val chaves = chamadas.map {
             it.provedor + "|" + it.model
         }
@@ -3198,7 +3198,7 @@ class ReiKiloClientTest {
         val c = ReiKiloClient.candidatosParaCorrida(
             retry = false, ovhIndice = 0,
         )
-        assertEquals(12, c.size)
+        assertEquals(15, c.size)
         assertEquals(
             ReiKiloClient.OVH_MODELS[1], c[2].model,
         )
