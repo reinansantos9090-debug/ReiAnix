@@ -40071,12 +40071,29 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityThreads> {
         val norm = tituloComunidadeNorm(title)
-        return restaurarCaixa(
+        val primeiro = restaurarCaixa(
             gateway.comunidadeForum(
                 norm, episode, knownId, language,
             ),
             title, norm,
         ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+        // Temporada sem topico proprio: busca
+        // na serie base pra caixinha nao sumir.
+        val base = norm.replace(
+            Regex("(?i)\\s+season\\s+\\d+$"), "",
+        ).trim()
+        if (primeiro is AiResult.Ok &&
+            primeiro.value.threads.isEmpty() &&
+            base.isNotBlank() && base != norm
+        ) {
+            val segundo = gateway.comunidadeForum(
+                base, episode, null, language,
+            )
+            if (segundo is AiResult.Ok &&
+                segundo.value.threads.isNotEmpty()
+            ) return segundo
+        }
+        return primeiro
     }
 
     private suspend fun comunidadeFeedNorm(
