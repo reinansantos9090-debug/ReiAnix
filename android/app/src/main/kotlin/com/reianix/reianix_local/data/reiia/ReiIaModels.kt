@@ -114,6 +114,12 @@ data class ReiConversationContext(
      * distintos), p/ "volta pro outro" resolver sem ressuscitar o
      * contexto velho como resposta do pedido atual. */
     val previousFocusTitles: List<String> = emptyList(),
+    /** Fluxo de personalizacao em aberto
+     * (wallpaper/avatar/moldura) e cards ja
+     * mostrados, para "tem mais" nao repetir. */
+    val personalizacaoTipo: String? = null,
+    val personalizacaoMostrados: List<String> =
+        emptyList(),
 )
 
 enum class ReiIaPersonality(val id: String, val label: String, val tone: String) {
@@ -603,6 +609,10 @@ data class ReiIaMessage(
     /** Acao real preparada aguardando
      * confirmacao do usuario na tela. */
     val acaoPreparada: ReiAcaoPreparada? = null,
+    /** Cards de wallpaper/avatar/moldura. */
+    val personalizacaoCards:
+        List<ReiSabeTudo.CardPersonalizacao> =
+        emptyList(),
 )
 
 data class ReiIaReply(
@@ -633,6 +643,10 @@ data class ReiIaReply(
     /** Acao real preparada (favoritar etc.):
      * so executa apos confirmacao na tela. */
     val acaoPreparada: ReiAcaoPreparada? = null,
+    /** Cards de wallpaper/avatar/moldura. */
+    val personalizacaoCards:
+        List<ReiSabeTudo.CardPersonalizacao> =
+        emptyList(),
 )
 
 /** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */

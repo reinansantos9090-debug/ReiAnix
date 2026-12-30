@@ -616,19 +616,190 @@ class ReiIaBrainHarnessTest {
         val criado = ask(FakeGateway(), "quem te criou rei?")
         assertEstilo("quem te criou", criado, maxFrases = 3, maxChars = 340)
         assertEquals(criado.text,
-            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            "Fui criado pela equipe do ReiAnix.",
             criado.text)
         assertFalse(criado.text, criado.text.contains(
             "plataforma", true))
         val quem = ask(FakeGateway(), "quem e voce")
         assertEstilo("quem e voce", quem, maxChars = 200)
-        assertTrue(quem.text, quem.text.contains(
-            "Eu sou o Rei, o mascote e assistente " +
-                "virtual do ReiAnix, fui criado " +
-                "pela equipe do ReiAnix para " +
-                "ajudar você com tudo o que " +
-                "precisar por aqui."))
+        assertEquals(quem.text,
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
+            quem.text)
         println("HARNESS estilo-identidade PASS")
+    }
+
+    // Print 2026-12-29: "quem criou voce?"
+    // repetia a frase completa, chip tratava
+    // a pergunta como titulo e a correcao
+    // "mandei falar quem criou voce" repetia
+    // a mesma frase sem desculpa.
+    @Test
+    fun `identidade faceta chip e correcao print`() {
+        val criador = ask(FakeGateway(), "quem criou voce?")
+        assertEquals("criador: ${criador.text}",
+            "Fui criado pela equipe do ReiAnix.",
+            criador.text)
+        assertFalse("chip meta: ${criador.chips}",
+            criador.chips.any {
+                it.contains("Quem criou", true)
+            })
+        val junta = ask(
+            FakeGateway(),
+            "quem é você quem criou voce?",
+        )
+        assertEquals("junta: ${junta.text}",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            junta.text)
+        val contaMais = ask(
+            FakeGateway(),
+            "Me conta mais sobre Quem criou voce",
+        )
+        assertEquals("conta mais: ${contaMais.text}",
+            "Fui criado pela equipe do ReiAnix.",
+            contaMais.text)
+        val correcao = ask(
+            FakeGateway(),
+            "mandei falar quem criou voce",
+        )
+        assertEquals("correcao: ${correcao.text}",
+            "Foi mal, você tem razão: você só perguntou quem me criou. Fui criado pela equipe do ReiAnix.",
+            correcao.text)
+        println("HARNESS identidade-faceta PASS")
+    }
+
+    // Print seguinte: turnos separados nao
+    // viram junta. Online quem responde e o
+    // modelo natural; sem modelo, nada de
+    // frase automatizada nem trio generico.
+    @Test
+    fun `identidade turnos separados online modelo`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val historico = ReiIaSession(
+            history = listOf(
+                ReiIaMessage(
+                    "u1", true, "quem é você?",
+                ),
+                ReiIaMessage(
+                    "r1", false,
+                    "Eu sou o Rei, o mascote e " +
+                        "assistente virtual do " +
+                        "ReiAnix.",
+                ),
+            ),
+        )
+        fun brainOnline(
+            resposta: String?,
+        ) = ReiIaBrain(
+            FakeGateway(),
+            ReiIaKnowledge(
+                RuntimeEnvironment
+                    .getApplication(),
+            ),
+            kiloAsk = { resposta },
+            kiloOnline = { true },
+        )
+        fun pergunta(
+            resposta: String?,
+            q: String,
+        ) = runBlocking {
+            brainOnline(resposta).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                historico, emptyList(), true,
+            )
+        }
+        val completa = "Eu sou o Rei, o " +
+            "mascote e assistente virtual " +
+            "do ReiAnix, fui criado pela " +
+            "equipe do ReiAnix para ajudar " +
+            "você com tudo o que precisar " +
+            "por aqui."
+        val trio = listOf(
+            "O que eu estava assistindo?",
+            "Recomenda um anime da minha " +
+                "biblioteca",
+            "Quantos animes eu tenho?",
+        )
+        // Modelo natural responde so criador.
+        val criador = pergunta(
+            "Quem me criou foi a equipe " +
+                "do ReiAnix.",
+            "e quem criou voce?",
+        )
+        assertEquals(
+            "criador online: ${criador.text}",
+            "Quem me criou foi a equipe " +
+                "do ReiAnix.",
+            criador.text,
+        )
+        assertFalse(
+            "trio criador: ${criador.chips}",
+            criador.chips.any { it in trio },
+        )
+        val contaMais = pergunta(
+            "Fui criado pela equipe do " +
+                "ReiAnix, que me fez pra " +
+                "ajudar você aqui no app.",
+            "me conta mais sobre quem " +
+                "criou voce",
+        )
+        assertFalse(
+            "conta mais completa: " +
+                contaMais.text,
+            contaMais.text == completa,
+        )
+        assertFalse(
+            "trio conta mais: " +
+                "${contaMais.chips}",
+            contaMais.chips.any { it in trio },
+        )
+        // Sem modelo: aviso humano, nunca a
+        // frase automatizada nem o trio.
+        for (q in listOf(
+            "e quem criou voce?",
+            "me conta mais sobre quem " +
+                "criou voce",
+        )) {
+            val semModelo = pergunta(null, q)
+            assertFalse(
+                "sem modelo $q: " +
+                    semModelo.text,
+                semModelo.text == completa,
+            )
+            assertTrue(
+                "sem modelo tenta: " +
+                    semModelo.text,
+                semModelo.text.contains(
+                    "Tenta de novo", true,
+                ),
+            )
+            assertFalse(
+                "trio sem modelo $q: " +
+                    "${semModelo.chips}",
+                semModelo.chips.any {
+                    it in trio
+                },
+            )
+        }
+        // Junta na mesma mensagem: modelo
+        // responde os dois, natural.
+        val junta = pergunta(
+            "Sou o Rei, mascote e " +
+                "assistente virtual do " +
+                "ReiAnix, e fui criado " +
+                "pela equipe do ReiAnix.",
+            "quem é você quem criou voce?",
+        )
+        assertTrue(
+            "junta online: ${junta.text}",
+            junta.text.contains(
+                "mascote", true,
+            ) && junta.text.contains(
+                "equipe do ReiAnix", true,
+            ),
+        )
+        println("HARNESS identidade-online PASS")
     }
 
     // A15 manual apos comunidade Attack: "quem e
@@ -656,7 +827,7 @@ class ReiIaBrainHarnessTest {
             val r = ask(FakeGateway(), q, sessao)
             assertSemTravei(q, r)
             assertEquals("$q -> ${r.text}",
-                "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+                "Fui criado pela equipe do ReiAnix.",
                 r.text)
             assertFalse("$q plataforma: ${r.text}",
                 r.text.contains("plataforma", true))
@@ -10066,35 +10237,45 @@ class ReiIaBrainHarnessTest {
                 listOf("eu sou o Rei",
                     "criado pela equipe do ReiAnix"),
             "quem te criou?" to
-                listOf("fui criado pela equipe do ReiAnix",
-                    "mascote e assistente virtual do ReiAnix"),
+                listOf("fui criado pela equipe do ReiAnix"),
             "quem é você?" to
                 listOf("eu sou o Rei",
-                    "mascote e assistente virtual do ReiAnix",
-                    "criado pela equipe do ReiAnix"),
+                    "mascote e assistente virtual do ReiAnix"),
             "qual seu nome?" to
                 listOf("Rei",
                     "mascote e assistente virtual do ReiAnix"),
             "você é a Nyx?" to
-                listOf("eu sou o Rei",
-                    "criado pela equipe do ReiAnix"),
+                listOf("eu sou o Rei"),
         )
         for ((q, trechos) in casos) {
             val r = ask(FakeGateway(), q)
             assertSemTravei(q, r)
             assertSemGenerico(r)
-            // Pura: so a frase exata. Multi com
-            // capacidade: frase exata + capacidade.
+            // Faceta: frase completa so na
+            // junta quem/nome/nyx + criador;
+            // criador puro so criador; quem
+            // puro sem criador.
             val comCapacidade =
                 q.contains("consegue fazer", true) ||
                     q.contains("o que você faz", true)
+            val junta = q.contains("criou", true) &&
+                (q.contains("quem é você", true) ||
+                    q.contains("seu nome", true) ||
+                    q.contains("Nyx", true))
+            val esperado = when {
+                junta ->
+                    "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."
+                q.contains("criou", true) ->
+                    "Fui criado pela equipe do ReiAnix."
+                else ->
+                    "Eu sou o Rei, o mascote e assistente virtual do ReiAnix."
+            }
             if (comCapacidade) {
                 assertTrue("$q identidade: ${r.text}",
-                    r.text.startsWith(
-                        "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui."))
+                    r.text.startsWith(esperado))
             } else {
                 assertEquals("$q identidade: ${r.text}",
-                    "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+                    esperado,
                     r.text)
             }
             for (t in trechos) assertTrue(
@@ -10111,7 +10292,7 @@ class ReiIaBrainHarnessTest {
         val soRei = ask(FakeGateway(),
             "seu nome é Rei IA ou só Rei?")
         assertEquals("so rei: ${soRei.text}",
-            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
             soRei.text)
         // Pedido concreto junto nao e sequestrado pela
         // identidade: entrega cards E diz quem e.
@@ -10140,8 +10321,8 @@ class ReiIaBrainHarnessTest {
             val r = ask(FakeGateway(), q)
             assertSemTravei(q, r)
             assertSemGenerico(r)
-            assertEquals("$q identidade exata: ${r.text}",
-                "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            assertEquals("$q identidade: ${r.text}",
+                "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
                 r.text)
             assertFalse("$q cuido: ${r.text}",
                 r.text.contains("cuido da biblioteca", true))
@@ -10186,15 +10367,15 @@ class ReiIaBrainHarnessTest {
         // exata aprovada, sem continuacao.
         val criador = ask(FakeGateway(), "quem te criou?")
         assertSemTravei("criador", criador)
-        assertEquals("criador exata: ${criador.text}",
-            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+        assertEquals("criador: ${criador.text}",
+            "Fui criado pela equipe do ReiAnix.",
             criador.text)
         assertFalse("criador plataforma: ${criador.text}",
             criador.text.contains("plataforma", true))
         val nyx = ask(FakeGateway(), "você é a Nyx?")
         assertSemTravei("nyx", nyx)
-        assertEquals("nyx exata: ${nyx.text}",
-            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+        assertEquals("nyx: ${nyx.text}",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
             nyx.text)
         assertFalse("nyx manjo: ${nyx.text}",
             nyx.text.contains("manjo igual", true))
@@ -10202,8 +10383,8 @@ class ReiIaBrainHarnessTest {
             nyx.text.contains("MyAnimes", true))
         val ia = ask(FakeGateway(), "você é uma IA?")
         assertSemTravei("ia", ia)
-        assertEquals("ia exata: ${ia.text}",
-            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+        assertEquals("ia: ${ia.text}",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
             ia.text)
         // Limite offline vira convite local, sem prometer
         // AniList sem conexao.
@@ -10220,7 +10401,7 @@ class ReiIaBrainHarnessTest {
         val soRei = ask(FakeGateway(),
             "seu nome é Rei IA ou só Rei?")
         assertEquals("so rei: ${soRei.text}",
-            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.",
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
             soRei.text)
         println("HARNESS identidade sem orgulho PASS")
     }
@@ -10552,7 +10733,7 @@ class ReiIaBrainHarnessTest {
             obg.text.length < 140)
         val nyx = ask(gw, "voce e a nyx?")
         assertTrue("nao nyx: ${nyx.text}",
-            nyx.text == "Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui.")
+            nyx.text == "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.")
         val limite = ask(gw,
             "voce consegue assistir por mim?")
         assertTrue("limite alternativa: ${limite.text}",

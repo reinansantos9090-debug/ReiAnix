@@ -869,6 +869,24 @@ object ReiFontes {
      */
     fun rotaPrivada(qBruta: String): Boolean {
         val q = norm(qBruta)
+        // Sabe-tudo (2026-12-29): perfil, cenas,
+        // conquistas, acompanhamento, ajustes e
+        // poderes aprovados sao dado/acao do
+        // aparelho: a pergunta nem sai, igual
+        // biblioteca/historico ja eram.
+        if (ReiSabeTudo.categoriaDadoUsuario(
+                qBruta,
+            ) != null ||
+            ReiSabeTudo.pedidoPersonalizacao(
+                qBruta,
+            ) != null ||
+            ReiSabeTudo.pedidoNomePerfil(
+                qBruta,
+            ) != null ||
+            ReiSabeTudo.pedidoMarcarAssistido(
+                qBruta,
+            ) != null
+        ) return true
         // "Fora da (minha) biblioteca" e pedido
         // externo, nao rota privada: o "minha"
         // ali nao sequestra a recomendacao.
@@ -959,6 +977,18 @@ object ReiFontes {
             "na tua memoria", "suas memorias",
             "minhas memorias", "memoria salva",
             "fatos salvos", "o que eu te falei",
+            "meu nome", "minha bio", "meu perfil",
+            "meu avatar", "minha moldura",
+            "meu wallpaper", "cenas favoritas",
+            "minhas cenas", "minhas conquistas",
+            "meu nivel", "meu xp", "meus trofeus",
+            "listas de acompanhamento",
+            "meu tempo assistido",
+            "horas assistidas",
+            "minhas estatisticas",
+            "idioma atual", "rei online esta",
+            "meus ajustes",
+            "minhas configuracoes",
         )
     }
 

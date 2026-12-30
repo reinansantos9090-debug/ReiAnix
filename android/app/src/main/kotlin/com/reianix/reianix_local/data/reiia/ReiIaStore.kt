@@ -527,6 +527,37 @@ class ReiIaStore(context: Context) {
             memoryProposal = item
                 .optString("memoryProposal")
                 .ifBlank { null },
+            personalizacaoCards = run {
+                val arr = item.optJSONArray(
+                    "personalizacaoCards",
+                )
+                if (arr == null) {
+                    emptyList()
+                } else {
+                    (0 until minOf(arr.length(), 6))
+                        .mapNotNull { i ->
+                            val o = arr
+                                .optJSONObject(i)
+                                ?: return@mapNotNull null
+                            ReiSabeTudo
+                                .CardPersonalizacao(
+                                    tipo = o.optString(
+                                        "tipo",
+                                    ),
+                                    id = o.optString("id"),
+                                    nome = o.optString(
+                                        "nome",
+                                    ),
+                                    imagem = o.optString(
+                                        "imagem",
+                                    ),
+                                ).takeIf {
+                                    it.tipo.isNotBlank() &&
+                                        it.id.isNotBlank()
+                                }
+                        }
+                }
+            },
         ),
     )
 
@@ -888,6 +919,22 @@ class ReiIaStore(context: Context) {
                 )
             }
             item.put("cards", cards)
+            item.put(
+                "personalizacaoCards",
+                JSONArray(
+                    message.personalizacaoCards
+                        .take(6).map { card ->
+                            JSONObject()
+                                .put("tipo", card.tipo)
+                                .put("id", card.id)
+                                .put("nome", card.nome)
+                                .put(
+                                    "imagem",
+                                    card.imagem,
+                                )
+                        },
+                ),
+            )
             array.put(item)
         }
         return array
@@ -940,6 +987,17 @@ class ReiIaStore(context: Context) {
         .put("focusAnimeId", c.focusAnimeId ?: 0)
         .put("focusTitle", c.focusTitle?.take(80) ?: "")
         .put("pendingCandidates", cardsJson(c.pendingCandidates))
+        .put(
+            "personalizacaoTipo",
+            c.personalizacaoTipo ?: "",
+        )
+        .put(
+            "personalizacaoMostrados",
+            JSONArray(
+                c.personalizacaoMostrados
+                    .takeLast(40),
+            ),
+        )
 
     private fun parseContext(json: JSONObject?): ReiConversationContext {
         if (json == null) return ReiConversationContext()
@@ -1011,6 +1069,14 @@ class ReiIaStore(context: Context) {
             pendingCandidates = parseCards(
                 json.optJSONArray("pendingCandidates"),
             ).take(REI_MAX_CARDS),
+            personalizacaoTipo = json
+                .optString("personalizacaoTipo")
+                .ifBlank { null },
+            personalizacaoMostrados = parseStrings(
+                json.optJSONArray(
+                    "personalizacaoMostrados",
+                ),
+            ).takeLast(40),
         )
     }
 

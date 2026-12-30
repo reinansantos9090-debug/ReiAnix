@@ -327,6 +327,14 @@ class ReiIaBrain(
                 // numerada prepara a acao no item
                 // dela; multi-clausula responde
                 // tudo pelo fluxo normal.
+                // Sabe-tudo local (2026-12-29):
+                // dado do usuario e poderes sao
+                // do aparelho, interceptados
+                // ANTES do provedor: a pergunta
+                // nem sai, como o consentimento
+                // promete.
+                sabeTudoReply(rawQuestion, session)
+                    ?.let { return it }
                 acaoPreparadaReply(rawQuestion, session)
                     ?.let { return it }
             }
@@ -2202,7 +2210,7 @@ class ReiIaBrain(
             )
         ) {
             return ReiIaReply(
-                text = IDENTIDADE_REI,
+                text = QUEM_E_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -2235,9 +2243,13 @@ class ReiIaBrain(
                 "criador", "foi criado",
             )
             return ReiIaReply(
-                // Somente a frase exata, sem
-                // continuacao nenhuma.
-                text = IDENTIDADE_REI,
+                // Faceta pedida, sem frase
+                // completa fora da junta.
+                text = if (criador) {
+                    CRIADOR_REI
+                } else {
+                    QUEM_E_REI
+                },
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -9143,47 +9155,12 @@ class ReiIaBrain(
                 chips = defaultChips(),
                 context = session.context,
             )
-            // Todos falharam: sem template generico.
-            // Identidade/criador sem modelo:
-            // apresentacao completa em tamanho
-            // medio, nunca erro pelado nem frase
-            // seca. Quem criou entra sem apagar
-            // quem o Rei e nem pra que ele ajuda.
-            val qIdentidade = qNormFontes
-            if (containsAny(
-                    qIdentidade,
-                    "quem e voce", "quem voce e",
-                    "quem criou voce",
-                    "quem te criou", "seu nome",
-                    "como voce se chama",
-                ) && !containsAny(
-                    qIdentidade,
-                    "recomenda", "indica",
-                    "episodio", "nota de",
-                    "sinopse", "biblioteca",
-                )
-            ) {
-                return comAcaoMultiTurno(
-                acaoMultiClausula, base.copy(
-                    // Identidade exata aprovada
-                    // pelo Rei (2026-12-29).
-                    text = "Eu sou o Rei, o " +
-                        "mascote e assistente " +
-                        "virtual do ReiAnix, fui " +
-                        "criado pela equipe do " +
-                        "ReiAnix para ajudar você " +
-                        "com tudo o que precisar " +
-                        "por aqui.",
-                    chips = defaultChips(),
-                    context = (
-                        base.context
-                            ?: session.context
-                        ).copy(
-                        pendingRequest = null,
-                        fallbackStreak = 0,
-                    ),
-                ))
-            }
+            // Todos falharam: sem template generico
+            // nem frase automatizada de identidade
+            // (Reinan: quem responde e o modelo;
+            // gate barra fora do perguntado e o
+            // proximo responde; sem modelo, aviso
+            // humano com Tenta de novo abaixo).
             val fatoWiki = extrasFontes
                 .lineSequence()
                 .filter {
@@ -9923,14 +9900,29 @@ class ReiIaBrain(
                 "papeis de parede", "wallpaper",
                 "avatar", "itens exclusivos",
                 "itens do perfil", "quem e voce",
-                "quem criou", "traducao",
+                "quem criou", "quem fez voce",
+                "seu nome", "reianix", "traducao",
                 "reianix tem suporte",
-                "o app tem",
+                "o app tem", "o que voce faz",
+                "voce consegue",
             )
         ) return emptyList()
         val chips = mutableListOf<String>()
+        // Foco que e pergunta/frase do
+        // usuario nunca vira titulo de
+        // anime no chip (print: "Me conta
+        // mais sobre Quem criou voce").
+        val focoLimpo = foco?.takeIf { f ->
+            val fn = normalizeInformal(f)
+            !containsAny(
+                fn, "quem", "qual", "como",
+                "onde", "quando", "por que",
+                "voce", "reianix", "criou",
+                "fez voce",
+            )
+        }
         val titulo = cards.firstOrNull()?.title
-            ?: foco
+            ?: focoLimpo
         if (cards.size >= 2 &&
             titulosComparacao(q).size == 2
         ) {
@@ -9975,6 +9967,392 @@ class ReiIaBrain(
         // Sem contexto claro, nenhuma
         // sugestao: trio fixo so abertura.
         return chips.distinct().take(3)
+    }
+
+
+    /**
+     * Rei sabe-tudo (Reinan, 2026-12-29):
+     * poderes aprovados e perguntas sobre os
+     * dados do usuario no app, tudo local.
+     * Personalizacao por cards (tocar aplica
+     * na tela), idioma/nome/assistido/Minha
+     * Lista preparados pra confirmar, dado
+     * real do snapshot do gateway. Poder nao
+     * aprovado responde a verdade curta.
+     */
+    private suspend fun sabeTudoReply(
+        rawQuestion: String,
+        session: ReiIaSession,
+    ): ReiIaReply? {
+        val ctx = session.context
+        ReiSabeTudo.poderNaoAprovado(rawQuestion)
+            ?.let { poder ->
+                return ReiIaReply(
+                    text = "Isso eu não consigo " +
+                        "mudar pelo chat: $poder " +
+                        "fica nos ajustes do app. " +
+                        "O que eu troco aqui é " +
+                        "wallpaper, avatar, moldura, " +
+                        "idioma, nome do perfil, " +
+                        "episódio assistido e Minha " +
+                        "Lista.",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+        ReiSabeTudo.pedidoPersonalizacao(
+            rawQuestion,
+        )?.let { pedido ->
+            val item = pedido.item
+            if (item != null) {
+                val tipoAcao = when (item.tipo) {
+                    ReiSabeTudo.TIPO_WALLPAPER ->
+                        ReiAcaoPreparada
+                            .TIPO_WALLPAPER
+                    ReiSabeTudo.TIPO_AVATAR ->
+                        ReiAcaoPreparada.TIPO_AVATAR
+                    else ->
+                        ReiAcaoPreparada.TIPO_MOLDURA
+                }
+                return ReiIaReply(
+                    text = "Preparei pra trocar " +
+                        "pro ${item.nome}. Confirma " +
+                        "no botão que eu troco de " +
+                        "verdade — ainda não troquei.",
+                    chips = defaultChips(),
+                    context = ctx.copy(
+                        personalizacaoTipo = item.tipo,
+                        personalizacaoMostrados =
+                            listOf(item.chave),
+                    ),
+                    acaoPreparada = ReiAcaoPreparada(
+                        tipo = tipoAcao,
+                        animeId = 0L,
+                        titulo = item.nome,
+                        valor = item.id,
+                    ),
+                    personalizacaoCards =
+                        listOf(item),
+                )
+            }
+            if (pedido.tipo ==
+                ReiSabeTudo.TIPO_ESCOLHA
+            ) {
+                return ReiIaReply(
+                    text = "Claro, eu troco pra " +
+                        "você. O que você quer " +
+                        "mudar: wallpaper, avatar " +
+                        "ou moldura? Toca num card.",
+                    chips = defaultChips(),
+                    context = ctx.copy(
+                        personalizacaoTipo = null,
+                        personalizacaoMostrados =
+                            emptyList(),
+                    ),
+                    personalizacaoCards =
+                        ReiSabeTudo.cardsEscolha(),
+                )
+            }
+            val mostrados = if (
+                ctx.personalizacaoTipo == pedido.tipo
+            ) {
+                ctx.personalizacaoMostrados.toSet()
+            } else {
+                emptySet()
+            }
+            val cards = ReiSabeTudo.proximosCards(
+                pedido.tipo, mostrados,
+            )
+            val nomeTipo = when (pedido.tipo) {
+                ReiSabeTudo.TIPO_WALLPAPER ->
+                    "wallpapers"
+                ReiSabeTudo.TIPO_AVATAR ->
+                    "avatares"
+                else -> "molduras"
+            }
+            return ReiIaReply(
+                text = if (cards.isEmpty()) {
+                    "Já te mostrei todos os " +
+                        "$nomeTipo que tem. Quer " +
+                        "ver de novo do começo?"
+                } else {
+                    "Separei esses $nomeTipo pra " +
+                        "você, todos gratuitos. " +
+                        "Toca num card que eu troco " +
+                        "na hora, ou fala \"tem " +
+                        "mais\" que eu mostro outros."
+                },
+                chips = listOf("Tem mais") +
+                    defaultChips().take(2),
+                context = ctx.copy(
+                    personalizacaoTipo = pedido.tipo,
+                    personalizacaoMostrados =
+                        (mostrados +
+                            cards.map { it.chave })
+                            .toList(),
+                ),
+                personalizacaoCards = cards,
+            )
+        }
+        if (ReiSabeTudo.pedeMais(rawQuestion) &&
+            ctx.personalizacaoTipo != null
+        ) {
+            val tipo = ctx.personalizacaoTipo
+            val mostrados =
+                ctx.personalizacaoMostrados.toSet()
+            val cards = ReiSabeTudo.proximosCards(
+                tipo, mostrados,
+            )
+            val nomeTipo = when (tipo) {
+                ReiSabeTudo.TIPO_WALLPAPER ->
+                    "wallpapers"
+                ReiSabeTudo.TIPO_AVATAR ->
+                    "avatares"
+                else -> "molduras"
+            }
+            return ReiIaReply(
+                text = if (cards.isEmpty()) {
+                    "Esses eram todos os " +
+                        "$nomeTipo, já te mostrei " +
+                        "o catálogo inteiro. Quer " +
+                        "ver de novo do começo?"
+                } else {
+                    "Aqui vão outros $nomeTipo, " +
+                        "sem repetir os que já " +
+                        "mostrei. Toca num card " +
+                        "que eu troco na hora."
+                },
+                chips = listOf("Tem mais") +
+                    defaultChips().take(2),
+                context = ctx.copy(
+                    personalizacaoMostrados =
+                        (mostrados +
+                            cards.map { it.chave })
+                            .toList(),
+                ),
+                personalizacaoCards = cards,
+            )
+        }
+        ReiSabeTudo.pedidoIdioma(rawQuestion)
+            ?.let { tag ->
+                val nome = ReiSabeTudo
+                    .nomeIdioma(tag) ?: tag
+                return ReiIaReply(
+                    text = "Preparei pra deixar o " +
+                        "app em $nome. Confirma " +
+                        "no botão que eu troco — " +
+                        "ainda não troquei.",
+                    chips = defaultChips(),
+                    context = ctx,
+                    acaoPreparada = ReiAcaoPreparada(
+                        tipo = ReiAcaoPreparada
+                            .TIPO_IDIOMA,
+                        animeId = 0L,
+                        titulo = nome,
+                        valor = tag,
+                    ),
+                )
+            }
+        ReiSabeTudo.pedidoNomePerfil(rawQuestion)
+            ?.let { nome ->
+                return ReiIaReply(
+                    text = "Preparei pra deixar " +
+                        "seu nome no perfil como " +
+                        "$nome. Confirma no botão " +
+                        "que eu troco — ainda não " +
+                        "troquei.",
+                    chips = defaultChips(),
+                    context = ctx,
+                    acaoPreparada = ReiAcaoPreparada(
+                        tipo = ReiAcaoPreparada
+                            .TIPO_NOME_PERFIL,
+                        animeId = 0L,
+                        titulo = nome,
+                        valor = nome,
+                    ),
+                )
+            }
+        ReiSabeTudo.pedidoMarcarAssistido(
+            rawQuestion,
+        )?.let { pedido ->
+            val foco = ReiSabeTudo
+                .tituloDoPedido(rawQuestion)
+                ?: tituloVivoConversa(session)
+            if (pedido.episodio == null) {
+                return ReiIaReply(
+                    text = "Consigo marcar sim. " +
+                        "Me fala o número do " +
+                        "episódio" +
+                        if (foco.isNullOrBlank()) {
+                            " e de qual anime da sua " +
+                                "biblioteca."
+                        } else {
+                            " de $foco que eu deixo " +
+                                "pronto pra confirmar."
+                        },
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+            val card = foco?.takeIf {
+                it.isNotBlank()
+            }?.let { termo ->
+                when (
+                    val r = gateway.buscar(termo, 6)
+                ) {
+                    is AiResult.Ok -> r.value
+                        .filter {
+                            it.animeId > 0 && !it.gone
+                        }.firstOrNull {
+                            ReiRespostaCurta.norm(
+                                it.title,
+                            ) == ReiRespostaCurta
+                                .norm(termo)
+                        } ?: r.value.firstOrNull {
+                            it.animeId > 0 && !it.gone
+                        }
+                    else -> null
+                }
+            }
+            if (card == null) {
+                return ReiIaReply(
+                    text = "Consigo marcar sim, " +
+                        "mas preciso do anime: me " +
+                        "fala o nome dele como " +
+                        "está na sua biblioteca " +
+                        "que eu deixo o episódio " +
+                        "${pedido.episodio} pronto " +
+                        "pra confirmar.",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+            return ReiIaReply(
+                text = "Preparei pra marcar o " +
+                    "episódio ${pedido.episodio} " +
+                    "de ${card.title} como " +
+                    "assistido. Confirma no " +
+                    "botão que eu marco e " +
+                    "confiro — ainda não marquei.",
+                cards = listOf(card),
+                chips = defaultChips(),
+                focusTitle = card.title,
+                context = ctx.copy(
+                    focusTitle = card.title,
+                ),
+                acaoPreparada = ReiAcaoPreparada(
+                    tipo = ReiAcaoPreparada
+                        .TIPO_MARCAR_ASSISTIDO,
+                    animeId = card.animeId,
+                    titulo = card.title,
+                    valor = "${pedido.temporada ?: 0}" +
+                        ":${pedido.episodio}",
+                ),
+            )
+        }
+        ReiSabeTudo.pedidoMinhaLista(rawQuestion)
+            ?.let { adicionar ->
+                // Favoritar generico segue no
+                // fluxo de sempre; aqui so o
+                // pedido dito como Minha Lista.
+                val q = ReiRespostaCurta.norm(
+                    rawQuestion,
+                )
+                if ("minha lista" in q) {
+                    val foco = ReiSabeTudo
+                        .tituloDoPedido(rawQuestion)
+                        ?: tituloVivoConversa(session)
+                    val card = foco?.takeIf {
+                        it.isNotBlank()
+                    }?.let { termo ->
+                        when (
+                            val r = gateway
+                                .buscar(termo, 6)
+                        ) {
+                            is AiResult.Ok -> r.value
+                                .firstOrNull {
+                                    it.animeId > 0 &&
+                                        !it.gone
+                                }
+                            else -> null
+                        }
+                    }
+                    if (card == null) {
+                        return ReiIaReply(
+                            text = "Consigo sim. " +
+                                "Me fala o nome do " +
+                                "anime da sua " +
+                                "biblioteca que eu " +
+                                "deixo pronto pra " +
+                                "confirmar.",
+                            chips = defaultChips(),
+                            context = ctx,
+                        )
+                    }
+                    return ReiIaReply(
+                        text = if (adicionar) {
+                            "Preparei pra adicionar " +
+                                "${card.title} na " +
+                                "sua Minha Lista. " +
+                                "Confirma no botão " +
+                                "que eu adiciono e " +
+                                "confiro — ainda não " +
+                                "adicionei."
+                        } else {
+                            "Preparei pra tirar " +
+                                "${card.title} da " +
+                                "sua Minha Lista. " +
+                                "Confirma no botão " +
+                                "que eu tiro e " +
+                                "confiro — ainda não " +
+                                "tirei."
+                        },
+                        cards = listOf(card),
+                        chips = defaultChips(),
+                        focusTitle = card.title,
+                        context = ctx.copy(
+                            focusTitle = card.title,
+                        ),
+                        acaoPreparada =
+                            ReiAcaoPreparada(
+                                tipo = if (adicionar) {
+                                    ReiAcaoPreparada
+                                        .TIPO_MINHA_LISTA_ADD
+                                } else {
+                                    ReiAcaoPreparada
+                                        .TIPO_MINHA_LISTA_REMOVE
+                                },
+                                animeId = card.animeId,
+                                titulo = card.title,
+                            ),
+                    )
+                }
+            }
+        ReiSabeTudo.categoriaDadoUsuario(
+            rawQuestion,
+        )?.let { categoria ->
+            return when (
+                val r = gateway.dadosUsuario()
+            ) {
+                is AiResult.Ok -> ReiIaReply(
+                    text = ReiSabeTudo.responderDado(
+                        categoria, r.value,
+                    ),
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+                else -> ReiIaReply(
+                    text = "Não consegui ler seus " +
+                        "dados do aparelho agora. " +
+                        "Tenta de novo em instantes " +
+                        "que eu respondo com o " +
+                        "dado certo, sem chutar.",
+                    chips = defaultChips(),
+                    context = ctx,
+                )
+            }
+        }
+        return null
     }
 
     /**
@@ -10537,18 +10915,64 @@ class ReiIaBrain(
     }
 
     private fun bordaFinal(r: ReiIaReply): ReiIaReply {
+        // Correcao verdadeira (Reinan):
+        // desculpa, explica o erro curto e
+        // corrige, sem repetir a mesma
+        // coisa. Online o gate ja descarta
+        // candidato que ignora; aqui o
+        // local aceita igual.
+        val qCorrecao = normalizeInformal(
+            perguntaTurnoAtual,
+        )
+        val corrigiu = containsAny(
+            qCorrecao, "voce errou", "ta errado",
+            "esta errado", "nao foi isso",
+            "eu perguntei", "mandei falar",
+            "mandei voce falar", "eu disse",
+            "entendeu errado", "so perguntei",
+            "eu so perguntei", "eu so mandei",
+        )
+        val rCorrigido = if (corrigiu &&
+            !normalizeInformal(r.text)
+                .startsWith("foi mal") &&
+            !normalizeInformal(r.text)
+                .startsWith("desculpa")
+        ) {
+            val soCriador = containsAny(
+                qCorrecao, "quem criou voce",
+                "quem te criou", "quem fez voce",
+            ) && !containsAny(
+                qCorrecao, "quem e voce",
+                "quem voce e",
+            )
+            r.copy(
+                text = if (soCriador) {
+                    "Foi mal, você tem razão: " +
+                        "você só perguntou quem " +
+                        "me criou. $CRIADOR_REI"
+                } else {
+                    "Foi mal, você tem razão. " +
+                        r.text
+                },
+            )
+        } else {
+            r
+        }
         val texto = estiloFinal(
             semRepetirMostrados(
-                r, semRepetirCaixinhas(r)))
+                rCorrigido,
+                semRepetirCaixinhas(rCorrigido)))
         return rotularFonte(
-            r.copy(
+            rCorrigido.copy(
                 // Padrao Nyx generalizado: card citado uma
                 // vez so, sem duplicar/exagerar anexos.
-                cards = r.cards.distinctBy {
+                cards = rCorrigido.cards.distinctBy {
                     it.aniListId ?: it.title.lowercase()
                 },
                 text = texto,
-                chips = chipsDaResposta(texto, r),
+                chips = chipsDaResposta(
+                    texto, rCorrigido,
+                ),
             ),
         )
     }
@@ -11057,7 +11481,11 @@ class ReiIaBrain(
                     normalizeInformal(it)
                 }
             citado == null ||
-                citado in qTurno ||
+                (!containsAny(
+                    citado, "quem", "qual",
+                    "como", "voce", "reianix",
+                    "criou",
+                ) && citado in qTurno) ||
                 titulosResposta.any { titulo ->
                     titulo == citado ||
                         titulo.contains(citado) ||
@@ -18027,8 +18455,7 @@ class ReiIaBrain(
                         // equipe do ReiAnix; 2 frases.
                         "Eu sou o Rei, mascote e " +
                             "assistente virtual do " +
-                            "ReiAnix, criado pela " +
-                            "equipe do ReiAnix. Leio sua " +
+                            "ReiAnix. Leio sua " +
                             "biblioteca local, acesso " +
                             "o AniList e te ajudo a " +
                             "achar o próximo anime — " +
@@ -33029,7 +33456,7 @@ class ReiIaBrain(
                     """\bnyx\b.*?\be\s+((?:manda|mostra|recomenda|indica|sugere|separa|qual|quantos|reviews?|nota|forum|feed)\b.*)$""",
                 ).find(q)?.groupValues?.get(1)?.trim()
                 val recusaIdentidade =
-                    IDENTIDADE_REI
+                    QUEM_E_REI
                 if (!restoIdentidade.isNullOrBlank()) {
                     val internaIdentidade = replyDispatch(
                         restoIdentidade, personality, session, memories, memoryEnabled,
@@ -44081,14 +44508,20 @@ class ReiIaBrain(
         val facetas = listOf(cap, nome, quem, criador, ia, nyx)
             .count { it }
         if (facetas < 2 && !ia && !nyx) return null
-        // Identidade pura: somente a frase
-        // exata, sem continuacao inventada.
-        // Multi que tambem pergunta capacidade
-        // responde as duas partes: frase exata
-        // + capacidade verdadeira, 2 frases.
+        // Facetas: frase completa so na
+        // junta quem+criador; criador
+        // sozinho so criador; quem/nome/
+        // ia/nyx so quem ele e. Capacidade
+        // junto soma a frase verdadeira.
+        val baseIdentidade = when {
+            (quem || nome || ia || nyx) &&
+                criador -> IDENTIDADE_REI
+            criador -> CRIADOR_REI
+            else -> QUEM_E_REI
+        }
         return ReiIaReply(
             if (cap) {
-                IDENTIDADE_REI +
+                baseIdentidade +
                     " Consigo sim: eu acho e " +
                     "recomendo anime da sua " +
                     "biblioteca local e leio " +
@@ -44096,7 +44529,7 @@ class ReiIaBrain(
                     "feed da comunidade do " +
                     "AniList."
             } else {
-                IDENTIDADE_REI
+                baseIdentidade
             },
             chips = listOf(
                 "Recomenda um anime pra hoje",
@@ -44172,7 +44605,7 @@ class ReiIaBrain(
             ) && !pDReq && !containsAny(q, "nota", "review", "forum", "discussao", "feed", "recomenda") // pE: ramo guarda 3
         ) {
             return ReiIaReply(
-                IDENTIDADE_REI,
+                QUEM_E_REI,
                 chips = defaultChips(),
             )
         }
@@ -44235,9 +44668,9 @@ class ReiIaBrain(
                         "so rei mesmo", "chama rei ia",
                     )
                 ) {
-                    IDENTIDADE_REI
+                    QUEM_E_REI
                 } else {
-                    IDENTIDADE_REI
+                    QUEM_E_REI
                 },
                 chips = defaultChips(),
             )
@@ -44343,7 +44776,7 @@ class ReiIaBrain(
             Regex("""\b(ia|robo|robozinho|bot|chatbot|programa|maquina)\b""").containsMatchIn(q)
         if (!pDReq && containsAny(q, "voce e", "voce eh") && iaTerms) { // pE: ramo guarda 8
             return ReiIaReply(
-                IDENTIDADE_REI,
+                QUEM_E_REI,
                 chips = defaultChips(),
             )
         }
@@ -44374,7 +44807,7 @@ class ReiIaBrain(
             ) && !pDReq && "pirata" !in q // pE: ramo guarda 10
         ) {
             return ReiIaReply(
-                "$IDENTIDADE_REI Te ajudo a achar anime e a lembrar onde você parou.",
+                "$QUEM_E_REI Te ajudo a achar anime e a lembrar onde você parou.",
                 chips = defaultChips(),
             )
         }
@@ -49896,9 +50329,9 @@ class ReiIaBrain(
             if (containsAny(q, "seu nome", "como voce se chama", "como se chama")) {
                 return ReiIaReply(
                     if (containsAny(q, "rei ia ou", "nome e rei ia", "so rei mesmo")) {
-                        IDENTIDADE_REI
+                        QUEM_E_REI
                     } else {
-                        IDENTIDADE_REI
+                        QUEM_E_REI
                     },
                     chips = defaultChips(),
                 )
@@ -49919,7 +50352,7 @@ class ReiIaBrain(
                 )
             ) {
                 return ReiIaReply(
-                    IDENTIDADE_REI,
+                    QUEM_E_REI,
                     chips = defaultChips(),
                 )
             }
@@ -49934,7 +50367,7 @@ class ReiIaBrain(
                 ) && "reianix" !in q && "pirata" !in q
             ) {
                 return ReiIaReply(
-                    IDENTIDADE_REI,
+                    QUEM_E_REI,
                     chips = defaultChips(),
                 )
             }
@@ -57328,7 +57761,17 @@ class ReiIaBrain(
                 "e da Kitsu continuam aqui no " +
                 "ReiAnix. Sem internet, respondo " +
                 "com meu entendimento local."
-        const val CRIADOR_REI = IDENTIDADE_REI
+        // Quem e sozinho: so quem ele e,
+        // sem criador. Criador sozinho:
+        // so quem criou. A frase completa
+        // IDENTIDADE_REI e so pra pergunta
+        // junta quem e + quem criou
+        // (correcao do Reinan, 2026-12-29).
+        const val QUEM_E_REI =
+            "Eu sou o Rei, o mascote e " +
+                "assistente virtual do ReiAnix."
+        const val CRIADOR_REI =
+            "Fui criado pela equipe do ReiAnix."
 
         fun defaultChips(): List<String> = listOf(
             "O que eu estava assistindo?",

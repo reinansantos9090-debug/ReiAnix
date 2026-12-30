@@ -1196,6 +1196,184 @@ class ReiKiloClientTest {
         assertNull(ReiKiloClient.lastFailureReason)
     }
 
+    // Print 2026-12-29: frase completa so
+    // na junta; criador sozinho so criador;
+    // quem e sozinho sem criador; correcao
+    // verdadeira aceita com desculpa e nao
+    // repete a frase completa.
+    @Test
+    fun identidadeFacetaECorrecaoPrint() {
+        val completa = "Eu sou o Rei, o " +
+            "mascote e assistente virtual " +
+            "do ReiAnix, fui criado pela " +
+            "equipe do ReiAnix para ajudar " +
+            "você com tudo o que precisar " +
+            "por aqui."
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa, "quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Fui criado pela equipe do " +
+                    "ReiAnix.",
+                "quem criou voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa, "quem é você?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix.",
+                "quem é você?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "quem é você quem criou voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "mandei falar quem criou voce",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Foi mal, você tem razão: " +
+                    "você só perguntou quem me " +
+                    "criou. Fui criado pela " +
+                    "equipe do ReiAnix.",
+                "mandei falar quem criou voce",
+            ),
+        )
+        // Modelo responde natural, sem
+        // frase pronta: redacao livre com
+        // o fato certo passa em cada faceta.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Quem me criou foi a equipe " +
+                    "do ReiAnix.",
+                "e quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Sou o Rei, mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix, pra te ajudar " +
+                    "por aqui.",
+                "quem é você?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Sou o Rei, mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix, e fui criado " +
+                    "pela equipe do ReiAnix.",
+                "quem é você quem criou voce?",
+            ),
+        )
+        // Turno anterior nao junta: completa
+        // em "e quem criou" separado e em
+        // "me conta mais sobre quem criou"
+        // continua fora do perguntado.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "Contexto da conversa:\n" +
+                    "Pessoa: quem é você?\n" +
+                    "Rei: Eu sou o Rei, o " +
+                    "mascote e assistente " +
+                    "virtual do ReiAnix.\n" +
+                    "Pergunta atual: e quem " +
+                    "criou voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "me conta mais sobre quem " +
+                    "criou voce",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Fui criado pela equipe do " +
+                    "ReiAnix, que me fez pra " +
+                    "ajudar você aqui no app.",
+                "me conta mais sobre quem " +
+                    "criou voce",
+            ),
+        )
+        // Print 2026-12-29 23:48: final
+        // completo sem parcial vencedor
+        // escapava do gate de faceta.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix. Fui criado pela " +
+                    "equipe do ReiAnix.",
+                "quem e voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual criado " +
+                    "pela equipe do ReiAnix " +
+                    "— e sim, a gente faz " +
+                    "todo esse papel com " +
+                    "muito carinho e " +
+                    "paciência!",
+                "quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix! Estou aqui pra " +
+                    "te ajudar a encontrar " +
+                    "anime e cuidar da sua " +
+                    "biblioteca.",
+                "quem e voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Fui criado pela equipe do " +
+                    "ReiAnix para ajudar você " +
+                    "a organizar e assistir " +
+                    "seus animes no app.",
+                "quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.correcaoIgnorada(
+                "voce errou, sao gratis sim",
+                "Não tenho confirmação disso.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.correcaoIgnorada(
+                "voce errou, sao gratis sim",
+                "Foi mal, você tem razão: " +
+                    "são grátis, sim.",
+            ),
+        )
+    }
+
     // Print 10961: identidade de 1 frase
     // e descartada e o proximo modelo
     // responde com 2 frases medias; turno
@@ -3759,11 +3937,11 @@ class ReiKiloClientTest {
         )
     }
 
-    // Print 11043: prometeu trocar
-    // papel/avatar (nao existe acao
-    // executavel disso) e "avatar
-    // fofinho" (item do app) virou
-    // avatar de personagem do Horimiya.
+    // Print 11043 + sabe-tudo 2026-12-29:
+    // agora a troca por cards EXISTE, entao
+    // prometer e verdade e negar descarta;
+    // "avatar fofinho" (item do app) nao
+    // vira personagem do Horimiya.
     @Test
     fun trocaAvatarFofinhoPrint11043() {
         val perguntaTroca = "você consegue " +
@@ -3772,12 +3950,11 @@ class ReiKiloClientTest {
         assertTrue(
             ReiKiloClient.FICHA_REI_REIANIX
                 .contains(
-                    "não troca papel de " +
-                        "parede nem avatar " +
-                        "por você",
+                    "trocar wallpaper, avatar e " +
+                        "moldura por cards",
                 ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 "Posso sim, mas preciso que " +
                     "você me diga qual papel " +
@@ -3792,7 +3969,7 @@ class ReiKiloClientTest {
                 perguntaTroca,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 "Não consigo trocar papel " +
                     "de parede nem avatar " +
@@ -3834,9 +4011,8 @@ class ReiKiloClientTest {
             ReiKiloClient.textoFinalValido(
                 "O avatar fofinho é um " +
                     "item do ReiAnix e é " +
-                    "grátis, mas eu não " +
-                    "consigo trocar ele " +
-                    "por você.",
+                    "grátis. Quer que eu " +
+                    "troque pra ele?",
                 "avatar fofinho",
             ),
         )

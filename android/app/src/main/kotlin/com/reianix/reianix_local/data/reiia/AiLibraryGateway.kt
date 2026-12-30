@@ -393,6 +393,26 @@ interface ReiIaGateway {
     ): AiResult<Boolean> = AiResult.Failure(
         "Nao consegui executar essa acao agora.",
     )
+
+    /** Snapshot dos dados do usuario no app,
+     * so leitura local: nunca sai do aparelho
+     * nem entra em prompt de provedor. */
+    suspend fun dadosUsuario(
+    ): AiResult<ReiSabeTudo.DadosUsuario> =
+        AiResult.Failure(
+            "Nao consegui ler seus dados agora.",
+        )
+
+    /** Marca episodio existente da biblioteca
+     * como assistido e verifica. Episodio que
+     * nao existe nao e inventado. */
+    suspend fun marcarEpisodioAssistido(
+        animeId: Long,
+        episodio: Int,
+        temporada: Int?,
+    ): AiResult<String> = AiResult.Failure(
+        "Nao consegui marcar esse episodio agora.",
+    )
 }
 
 
@@ -609,6 +629,7 @@ class AiLibraryGateway(
     private val deps: ReiAnixAppDependencies,
     private val presentation: () -> ReiAnixLibraryPresentationUiState,
     private val continueWatching: () -> List<ReiAnixContinueWatchingUiModel>,
+    private val context: android.content.Context? = null,
 ) : ReiIaGateway {
     private var kitsuFalhou = false
     // 1) contagens
@@ -1835,6 +1856,260 @@ class AiLibraryGateway(
                 "Nao consegui alterar a Minha " +
                     "Lista agora.",
             )
+        }
+    }
+
+
+    override suspend fun dadosUsuario(
+    ): AiResult<ReiSabeTudo.DadosUsuario> = guard {
+        val ctx = context?.applicationContext
+        val perfil = ctx?.let {
+            com.reianix.reianix_local.data.profile
+                .ReiAnixProfileStore.from(it)
+                .state.value
+        }
+        val wallpaper = ctx?.let {
+            com.reianix.reianix_local.data.profile
+                .ReiAnixWallpaperStore.from(it)
+                .state.value
+        }
+        // Recompensa equipada vence na exibicao:
+        // wallpaper theme, avatar e moldura.
+        val recompensa = ctx?.let {
+            com.reianix.reianix_local.data.collector
+                .ReiAnixCollectorRewardStore.from(it)
+                .state.value
+        }
+        val rows = runCatching {
+            deps.sqliteLibraryRepository
+                .collectorSnapshot()
+        }.getOrDefault(emptyList())
+        val disponiveis = rows.filter {
+            it.missing != true
+        }
+        val concluidos = disponiveis.count { row ->
+            row.watched == true ||
+                ((row.duration ?: 0.0) > 0.0 &&
+                    (row.progress ?: 0.0) >=
+                    (row.duration ?: 0.0) * 0.9)
+        }
+        val tempo = disponiveis.sumOf { row ->
+            val dur = row.duration ?: 0.0
+            val prog = row.progress ?: 0.0
+            when {
+                row.watched == true && dur > 0 ->
+                    dur
+                dur > 0 -> minOf(prog, dur)
+                else -> maxOf(prog, 0.0)
+            }
+        }.toLong()
+        val favs = when (
+            val r = deps.personalListService.list()
+        ) {
+            is com.reianix.reianix_local.data.sqlite
+                .ReiAnixPersonalListService
+                .Result.Success -> r.value
+            else -> emptyList()
+        }
+        val favoritos = favs.mapNotNull {
+            anime(it.animeId)?.title
+        }
+        val colecoes = runCatching {
+            deps.personalCollectionsRepository
+                .load()
+        }.getOrDefault(emptyList())
+            .map { it.name to it.animeIds.size }
+        val cenas = ctx?.let {
+            runCatching {
+                com.reianix.reianix_local.player
+                    .PlayerLocalMetadataStore(it)
+                    .favoriteScenes()
+            }.getOrDefault(emptyList())
+        }.orEmpty().map { cena ->
+            listOf(
+                cena.note.animeTitle,
+                cena.note.episodeLabel,
+            ).filter { it.isNotBlank() }
+                .joinToString(" · ")
+                .ifBlank { "Cena salva" }
+        }
+        // Acompanhamento: status salvos nas
+        // preferencias, titulo real da biblioteca.
+        val prefs = runCatching {
+            deps.sqliteSettingsRepository
+                .allPreferences()
+        }.getOrDefault(emptyMap())
+        val porStatus = linkedMapOf<
+            String, MutableList<String>>()
+        for ((chave, valor) in prefs) {
+            val prefixo =
+                "reianix.personal.status."
+            if (!chave.startsWith(prefixo)) {
+                continue
+            }
+            val animeId = chave
+                .removePrefix(prefixo)
+                .toLongOrNull() ?: continue
+            val status = com.reianix.reianix_local
+                .data.personal.ReiAnixWatchStatus
+                .entries.firstOrNull {
+                    it.name == valor
+                } ?: continue
+            val titulo = anime(animeId)?.title
+                ?: continue
+            porStatus.getOrPut(status.label) {
+                mutableListOf()
+            }.add(titulo)
+        }
+        val journey = runCatching {
+            deps.collectorJourneyService
+                .loadJourney()
+        }.getOrNull()
+        val historico = rows
+            .filter { (it.lastPlayedAt ?: 0.0) > 0 }
+            .sortedByDescending {
+                it.lastPlayedAt ?: 0.0
+            }
+            .distinctBy { it.animeId }
+            .take(10)
+            .mapNotNull { row ->
+                row.animeTitle?.takeIf {
+                    it.isNotBlank()
+                }
+            }
+        val continuar = continueWatching()
+            .take(10).map { it.animeTitle }
+        val p = presentation()
+        val biblioteca = runCatching {
+            when (
+                val r = deps.libraryQueryService
+                    .animePage(10, 0)
+            ) {
+                is ReiAnixLibraryQueryResult
+                    .Success -> r.value.items
+                    .map { it.title }
+                else -> emptyList()
+            }
+        }.getOrDefault(emptyList())
+        AiResult.Ok(
+            ReiSabeTudo.DadosUsuario(
+                nome = perfil?.name.orEmpty(),
+                bio = perfil?.bio.orEmpty(),
+                avatarNome = ReiSabeTudo
+                    .nomeAvatar(
+                        recompensa?.avatar
+                            ?.takeIf { it.isNotBlank() }
+                            ?: perfil?.avatar,
+                    ),
+                fotoPropria = perfil?.photo != null,
+                molduraNome = ReiSabeTudo
+                    .nomeMoldura(
+                        recompensa?.frame
+                            ?.takeIf { it.isNotBlank() }
+                            ?: perfil?.frame,
+                    ),
+                wallpaperNome = ReiSabeTudo
+                    .nomeWallpaper(
+                        recompensa?.theme
+                            ?.takeIf { it.isNotBlank() }
+                            ?: wallpaper?.presetId,
+                    ),
+                wallpaperAplicado =
+                    !recompensa?.theme.isNullOrBlank() ||
+                        wallpaper?.imageName != null,
+                animes = p.animeCount,
+                episodiosDisponiveis =
+                    p.availableEpisodeCount,
+                episodiosConcluidos = concluidos,
+                tempoAssistidoSegundos = tempo,
+                favoritos = favoritos,
+                colecoes = colecoes,
+                cenas = cenas,
+                acompanhamento = porStatus,
+                nivel = journey?.level ?: 0,
+                xp = journey?.xp ?: 0,
+                conquistasDesbloqueadas =
+                    journey?.achievementsUnlocked
+                        ?: 0,
+                conquistasTotal =
+                    journey?.achievementsTotal ?: 0,
+                historico = historico,
+                continuar = continuar,
+                biblioteca = biblioteca,
+                idiomaTag = ctx?.let {
+                    runCatching {
+                        com.reianix.reianix_local
+                            .ui.settings
+                            .ReiAnixAppLocales
+                            .selected(it)
+                    }.getOrNull()
+                },
+                reiOnlineLigado = ctx?.let {
+                    ReiOnlineConsent.podeEnviar(it)
+                } ?: false,
+            ),
+        )
+    }
+
+    override suspend fun marcarEpisodioAssistido(
+        animeId: Long,
+        episodio: Int,
+        temporada: Int?,
+    ): AiResult<String> = guard {
+        if (animeId <= 0L || episodio <= 0) {
+            return@guard AiResult.Failure(
+                "Esse episodio nao esta na sua " +
+                    "biblioteca local.",
+            )
+        }
+        val episodios = when (
+            val r = deps.libraryQueryService
+                .episodesForAnime(animeId)
+        ) {
+            is ReiAnixLibraryQueryResult.Success ->
+                r.value
+            else -> return@guard AiResult.Failure(
+                "Nao consegui ler os episodios " +
+                    "desse anime agora.",
+            )
+        }
+        val candidatos = episodios.filter { ep ->
+            ep.missing != true &&
+                ep.number?.toInt() == episodio &&
+                (temporada == null ||
+                    ep.season == temporada)
+        }
+        when {
+            candidatos.isEmpty() ->
+                AiResult.Failure(
+                    "O episodio $episodio nao " +
+                        "esta na sua biblioteca " +
+                        "pra esse anime.",
+                )
+            candidatos.size > 1 ->
+                AiResult.Failure(
+                    "Esse episodio existe em mais " +
+                        "de uma temporada: me fala " +
+                        "a temporada que eu marco.",
+                )
+            else -> {
+                val ep = candidatos.single()
+                val progresso = deps
+                    .consumptionService
+                    .setWatched(ep.id, true)
+                if (progresso.isCompleted) {
+                    AiResult.Ok(
+                        "Episodio $episodio marcado " +
+                            "como assistido.",
+                    )
+                } else {
+                    AiResult.Failure(
+                        "Executei, mas nao consegui " +
+                            "confirmar o episodio " +
+                            "como assistido.",
+                    )
+                }
+            }
         }
     }
 
