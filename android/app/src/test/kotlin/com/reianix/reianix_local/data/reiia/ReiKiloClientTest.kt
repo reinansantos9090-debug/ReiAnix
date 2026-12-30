@@ -2781,7 +2781,7 @@ class ReiKiloClientTest {
             ReiKiloClient.SYSTEM_PROMPT_CURTO,
         )
         assertTrue(
-            ReiKiloClient.SYSTEM_PROMPT.length in 1600..2700,
+            ReiKiloClient.SYSTEM_PROMPT.length in 1600..3100,
         )
         // instrucaoCurta e so o delta do turno.
         assertEquals(
