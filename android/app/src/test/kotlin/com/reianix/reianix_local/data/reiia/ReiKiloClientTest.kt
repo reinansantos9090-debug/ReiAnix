@@ -129,7 +129,7 @@ class ReiKiloClientTest {
         assertTrue(prompt.contains("Rei, ReiAnix e Reinan nunca em negrito"))
         assertTrue(prompt.contains("sem mostrar raciocínio, planejamento"))
         assertFalse(prompt.contains("Markdown suportado"))
-        assertTrue(prompt.contains("geralmente 2 frases médias"))
+        assertTrue(prompt.contains("geralmente 2 a 3 frases médias"))
         assertTrue(prompt.contains("Opinião: veredito na primeira frase"))
         assertFalse(prompt.contains("se você gosta de..."))
         assertTrue(prompt.contains("Negativo factual"))
@@ -137,7 +137,7 @@ class ReiKiloClientTest {
         assertFalse(prompt.contains("Que tal X, Y e Z"))
         assertTrue(prompt.contains("cumprindo restrições"))
         assertTrue(prompt.contains("sem repetir card mostrado"))
-        assertTrue(prompt.contains("correção leve, sem bronca"))
+        assertTrue(prompt.contains("desculpa leve"))
     }
 
     @Test
