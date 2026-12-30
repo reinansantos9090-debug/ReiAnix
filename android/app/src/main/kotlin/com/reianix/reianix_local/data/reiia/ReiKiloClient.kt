@@ -89,6 +89,8 @@ object ReiKiloClient {
     val CLOUDFLARE_MODELS: List<String> = listOf(
         "@cf/meta/llama-3.1-8b-instruct-fast",
         "@cf/meta/llama-4-scout-17b-16e-instruct",
+        // Gemma 4 via chave no Worker
+        "gemma-4",
     )
 
     /**
@@ -260,6 +262,11 @@ object ReiKiloClient {
                     PROVEDOR_CLOUDFLARE,
                     ENDPOINT_CLOUDFLARE,
                     CLOUDFLARE_MODELS[1], 13_200L,
+                ),
+                Candidato(
+                    PROVEDOR_CLOUDFLARE,
+                    ENDPOINT_CLOUDFLARE,
+                    CLOUDFLARE_MODELS[2], 14_400L,
                 ),
             )
         } else {
