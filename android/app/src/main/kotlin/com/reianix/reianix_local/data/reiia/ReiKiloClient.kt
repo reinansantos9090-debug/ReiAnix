@@ -79,6 +79,17 @@ object ReiKiloClient {
     const val PROVEDOR_KILO = "Kilo"
     const val PROVEDOR_BLOCKRUN = "BlockRun"
     const val PROVEDOR_OVH = "OVHcloud"
+    const val ENDPOINT_CLOUDFLARE =
+        "https://rei-proxy.reinansantos9090" +
+            ".workers.dev/"
+    const val PROVEDOR_CLOUDFLARE = "Cloudflare"
+    // Workers AI modelo pequeno via Worker
+    // rei-proxy (2026-12-30): cota diaria
+    // compartilhada, reserva atras da corrida.
+    val CLOUDFLARE_MODELS: List<String> = listOf(
+        "@cf/meta/llama-3.1-8b-instruct-fast",
+        "@cf/meta/llama-4-scout-17b-16e-instruct",
+    )
 
     /**
      * Rotacao de modelos gratis testados em pt-BR,
@@ -138,6 +149,9 @@ object ReiKiloClient {
             PROVEDOR_OVH ->
                 c.endpoint == ENDPOINT_OVH &&
                     c.model in OVH_MODELS
+            PROVEDOR_CLOUDFLARE ->
+                c.endpoint == ENDPOINT_CLOUDFLARE &&
+                    c.model in CLOUDFLARE_MODELS
             else -> false
         }
 
@@ -237,6 +251,16 @@ object ReiKiloClient {
                 ovhReserva(1, 8_400L),
                 ovhReserva(2, 9_600L),
                 block(BLOCKRUN_MODELS[2], 10_800L),
+                Candidato(
+                    PROVEDOR_CLOUDFLARE,
+                    ENDPOINT_CLOUDFLARE,
+                    CLOUDFLARE_MODELS[0], 12_000L,
+                ),
+                Candidato(
+                    PROVEDOR_CLOUDFLARE,
+                    ENDPOINT_CLOUDFLARE,
+                    CLOUDFLARE_MODELS[1], 13_200L,
+                ),
             )
         } else {
             listOf(
