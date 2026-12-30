@@ -2563,8 +2563,6 @@ object ReiKiloClient {
                         )
                     }
                     when {
-                            acelerarProximo()
-                        }
                         !t.texto.isNullOrBlank() &&
                             t.completo &&
                             textoFinalValido(
