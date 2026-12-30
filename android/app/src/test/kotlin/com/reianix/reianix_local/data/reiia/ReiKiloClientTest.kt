@@ -408,11 +408,12 @@ class ReiKiloClientTest {
                     ),
                 ),
         )
-        assertTrue(
-            cabem.all {
-                it.delayMs <
-                    ReiKiloClient.FIRST_RACE_MS
-            },
+        // Sem compressao: reserva tardia
+        // mantem o delay e nao queima cota
+        // lancando junto com a frente.
+        assertEquals(
+            c.map { it.delayMs },
+            cabem.map { it.delayMs },
         )
         assertTrue(
             c.all {
@@ -1374,6 +1375,40 @@ class ReiKiloClientTest {
         )
     }
 
+    // Print 2026-12-30: Witch respondeu,
+    // "e horimiya?" caiu em nao consegui.
+    // Continuacao herda o sentido da
+    // pergunta anterior.
+    @Test
+    fun continuacaoHerdaSentidoOpiniao() {
+        val prompt = "Contexto da conversa:\n" +
+            "Pessoa: Witch Hat Atelier e " +
+            "bom mesmo ou e ruim?\n" +
+            "Rei: E muito bom.\n" +
+            "Pergunta atual: e horimiya?"
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                prompt,
+                "E bom, sim. Horimiya traz " +
+                    "um romance escolar leve.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.opiniaoSemVeredito(
+                prompt,
+                "Horimiya e um romance " +
+                    "escolar sobre dois alunos.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.opiniaoSemVeredito(
+                prompt,
+                "E bom, sim. Horimiya traz " +
+                    "um romance escolar leve.",
+            ),
+        )
+    }
+
     // Print 10961: identidade de 1 frase
     // e descartada e o proximo modelo
     // responde com 2 frases medias; turno
@@ -2230,18 +2265,17 @@ class ReiKiloClientTest {
             retry = false, ovhIndice = 0,
         )
         assertEquals(12, c.size)
-        assertTrue(
-            ReiKiloClient.candidatosQueCabem(
-                c, budgetMs = 8_000L,
-            ).all { it.delayMs < 8_000L },
-        )
-        // Reserva livre nao e descartada pelo
-        // delay: escalonamento encolhe e os
-        // 12 largam dentro do orcamento.
+        // Reserva nao e descartada, mas o
+        // escalonamento nao encolhe: lancar
+        // os 12 em poucos segundos queimava
+        // a cota dos turnos seguintes.
         val cabem = ReiKiloClient
             .candidatosQueCabem(c, budgetMs = 2_000L)
         assertEquals(12, cabem.size)
-        assertTrue(cabem.all { it.delayMs < 2_000L })
+        assertEquals(
+            c.map { it.delayMs },
+            cabem.map { it.delayMs },
+        )
         assertTrue(
             ReiKiloClient.candidatosQueCabem(
                 c, budgetMs = 0L,
