@@ -1315,6 +1315,50 @@ class ReiKiloClientTest {
                     "criou voce",
             ),
         )
+        // Print 2026-12-29 23:48: final
+        // completo sem parcial vencedor
+        // escapava do gate de faceta.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix. Fui criado pela " +
+                    "equipe do ReiAnix.",
+                "quem e voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual criado " +
+                    "pela equipe do ReiAnix " +
+                    "— e sim, a gente faz " +
+                    "todo esse papel com " +
+                    "muito carinho e " +
+                    "paciência!",
+                "quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Eu sou o Rei, o mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix! Estou aqui pra " +
+                    "te ajudar a encontrar " +
+                    "anime e cuidar da sua " +
+                    "biblioteca.",
+                "quem e voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Fui criado pela equipe do " +
+                    "ReiAnix para ajudar você " +
+                    "a organizar e assistir " +
+                    "seus animes no app.",
+                "quem criou voce?",
+            ),
+        )
         assertTrue(
             ReiKiloClient.correcaoIgnorada(
                 "voce errou, sao gratis sim",
