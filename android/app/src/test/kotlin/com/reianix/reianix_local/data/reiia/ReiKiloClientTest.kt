@@ -408,11 +408,12 @@ class ReiKiloClientTest {
                     ),
                 ),
         )
-        assertTrue(
-            cabem.all {
-                it.delayMs <
-                    ReiKiloClient.FIRST_RACE_MS
-            },
+        // Sem compressao: reserva tardia
+        // mantem o delay e nao queima cota
+        // lancando junto com a frente.
+        assertEquals(
+            c.map { it.delayMs },
+            cabem.map { it.delayMs },
         )
         assertTrue(
             c.all {
@@ -1370,6 +1371,40 @@ class ReiKiloClientTest {
                 "voce errou, sao gratis sim",
                 "Foi mal, você tem razão: " +
                     "são grátis, sim.",
+            ),
+        )
+    }
+
+    // Print 2026-12-30: Witch respondeu,
+    // "e horimiya?" caiu em nao consegui.
+    // Continuacao herda o sentido da
+    // pergunta anterior.
+    @Test
+    fun continuacaoHerdaSentidoOpiniao() {
+        val prompt = "Contexto da conversa:\n" +
+            "Pessoa: Witch Hat Atelier e " +
+            "bom mesmo ou e ruim?\n" +
+            "Rei: E muito bom.\n" +
+            "Pergunta atual: e horimiya?"
+        assertFalse(
+            ReiKiloClient.aberturaForaDoSentido(
+                prompt,
+                "E bom, sim. Horimiya traz " +
+                    "um romance escolar leve.",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.opiniaoSemVeredito(
+                prompt,
+                "Horimiya e um romance " +
+                    "escolar sobre dois alunos.",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.opiniaoSemVeredito(
+                prompt,
+                "E bom, sim. Horimiya traz " +
+                    "um romance escolar leve.",
             ),
         )
     }
