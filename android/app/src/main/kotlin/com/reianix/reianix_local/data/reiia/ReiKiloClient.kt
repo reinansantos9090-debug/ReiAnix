@@ -4650,12 +4650,7 @@ object ReiKiloClient {
             .split(Regex("[^a-z0-9]+"))
             .lastOrNull { it.isNotBlank() }
             .orEmpty()
-        return ultima in setOf(
-            "e", "de", "do", "da", "dos", "das",
-            "com", "para", "pra", "que", "o", "a",
-            "os", "as", "um", "uma", "em", "no",
-            "na", "se", "mas", "ou", "como",
-        ) || t.endsWith(",")
+        return true
     }
 
     /** Print Black Clover 2026-12-30:
