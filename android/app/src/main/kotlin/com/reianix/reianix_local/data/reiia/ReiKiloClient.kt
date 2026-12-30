@@ -3744,7 +3744,9 @@ object ReiKiloClient {
                     "opa, pessoal|" +
                     "should be bold|" +
                     "the question:|" +
-                    "so we answer)",
+                    "so we answer|" +
+                    "ele foi criado por|" +
+                    "o rei foi criado)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
