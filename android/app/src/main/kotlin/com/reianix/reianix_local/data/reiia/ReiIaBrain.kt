@@ -36682,11 +36682,9 @@ class ReiIaBrain(
     private fun tituloCaixinhaPt(
         title: String,
         translated: Boolean,
-    ): String = if (tituloTopicoPtExibivel(title, translated)) {
-        pAWCleanMarkup(title)
-    } else {
-        "Tópico no fórum do AniList"
-    }
+    ): String = pAWCleanMarkup(title)
+        .takeIf { it.isNotBlank() }
+        ?: "Tópico no fórum do AniList"
 
     // frente3 pt-BR: titulo de topico em lista pt nunca sai
     // cru em ingles nem rotulado; sem traducao, descricao
