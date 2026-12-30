@@ -238,11 +238,7 @@ class ReiIaBrain(
                 if (parcial.isNotBlank() &&
                     ReiKiloClient.textoFinalValido(
                         parcial, rawQuestion,
-                    ) &&
-                    !ReiKiloClient
-                        .aberturaForaDoSentido(
-                            rawQuestion, parcial,
-                        )
+                    )
                 ) {
                     if (parcial.length >=
                         ultimoParcialTurno.length
