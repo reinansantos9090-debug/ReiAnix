@@ -41232,7 +41232,31 @@ class ReiIaBrain(
                     context = communityContext(ctx, kind, result.value.card, episode, 0),
                 )
                 else -> {
-                    val pool = if (episode != null || ultimo) episodeThreads else all
+                    // Temporada pedida: topico que
+                    // fala dela vem primeiro; sem
+                    // nenhum, intro honesta sem
+                    // fingir que e da temporada.
+                    val temporadaNum = listOf(
+                        "primeira" to 1, "segunda" to 2,
+                        "terceira" to 3, "quarta" to 4,
+                        "quinta" to 5, "sexta" to 6,
+                    ).firstOrNull {
+                        it.first + " temporada" in criterio
+                    }?.second
+                    val basePool = if (episode != null || ultimo) episodeThreads else all
+                    val daTemporada = if (temporadaNum == null) emptyList() else basePool.filter { thread ->
+                        val t = AiLibraryGateway.normalize(thread.title)
+                        listOf(
+                            "season $temporadaNum",
+                            "${temporadaNum}nd season",
+                            "${temporadaNum}rd season",
+                            "${temporadaNum}th season",
+                            "temporada $temporadaNum",
+                            "s$temporadaNum ",
+                        ).any { it in t }
+                    }
+                    val pool = daTemporada +
+                        basePool.filter { it !in daTemporada }
                     // frente3 pt-BR: titulo em ingles
                     // nao some nem sai cru: bullet
                     // generico pt + caixinha pelo id.
@@ -41273,6 +41297,11 @@ class ReiIaBrain(
                                 "Achei a discussão do episódio $episode no fórum da " +
                                     "comunidade do AniList — cuidado com spoiler, tá?"
                             isMoreBatch -> "Mais tópicos no fórum:"
+                            temporadaNum != null && daTemporada.isEmpty() ->
+                                "Não achei tópico só da temporada pedida de $name; " +
+                                    "os mais recentes da série no fórum são estes:"
+                            temporadaNum != null ->
+                                "Olha o que o pessoal tá comentando da temporada pedida de $name no fórum:"
                             else -> "Olha o que o pessoal da comunidade do AniList tá comentando no fórum:"
                         }
                         // fix9 C10: dicotomia de opiniao
