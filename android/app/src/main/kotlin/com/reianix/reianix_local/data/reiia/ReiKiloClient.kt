@@ -4716,7 +4716,7 @@ object ReiKiloClient {
                 "comunidade" in qComunidade) &&
             ("falando" in qComunidade ||
                 "fala" in qComunidade) &&
-            limpo.length > 500
+            limpo.length > 320
         ) return false
         if (capacidadeFalsaReiAnix(
                 pergunta, limpo,
