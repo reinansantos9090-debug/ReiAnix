@@ -38587,7 +38587,7 @@ class ReiIaBrain(
             // "a galera ta hypando o arco novo ou ta flopando feio?"
             // (treinopro-r4b#3), nao kind geral pelo hype.
             hasForum = hasForumEn || Regex(
-                """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao) )?""" +
+                """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao|anda|andam|vem) )?""" +
                     // p20: hasForum coletivo passado — o patch do p19
                     // foi pulado (marcador ja existia no regex coletivo),
                     // entao curtiu/recomenda nunca viravam forum (r5a).
@@ -38597,7 +38597,7 @@ class ReiIaBrain(
                 "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
                 "falam a respeito", "oque falam", "o que dizem",
                 "dizem a respeito", "comentam a respeito",
-                "oque o pessoal fala", "oque a galera fala",
+                "oque o pessoal fala", "oque a galera fala", "pessoal anda falando", "oque o pessoal anda falando", "o que o pessoal anda falando",
                 "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
                 "reclamando de que", "falou do final",
                 // p05: sentimento com sujeito coletivo em qualquer conjugacao

@@ -3668,7 +3668,12 @@ object ReiKiloClient {
                     "ferramenta|nao da pra " +
                     "identificar especificamente|" +
                     "não dá pra identificar " +
-                    "especificamente)",
+                    "especificamente|" +
+                    "pode dar uma olhada nas " +
+                    "discussoes|olhada nas " +
+                    "discussoes e reviews|" +
+                    "a nota que vemos|" +
+                    "pode nao refletir so)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
