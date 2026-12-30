@@ -3730,7 +3730,13 @@ object ReiKiloClient {
                     "eu entendo que voce quer saber|" +
                     "eu entendo que você quer saber|" +
                     "a ferramenta so|" +
-                    "a ferramenta só)",
+                    "a ferramenta só|" +
+                    "eu sei que voce quer saber|" +
+                    "eu sei que você quer saber|" +
+                    "vamos dar uma olhada|" +
+                    "eu tenho acesso a|" +
+                    "vamos ver o que esta acontecendo|" +
+                    "vamos ver o que está acontecendo)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
