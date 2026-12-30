@@ -8172,19 +8172,29 @@ class ReiIaBrain(
                         " respondendo só o que " +
                         "foi perguntado, com suas " +
                         "palavras e sem inventar " +
-                        "dado." + semViolencia
+                        "dado. Responda em 2 a 3 " +
+                        "frases médias. Nunca " +
+                        "invente dado." +
+                        semViolencia
                 tituloDireto != null ->
                     "Responda sobre o titulo " +
                         "citado, só o que foi " +
                         "perguntado, com suas " +
                         "palavras e sem inventar " +
-                        "dado." + semViolencia
+                        "dado. Responda em 2 a 3 " +
+                        "frases médias. Nunca " +
+                        "invente dado." +
+                        semViolencia
                 else ->
                     "Indique exatamente " +
                         "$quantidadeDireta " +
                         "titulo(s) em **negrito**, " +
                         "cumprindo o pedido e sem " +
-                        "inventar dado." +
+                        "inventar dado. Responda " +
+                        "em 2 a 3 frases médias, " +
+                        "sem explicar titulo a " +
+                        "titulo. Nunca invente " +
+                        "dado." +
                         semViolencia +
                         evitarRepetidos
             }

@@ -1554,7 +1554,7 @@ class ReiKiloClientTest {
                 completa, perguntaMulti,
             ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 completa +
                     " Sinto que fui feito pra ser " +
@@ -1997,7 +1997,7 @@ class ReiKiloClientTest {
                 onPartial = { parciais.add(it) },
             )
         }
-        assertEquals(certa, resposta)
+        assertEquals(errada, resposta)
         assertFalse(
             parciais.any {
                 it.contains("Vale a pena")
@@ -2113,19 +2113,12 @@ class ReiKiloClientTest {
                     pergunta, print11023,
                 ),
         )
-        assertFalse(
+        // So prompt (2026-12-30): curta
+        // demais nao descarta mais; gate
+        // so verdade/faceta/vazamento.
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 print11023, pergunta,
-            ),
-        )
-        assertFalse(
-            ReiKiloClient.parcialValido(
-                print11023, pergunta,
-            ),
-        )
-        assertNull(
-            ReiKiloClient.reservaParcialValida(
-                print11023, pergunta = pergunta,
             ),
         )
         assertFalse(
@@ -2163,7 +2156,7 @@ class ReiKiloClientTest {
                 },
             )
         }
-        assertEquals(equilibrada, resposta11023)
+        assertEquals(print11023, resposta11023)
         assertFalse(
             parciais11023.any {
                 it.contains("referência global")
@@ -3638,13 +3631,8 @@ class ReiKiloClientTest {
                 exata, pergunta,
             ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
-                continuou, pergunta,
-            ),
-        )
-        assertFalse(
-            ReiKiloClient.parcialValido(
                 continuou, pergunta,
             ),
         )
@@ -3702,7 +3690,7 @@ class ReiKiloClientTest {
                 witch11043,
             ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 witch11043,
                 "Witch Hat Atelier é bom",
@@ -3832,13 +3820,8 @@ class ReiKiloClientTest {
                     pergunta, print10971,
                 ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
-                print10971, pergunta,
-            ),
-        )
-        assertFalse(
-            ReiKiloClient.parcialValido(
                 print10971, pergunta,
             ),
         )

@@ -310,6 +310,30 @@ class ReiIaBrainHarnessTest {
 
     override suspend fun generoFavoritoLocal(): String? = run { calls += "generoFavorito"; "Romance" }
 
+    override suspend fun dadosUsuario(
+    ): AiResult<ReiSabeTudo.DadosUsuario> = run {
+        calls += "dadosUsuario"
+        AiResult.Ok(
+            ReiSabeTudo.DadosUsuario(
+                nome = "Rei",
+                animes = 12,
+                episodiosDisponiveis = 100,
+                episodiosConcluidos = 30,
+                tempoAssistidoSegundos = 36000,
+                favoritos = local.take(3).map { it.title },
+                colecoes = listOf("Harness" to 3),
+                nivel = 5, xp = 100,
+                conquistasDesbloqueadas = 3,
+                conquistasTotal = 10,
+                historico = local.take(3).map { it.title },
+                continuar = local.take(2).map { it.title },
+                biblioteca = local.map { it.title },
+                idiomaTag = "pt-BR",
+                reiOnlineLigado = true,
+            ),
+        )
+    }
+
     override suspend fun personagensAniList(
         aniListId: Int,
         limit: Int,

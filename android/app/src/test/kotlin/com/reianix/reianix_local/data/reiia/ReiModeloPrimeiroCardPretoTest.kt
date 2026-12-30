@@ -139,7 +139,7 @@ class ReiModeloPrimeiroCardPretoTest {
             "tamanho curto controlado: " +
                 prompts.single(),
             prompts.single()
-                .contains("2 frases médias"),
+                .contains("2 a 3 frases médias"),
         )
         assertEquals(
             listOf("Horimiya", "Fruits Basket"),
