@@ -381,7 +381,7 @@ object ReiSabeTudo {
                 "favorito",
             )
         ) return null
-        val categoria = when {
+        return when {
             tem(
                 q, "tira", "tirar", "remove",
                 "remover", "exclui", "excluir",
@@ -518,7 +518,7 @@ object ReiSabeTudo {
                 "esta na minha biblioteca",
             )
         ) return null
-        return when {
+        val categoria = when {
             tem(
                 q, "meu nome", "minha bio",
                 "meu avatar", "minha moldura",

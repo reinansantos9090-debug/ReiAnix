@@ -41242,7 +41242,10 @@ class ReiIaBrain(
                         "quinta" to 5, "sexta" to 6,
                     ).firstOrNull {
                         it.first + " temporada" in criterio
-                    }?.second
+                    }?.second ?: Regex(
+                        "season (\\d{1,2})",
+                    ).find(criterio)?.groupValues
+                        ?.get(1)?.toIntOrNull()
                     val basePool = if (episode != null || ultimo) episodeThreads else all
                     val daTemporada = if (temporadaNum == null) emptyList() else basePool.filter { thread ->
                         val t = AiLibraryGateway.normalize(thread.title)
@@ -42117,7 +42120,36 @@ class ReiIaBrain(
         }
     }
 
-    private fun extractCommunityTitle(q: String, kind: String): String? {
+
+    // Traducao geral de temporada pra busca
+    // (ideia do Rei): nas fontes o nome e
+    // Season, entao primeira/segunda
+    // temporada, temporada N, tN, sN e
+    // temp N viram "season N" na pesquisa,
+    // pra qualquer anime.
+    private fun traduzTemporadaBusca(q: String): String {
+        var r = q
+        val ordinais = listOf(
+            "primeira" to 1, "segunda" to 2,
+            "terceira" to 3, "quarta" to 4,
+            "quinta" to 5, "sexta" to 6,
+            "setima" to 7, "oitava" to 8,
+            "nona" to 9, "decima" to 10,
+        )
+        for ((nome, n) in ordinais) {
+            r = r.replace(
+                Regex("\\b$nome temporada\\b"),
+                "season $n",
+            )
+        }
+        r = r.replace(
+            Regex("\\b(?:temporada|temp|t|s)\\s*(\\d{1,2})\\b"),
+        ) { "season " + it.groupValues[1] }
+        return r
+    }
+
+    private fun extractCommunityTitle(q0: String, kind: String): String? {
+        val q = traduzTemporadaBusca(q0)
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
@@ -42187,7 +42219,8 @@ class ReiIaBrain(
      * maior sequência contígua que sobra. Sem título na frase o residual é
      * vazio e o contexto continua mandando ("e as reviews?").
      */
-    private fun extractTitleResidual(q: String): String? {
+    private fun extractTitleResidual(q0: String): String? {
+        val q = traduzTemporadaBusca(q0)
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
         val mask = setOf(
             // p19: residuo sugestao curtiu — substantivo de pedido,
