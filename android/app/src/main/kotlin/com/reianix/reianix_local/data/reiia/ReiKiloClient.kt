@@ -3741,7 +3741,10 @@ object ReiKiloClient {
                     "não consigo pegar|" +
                     "pelo que eu lembro|" +
                     "dar uma conferida|" +
-                    "opa, pessoal)",
+                    "opa, pessoal|" +
+                    "should be bold|" +
+                    "the question:|" +
+                    "so we answer)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
