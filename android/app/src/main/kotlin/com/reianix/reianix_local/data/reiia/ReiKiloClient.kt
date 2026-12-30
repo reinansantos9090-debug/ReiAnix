@@ -308,7 +308,12 @@ object ReiKiloClient {
     fun duracaoCooldownMs(tipo: TipoFalha): Long? =
         when (tipo) {
             TipoFalha.CANCELADO,
-            TipoFalha.SEM_CANDIDATO -> null
+            TipoFalha.SEM_CANDIDATO,
+            // Gate descartou a fala, nao e limite
+            // do provedor: tentados/contaminados
+            // ja excluem no turno; pausar entre
+            // turnos so queimava a fila seguinte.
+            TipoFalha.INVALIDA -> null
             // 30min só no modelo que deu 402:
             // nunca vira pagamento e irmao do
             // mesmo provedor segue livre.
@@ -324,7 +329,6 @@ object ReiKiloClient {
             TipoFalha.VAZIO,
             TipoFalha.ERRO_CORPO,
             TipoFalha.TRUNCADO,
-            TipoFalha.INVALIDA,
             TipoFalha.NAO_TEXTUAL -> 15_000L
         }
 
@@ -523,32 +527,17 @@ object ReiKiloClient {
         budgetMs: Long,
     ): List<Candidato> {
         if (budgetMs <= 0L) return emptyList()
-        // Reserva livre nunca e descartada
-        // pelo delay: o escalonamento encolhe
-        // pra caber na primeira metade do
-        // orcamento, todo livre larga com
-        // janela real de resposta.
-        val comDelay = candidatos.count {
-            it.delayMs > 0L
-        }
-        if (comDelay == 0) return candidatos
-        val passo = minOf(
-            700L,
-            (budgetMs / 2) / comDelay,
-        ).coerceAtLeast(0L)
-        var rank = 0
-        return candidatos.map { c ->
-            if (c.delayMs == 0L) {
-                c
-            } else {
-                rank++
-                c.copy(
-                    delayMs = minOf(
-                        c.delayMs, rank * passo,
-                    ),
-                )
-            }
-        }
+        // Sem compressao de delays: encolher o
+        // escalonamento pra caber no orcamento
+        // lancava os 12 modelos em ~3s no retry
+        // e queimava a cota gratuita dos turnos
+        // seguintes (print 2026-12-30: identidade
+        // e Witch responderam, "e horimiya?"
+        // caiu em nao consegui). Frente larga
+        // igual; reserva larga no delay dela ou
+        // na falha da frente; quem nao largou
+        // volta na proxima volta do retry.
+        return candidatos
     }
 
     /** Vencedor de streaming travado: sem progresso
@@ -1891,21 +1880,6 @@ object ReiKiloClient {
                 if (final != null || vencedorMorreu) {
                     break
                 }
-                // Hedge so sem vencedor: com
-                // vencedor escrevendo, largar
-                // reserva a cada ciclo queimava
-                // cota/cooldown de todos e o
-                // turno seguinte ficava sem
-                // modelo (print 10961).
-                if (vencedor == null &&
-                    System.currentTimeMillis() >=
-                    proximoHedgeMs
-                ) {
-                    acelerarProximo()
-                    proximoHedgeMs =
-                        System.currentTimeMillis() +
-                        HEDGE_MS
-                }
                 val proximoDelay = candidatos
                     .indices.firstOrNull {
                         !iniciados[it].get()
@@ -2660,14 +2634,6 @@ object ReiKiloClient {
                                 "${t.provedor}: " +
                                     t.motivo
                     }
-                }
-                if (System.currentTimeMillis() >=
-                    proximoHedgeMs
-                ) {
-                    acelerarProximo()
-                    proximoHedgeMs =
-                        System.currentTimeMillis() +
-                        HEDGE_MS
                 }
                 val proximoDelay = candidatos
                     .indices.firstOrNull {
@@ -4698,12 +4664,7 @@ object ReiKiloClient {
         pergunta: String?,
         texto: String?,
     ): Boolean {
-        val q = ReiRespostaCurta.norm(
-            pergunta?.let {
-                ReiRespostaCurta
-                    .perguntaCruaDoPrompt(it)
-            }.orEmpty(),
-        )
+        val q = sentidoDaPergunta(pergunta)
         if (q.isBlank()) return false
         if (ReiRespostaCurta
                 .segmentarTodas(q).size >= 2
@@ -5001,6 +4962,54 @@ object ReiKiloClient {
         return false
     }
 
+    // Continuacao curta herda o sentido da
+    // ultima pergunta da pessoa no contexto:
+    // "Witch e bom?" -> "e horimiya?" pede
+    // opiniao igual. Sem herdar, "E bom, sim"
+    // virava reserva, nenhum modelo vencia,
+    // todos largavam queimando cota e o
+    // deadline externo cortava antes da
+    // reserva sair (print 2026-12-30).
+    private fun sentidoDaPergunta(
+        pergunta: String?,
+    ): String {
+        val crua = pergunta?.let {
+            ReiRespostaCurta
+                .perguntaCruaDoPrompt(it)
+        }.orEmpty()
+        val q = ReiRespostaCurta.norm(crua)
+        val continuacao = q.length <= 60 &&
+            Regex(
+                "^(e|e o|e a|e esse|e essa|" +
+                    "e quanto a|quanto a)\\b",
+            ).containsMatchIn(q)
+        if (!continuacao) return q
+        val antes = pergunta.orEmpty()
+            .substringBefore("Pergunta atual:")
+        val ultimaPessoa = antes.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.startsWith("Pessoa:") }
+            ?: return q
+        val anterior = ReiRespostaCurta.norm(
+            ultimaPessoa.removePrefix("Pessoa:"),
+        )
+        var herdado = q
+        if (listOf(
+                "e bom", "eh bom", "e boa",
+                "e ruim", "e otimo", "e otima",
+                "e excelente", "e perfeito",
+                "e perfeita",
+            ).any { it in anterior }
+        ) herdado += " e bom"
+        if (listOf(
+                "vale a pena", "vale apena",
+                "vale assistir", "vale ver",
+                "compensa",
+            ).any { it in anterior }
+        ) herdado += " vale a pena"
+        return herdado
+    }
+
     /** Abertura fora do sentido da
      * pergunta (Rei, print 10964):
      * Vale a pena so se perguntaram;
@@ -5019,12 +5028,7 @@ object ReiKiloClient {
         pergunta: String?,
         texto: String?,
     ): Boolean {
-        val q = ReiRespostaCurta.norm(
-            pergunta?.let {
-                ReiRespostaCurta
-                    .perguntaCruaDoPrompt(it)
-            }.orEmpty(),
-        )
+        val q = sentidoDaPergunta(pergunta)
         if (q.isBlank()) return false
         if (ReiRespostaCurta
                 .segmentarTodas(q).size >= 2
@@ -5476,12 +5480,7 @@ object ReiKiloClient {
         pergunta: String?,
         texto: String?,
     ): Boolean {
-        val q = ReiRespostaCurta.norm(
-            pergunta?.let {
-                ReiRespostaCurta
-                    .perguntaCruaDoPrompt(it)
-            }.orEmpty(),
-        )
+        val q = sentidoDaPergunta(pergunta)
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
         ).removePrefix("**").trimStart()
