@@ -3680,7 +3680,11 @@ object ReiKiloClient {
                     "informações atualizadas|" +
                     "olhada diretamente nas|" +
                     "plataformas de discussao|" +
-                    "plataformas de discussão)",
+                    "plataformas de discussão|" +
+                    "nao tenho essa informacao|" +
+                    "não tenho essa informação|" +
+                    "nao tenho informacao|" +
+                    "não tenho informação)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
