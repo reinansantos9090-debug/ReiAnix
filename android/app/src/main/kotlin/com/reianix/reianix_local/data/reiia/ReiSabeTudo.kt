@@ -226,6 +226,11 @@ object ReiSabeTudo {
                 catalogo(t).firstOrNull { card ->
                     val nome = norm(card.nome)
                     nome.length >= 4 && nome in q &&
+                        !(tipo == null && nome in setOf(
+                            "feliz", "assistindo",
+                            "triste", "cinema",
+                            "noite", "dia", "lua",
+                        )) &&
                         (tipo == t || tem(
                             q, "troca", "trocar",
                             "muda", "mudar",
