@@ -42289,7 +42289,7 @@ class ReiIaBrain(
             // moldura do pedido, nunca titulo.
             "conhece", "conhecer", "conheco", "salvar", "salva", "salve",
             "merece", "merecem", "recomendam", "disseram", "disse", "opiniao",
-            "opinioes", "falando", "comentaram", "comentou", "avaliaram",
+            "opinioes", "falando", "anda", "andam", "comentaram", "comentou", "avaliaram",
             "avaliou", "deram", "deu", "saiu", "estreou", "ja", "viu", "viram",
             "assistiu", "assistiram", "comecou", "comecar",
             // Intenção em inglês e resumo/sentimento nunca viram título:
@@ -42320,7 +42320,7 @@ class ReiIaBrain(
             "summarize", "summary", "thread", "first", "second",
             "third", "fourth", "fifth", "sixth", "seventh", "eighth",
             "comments", "topics", "activities", "activity", "hype",
-            "episode", "episodes", "season", "seasons", "think", "thinks",
+            "episode", "episodes", "think", "thinks",
             "saying", "going", "worth", "watching", "pessoas",
             // Auxiliar en nunca e titulo no residuo:
             // "how many episodes does frieren have"
