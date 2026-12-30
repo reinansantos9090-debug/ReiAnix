@@ -3723,7 +3723,12 @@ object ReiKiloClient {
                     "especulacao e discussoes|" +
                     "especulação e discussões|" +
                     "possiveis rumores|" +
-                    "possíveis rumores)",
+                    "possíveis rumores|" +
+                    "nao tenho informacoes especificas|" +
+                    "não tenho informações específicas|" +
+                    "dados em tempo real|" +
+                    "eu entendo que voce quer saber|" +
+                    "eu entendo que você quer saber)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
