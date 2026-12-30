@@ -4693,6 +4693,18 @@ object ReiKiloClient {
         if (vazamentoMeta(limpo, pergunta)) {
             return false
         }
+        // Validador comunidade (2026-12-30):
+        // pergunta do que o pessoal fala nao
+        // aceita textao de modelo solto sem
+        // fonte; descarta e o proximo responde.
+        val qComunidade = pergunta.orEmpty()
+            .lowercase()
+        if (("pessoal" in qComunidade ||
+                "comunidade" in qComunidade) &&
+            ("falando" in qComunidade ||
+                "fala" in qComunidade) &&
+            limpo.length > 500
+        ) return false
         if (capacidadeFalsaReiAnix(
                 pergunta, limpo,
             )
