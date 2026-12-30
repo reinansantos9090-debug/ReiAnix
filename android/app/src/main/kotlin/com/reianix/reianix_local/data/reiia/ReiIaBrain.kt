@@ -9155,47 +9155,12 @@ class ReiIaBrain(
                 chips = defaultChips(),
                 context = session.context,
             )
-            // Todos falharam: sem template generico.
-            // Identidade/criador sem modelo:
-            // apresentacao completa em tamanho
-            // medio, nunca erro pelado nem frase
-            // seca. Quem criou entra sem apagar
-            // quem o Rei e nem pra que ele ajuda.
-            val qIdentidade = qNormFontes
-            if (containsAny(
-                    qIdentidade,
-                    "quem e voce", "quem voce e",
-                    "quem criou voce",
-                    "quem te criou", "seu nome",
-                    "como voce se chama",
-                ) && !containsAny(
-                    qIdentidade,
-                    "recomenda", "indica",
-                    "episodio", "nota de",
-                    "sinopse", "biblioteca",
-                )
-            ) {
-                return comAcaoMultiTurno(
-                acaoMultiClausula, base.copy(
-                    // Identidade exata aprovada
-                    // pelo Rei (2026-12-29).
-                    text = "Eu sou o Rei, o " +
-                        "mascote e assistente " +
-                        "virtual do ReiAnix, fui " +
-                        "criado pela equipe do " +
-                        "ReiAnix para ajudar você " +
-                        "com tudo o que precisar " +
-                        "por aqui.",
-                    chips = defaultChips(),
-                    context = (
-                        base.context
-                            ?: session.context
-                        ).copy(
-                        pendingRequest = null,
-                        fallbackStreak = 0,
-                    ),
-                ))
-            }
+            // Todos falharam: sem template generico
+            // nem frase automatizada de identidade
+            // (Reinan: quem responde e o modelo;
+            // gate barra fora do perguntado e o
+            // proximo responde; sem modelo, aviso
+            // humano com Tenta de novo abaixo).
             val fatoWiki = extrasFontes
                 .lineSequence()
                 .filter {

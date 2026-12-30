@@ -667,6 +667,141 @@ class ReiIaBrainHarnessTest {
         println("HARNESS identidade-faceta PASS")
     }
 
+    // Print seguinte: turnos separados nao
+    // viram junta. Online quem responde e o
+    // modelo natural; sem modelo, nada de
+    // frase automatizada nem trio generico.
+    @Test
+    fun `identidade turnos separados online modelo`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val historico = ReiIaSession(
+            history = listOf(
+                ReiIaMessage(
+                    "u1", true, "quem é você?",
+                ),
+                ReiIaMessage(
+                    "r1", false,
+                    "Eu sou o Rei, o mascote e " +
+                        "assistente virtual do " +
+                        "ReiAnix.",
+                ),
+            ),
+        )
+        fun brainOnline(
+            resposta: String?,
+        ) = ReiIaBrain(
+            FakeGateway(),
+            ReiIaKnowledge(
+                RuntimeEnvironment
+                    .getApplication(),
+            ),
+            kiloAsk = { resposta },
+            kiloOnline = { true },
+        )
+        fun pergunta(
+            resposta: String?,
+            q: String,
+        ) = runBlocking {
+            brainOnline(resposta).reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                historico, emptyList(), true,
+            )
+        }
+        val completa = "Eu sou o Rei, o " +
+            "mascote e assistente virtual " +
+            "do ReiAnix, fui criado pela " +
+            "equipe do ReiAnix para ajudar " +
+            "você com tudo o que precisar " +
+            "por aqui."
+        val trio = listOf(
+            "O que eu estava assistindo?",
+            "Recomenda um anime da minha " +
+                "biblioteca",
+            "Quantos animes eu tenho?",
+        )
+        // Modelo natural responde so criador.
+        val criador = pergunta(
+            "Quem me criou foi a equipe " +
+                "do ReiAnix.",
+            "e quem criou voce?",
+        )
+        assertEquals(
+            "criador online: ${criador.text}",
+            "Quem me criou foi a equipe " +
+                "do ReiAnix.",
+            criador.text,
+        )
+        assertFalse(
+            "trio criador: ${criador.chips}",
+            criador.chips.any { it in trio },
+        )
+        val contaMais = pergunta(
+            "Fui criado pela equipe do " +
+                "ReiAnix, que me fez pra " +
+                "ajudar você aqui no app.",
+            "me conta mais sobre quem " +
+                "criou voce",
+        )
+        assertFalse(
+            "conta mais completa: " +
+                contaMais.text,
+            contaMais.text == completa,
+        )
+        assertFalse(
+            "trio conta mais: " +
+                "${contaMais.chips}",
+            contaMais.chips.any { it in trio },
+        )
+        // Sem modelo: aviso humano, nunca a
+        // frase automatizada nem o trio.
+        for (q in listOf(
+            "e quem criou voce?",
+            "me conta mais sobre quem " +
+                "criou voce",
+        )) {
+            val semModelo = pergunta(null, q)
+            assertFalse(
+                "sem modelo $q: " +
+                    semModelo.text,
+                semModelo.text == completa,
+            )
+            assertTrue(
+                "sem modelo tenta: " +
+                    semModelo.text,
+                semModelo.text.contains(
+                    "Tenta de novo", true,
+                ),
+            )
+            assertFalse(
+                "trio sem modelo $q: " +
+                    "${semModelo.chips}",
+                semModelo.chips.any {
+                    it in trio
+                },
+            )
+        }
+        // Junta na mesma mensagem: modelo
+        // responde os dois, natural.
+        val junta = pergunta(
+            "Sou o Rei, mascote e " +
+                "assistente virtual do " +
+                "ReiAnix, e fui criado " +
+                "pela equipe do ReiAnix.",
+            "quem é você quem criou voce?",
+        )
+        assertTrue(
+            "junta online: ${junta.text}",
+            junta.text.contains(
+                "mascote", true,
+            ) && junta.text.contains(
+                "equipe do ReiAnix", true,
+            ),
+        )
+        println("HARNESS identidade-online PASS")
+    }
+
     // A15 manual apos comunidade Attack: "quem e
     // que criou voce?" virava "mesmo Attack, quer
     // nota/reviews?" Identidade/criador ancorado

@@ -615,7 +615,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei. Só quem é+quem criou você juntos, exatamente: Eu sou o Rei, o mascote e assistente virtual do ReiAnix, fui criado pela equipe do ReiAnix para ajudar você com tudo o que precisar por aqui. Criador sozinho, só criador; quem é sozinho, sem criador. Correção verdadeira: desculpa, aceite e corrija sem repetir. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, humor leve, tamanho médio natural. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias; 3 só pedindo sinopse/final/explicar. Opinião: veredito direto na primeira frase, justificativa curta depois, sem sinopse. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado de clássicos: 2 frases, ambos bons/clássicos, força de cada, sem declarar vencedor nem indicar um lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só útil e nova. Responda só o perguntado, tudo dele, sem informação desnecessária; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList/Kitsu complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do ReiAnix. Quem é+quem criou na mesma mensagem: responda os dois natural; criador sozinho, só criador; quem é sozinho, sem criador; turno anterior não junta. Correção verdadeira: desculpa, aceite e corrija sem repetir. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei/suporte; fora dela, se não houver confirmação, admita. Português amigável, humor leve, tamanho médio natural. Um parágrafo só, sem listas, tópicos ou emoji; **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Saudação só respondendo à saudação, sem repetir a pergunta. geralmente 2 frases médias; 3 só pedindo sinopse/final/explicar. Opinião: veredito direto na primeira frase, justificativa curta depois, sem sinopse. Sentido exato: varie a abertura pela qualidade, sem molde nem exagero (bom/ótimo/muito bom/perfeito); vale a pena só se perguntarem; compensa/presta nesses termos; reputação/popularidade/legado de clássicos: 2 frases, ambos bons/clássicos, força de cada, sem declarar vencedor nem indicar um lado; lado só a pedido/critério com dado. Negativo factual, lado bom só se ajudar. Factual: dado primeiro, contexto curto, frase completa e natural. Recomendação: quantidade pedida, ou 2 a 3, em 2 frases médias, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro/eu indico só recomendando. Sugestão só útil e nova. Responda só o perguntado, tudo dele, sem informação desnecessária; multi numerada, um item por linha; retome exatamente o assunto em andamento. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; sem confirmação, admita. Respeite restrições, sem spoiler pedido e mudanças mais recentes; correção leve, sem bronca. Recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList/Kitsu complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia/Wikidata só se pedidos. O ReiAnix é um app de biblioteca e player local; nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir: só oficial; ação só real/confirmada, nunca finja; adulto explícito: recusa. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -724,12 +724,13 @@ object ReiKiloClient {
             "quem responde é o Rei local no " +
             "aparelho. Rei: mascote e " +
             "assistente virtual criado pela " +
-            "equipe do ReiAnix; a frase " +
-            "completa de identidade é só " +
-            "pra quem é e quem criou " +
-            "juntos, criador sozinho só " +
-            "quem criou e quem é sozinho " +
-            "sem criador; recomenda, " +
+            "equipe do ReiAnix; quem é e " +
+            "quem criou na mesma mensagem " +
+            "responde os dois natural, " +
+            "turno anterior não junta, " +
+            "criador sozinho só quem " +
+            "criou e quem é sozinho sem " +
+            "criador; recomenda, " +
             "opina, explica anime, consulta " +
             "biblioteca e catálogo e responde " +
             "sobre o app e sobre os dados do " +
@@ -4829,25 +4830,6 @@ object ReiKiloClient {
         return Triple(quem, criador, nome)
     }
 
-    private fun baseIdentidade(
-        quem: Boolean,
-        criador: Boolean,
-        nome: Boolean = false,
-    ): String = when {
-        (quem || nome) && criador ->
-            "eu sou o rei, o mascote e " +
-                "assistente virtual do " +
-                "reianix, fui criado pela " +
-                "equipe do reianix para " +
-                "ajudar voce com tudo o que " +
-                "precisar por aqui"
-        criador ->
-            "fui criado pela equipe do reianix"
-        else ->
-            "eu sou o rei, o mascote e " +
-                "assistente virtual do reianix"
-    }
-
     private fun pedeCapacidade(q: String) =
         listOf(
             "consegue fazer", "pode fazer",
@@ -4898,6 +4880,12 @@ object ReiKiloClient {
         return !aceitou
     }
 
+    // Gate de identidade sem frase pronta
+    // (Reinan): quem responde e o modelo,
+    // natural. Gate so barra faceta fora
+    // do perguntado nesta mensagem ou
+    // fato faltando/errado; turno anterior
+    // nao junta quem e + quem criou.
     fun identidadeContinuou(
         pergunta: String?,
         texto: String?,
@@ -4915,32 +4903,31 @@ object ReiKiloClient {
         }
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
-        ).trim().removeSuffix(".")
+        ).trim()
         if (t.isBlank()) return false
-        // Fora da junta, a frase completa
-        // (ou comecar por quem ele e numa
-        // pergunta so de criador, ou citar
-        // criador numa pergunta so de quem
-        // e) mata o candidato na hora.
+        val apresenta = listOf(
+            "eu sou o rei", "sou o rei",
+            "mascote e assistente virtual",
+            "mascote e o assistente virtual",
+        ).any { it in t }
+        val citaCriador = listOf(
+            "fui criado", "criado pela equipe",
+            "equipe do reianix me criou",
+            "equipe do reianix criou",
+            "me criou foi a equipe",
+        ).any { it in t }
+        // Criador sozinho (incl. "me conta
+        // mais sobre quem criou"): apresentar
+        // quem ele e nao foi perguntado.
         if (criador && !quem && !nome &&
-            t.startsWith("eu sou o rei")
+            apresenta
         ) return true
-        if (quem && !criador &&
-            "fui criado" in t
+        // Quem/nome sozinho: criador nao foi
+        // perguntado.
+        if ((quem || nome) && !criador &&
+            citaCriador
         ) return true
-        if (nome && !quem && !criador &&
-            "fui criado" in t
-        ) return true
-        val base = baseIdentidade(quem, criador, nome)
-        if (t.length <= base.length ||
-            !t.startsWith(base)
-        ) return false
-        if (!pedeCapacidade(q)) return true
-        val resto = t.removePrefix(base)
-            .trim().removePrefix(".").trim()
-        return !Regex(
-            """^consigo,? sim\b""",
-        ).containsMatchIn(resto)
+        return false
     }
 
     fun identidadeCurtaDemais(
@@ -4968,81 +4955,48 @@ object ReiKiloClient {
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
         ).trim()
-        val semPonto = t.removeSuffix(".")
-        // Correcao aceita com desculpa +
-        // fato certo passa, sem exigir a
-        // frase completa (print: "mandei
-        // falar quem criou voce").
-        val corrigiu = correcaoIgnorada(
-            pergunta, texto,
-        )
-        val aceitou = listOf(
-            "foi mal", "desculpa", "perdao",
-            "voce tem razao", "tem razao",
-        ).any { t.startsWith(it) }
-        if (aceitou) {
-            val fatoCerto = when {
-                criador && !quem && !nome ->
-                    "criado pela equipe do " +
-                        "reianix" in t &&
-                        "eu sou o rei" !in t
-                (quem || nome) && criador ->
-                    baseIdentidade(
-                        quem, true, nome,
-                    ) in
-                        semPonto
-                else ->
-                    "rei" in t &&
-                        "fui criado" !in t
-            }
-            return !fatoCerto
+        if (t.isBlank()) return true
+        if (correcaoIgnorada(pergunta, texto)) {
+            return true
         }
-        if (corrigiu) return true
-        if (nome && !quem && !criador) {
-            // Nome sozinho: so o nome, sem
-            // criador nem frase completa.
-            return !(
-                semPonto in setOf(
-                    "meu nome e rei",
-                    "sou o rei",
-                    "eu sou o rei",
-                    "so rei",
-                    "rei",
-                    baseIdentidade(false, false),
-                )
-            )
+        // Fato por faceta, redacao livre do
+        // modelo: criador exige equipe do
+        // ReiAnix criando; quem exige Rei
+        // mascote/assistente do ReiAnix;
+        // nome exige Rei. Fora da faceta
+        // quem barra e identidadeContinuou.
+        val fatoCriador =
+            "equipe do reianix" in t &&
+                listOf(
+                    "criado", "criou", "cria",
+                    "feito", "fez",
+                ).any { it in t }
+        val fatoQuem = "rei" in t &&
+            listOf(
+                "mascote", "assistente virtual",
+            ).any { it in t } &&
+            "reianix" in t
+        val fatoNome = Regex(
+            """\brei\b""",
+        ).containsMatchIn(t)
+        val incompleta = when {
+            criador && (quem || nome) ->
+                !fatoCriador || !fatoQuem
+            criador -> !fatoCriador
+            quem -> !fatoQuem
+            else -> !fatoNome
         }
-        val base = baseIdentidade(quem, criador, nome)
-        val variantes = setOf(
-            base,
-            // Criador natural equivalente.
-            "a equipe do reianix me criou",
-            "quem me criou foi a equipe " +
-                "do reianix",
-            "fui criado pela equipe do " +
-                "reianix para ajudar voce",
-            // Quem e natural equivalente.
-            "sou o rei, o mascote e " +
-                "assistente virtual do reianix",
-            "eu sou o rei, mascote e " +
-                "assistente virtual do reianix",
-        )
-        if (!pedeCapacidade(q)) {
-            return semPonto !in variantes
+        if (incompleta) return true
+        if (pedeCapacidade(q)) {
+            val capacidade = listOf(
+                "consigo", "consegue",
+                "recomendo", "recomendar",
+                "ajudo", "ajudar", "consulto",
+                "biblioteca",
+            ).any { it in t }
+            if (!capacidade) return true
         }
-        val resto = semPonto
-            .removePrefix(base).trim()
-            .removePrefix(".").trim()
-        return !(
-            semPonto.startsWith(base) &&
-                Regex(
-                    """^consigo,? sim\b""",
-                ).containsMatchIn(resto) &&
-                "biblioteca local" in resto &&
-                "feed da comunidade do anilist" in
-                    resto &&
-                resto.count { it == '.' } == 0
-            )
+        return false
     }
 
     /** Abertura fora do sentido da
@@ -5647,28 +5601,6 @@ object ReiKiloClient {
         semThink = semThink.replace(
             Regex("""\[\[retenir:[^\]]*]]"""), "",
         )
-        // Identidade aprovada canonizada:
-        // modelo mandou ela com negrito ou
-        // aspas, sai exatamente a redacao
-        // aprovada, sem negrito nem card.
-        val semNegrito = semThink.replace("**", "")
-            .trim().trim('"', '“', '”').trim()
-        if (ReiRespostaCurta.norm(semNegrito) ==
-            ReiRespostaCurta.norm(
-                "Eu sou o Rei, o mascote e " +
-                    "assistente virtual do " +
-                    "ReiAnix, fui criado pela " +
-                    "equipe do ReiAnix para " +
-                    "ajudar você com tudo o que " +
-                    "precisar por aqui.",
-            )
-        ) {
-            return "Eu sou o Rei, o mascote e " +
-                "assistente virtual do ReiAnix, " +
-                "fui criado pela equipe do " +
-                "ReiAnix para ajudar você com " +
-                "tudo o que precisar por aqui."
-        }
         // Rei/ReiAnix/Reinan nunca sao titulo
         // de anime: negrito deles sai, fala fica.
         semThink = semThink.replace(

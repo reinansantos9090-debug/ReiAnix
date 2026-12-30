@@ -1255,6 +1255,66 @@ class ReiKiloClientTest {
                 "mandei falar quem criou voce",
             ),
         )
+        // Modelo responde natural, sem
+        // frase pronta: redacao livre com
+        // o fato certo passa em cada faceta.
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Quem me criou foi a equipe " +
+                    "do ReiAnix.",
+                "e quem criou voce?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Sou o Rei, mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix, pra te ajudar " +
+                    "por aqui.",
+                "quem é você?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Sou o Rei, mascote e " +
+                    "assistente virtual do " +
+                    "ReiAnix, e fui criado " +
+                    "pela equipe do ReiAnix.",
+                "quem é você quem criou voce?",
+            ),
+        )
+        // Turno anterior nao junta: completa
+        // em "e quem criou" separado e em
+        // "me conta mais sobre quem criou"
+        // continua fora do perguntado.
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "Contexto da conversa:\n" +
+                    "Pessoa: quem é você?\n" +
+                    "Rei: Eu sou o Rei, o " +
+                    "mascote e assistente " +
+                    "virtual do ReiAnix.\n" +
+                    "Pergunta atual: e quem " +
+                    "criou voce?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                completa,
+                "me conta mais sobre quem " +
+                    "criou voce",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Fui criado pela equipe do " +
+                    "ReiAnix, que me fez pra " +
+                    "ajudar você aqui no app.",
+                "me conta mais sobre quem " +
+                    "criou voce",
+            ),
+        )
         assertTrue(
             ReiKiloClient.correcaoIgnorada(
                 "voce errou, sao gratis sim",
