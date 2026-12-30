@@ -8170,110 +8170,27 @@ class ReiIaBrain(
             }
             val instrucaoDireta = when {
                 comparacaoDireta ->
-                    "Responda direto como Rei, " +
-                        "geralmente 2 frases " +
-                        "médias, um paragrafo sem " +
-                        "lista ou emoji. " +
-                        "Comparacao entre " +
+                    "Compare " +
                         titulosCompOriginais
                             .joinToString(" e ") +
-                        ": se for reputacao, " +
-                        "popularidade ou legado, " +
-                        "2 frases médias naturais, " +
-                        "dizendo que os dois são " +
-                        "bons/clássicos/gigantes, " +
-                        "força de cada um, sem " +
-                        "declarar vencedor nem " +
-                        "indicar um lado. So " +
-                        "escolha lado se pedirem " +
-                        "qual assistir primeiro " +
-                        "ou criterio objetivo " +
-                        "com dado, com resultado " +
-                        "pelo criterio. Nao " +
-                        "responda como se " +
-                        "tivessem perguntado " +
-                        "qualidade ou " +
-                        "custo-beneficio. " +
-                        "Nunca invente nota, " +
-                        "episodios, data ou " +
-                        "status e nao afirme que " +
-                        "pesquisou em fonte " +
-                        "nenhuma." + semViolencia
-                tituloDireto != null -> {
-                    "Responda direto como Rei, " +
-                        "geralmente 2 frases " +
-                        "médias; 3 so pedindo " +
-                        "sinopse, final ou " +
-                        "explicar, um paragrafo " +
-                        "sem lista ou emoji. " +
-                        "Opiniao: veredito direto " +
-                        "na primeira frase, " +
-                        "abertura natural e " +
-                        "variada pela qualidade, " +
-                        "sem repetir molde nem " +
-                        "exagerar, justificativa " +
-                        "curta na segunda, sem " +
-                        "virar sinopse; " +
-                        "vale a pena so se " +
-                        "perguntarem isso; " +
-                        "factual: dado primeiro, " +
-                        "sem veredito. Titulo " +
-                        "citado, no sentido da " +
-                        "pergunta, sem oferecer " +
-                        "alternativa que nao foi " +
-                        "pedida. Nunca invente " +
-                        "personagens, nota, " +
-                        "episodios, data ou status " +
-                        "e nao afirme " +
-                        "que pesquisou em fonte " +
-                        "nenhuma." + semViolencia
-                }
-                else -> {
-                    // Curta tipo Nyx em qualquer
-                    // quantidade (Rei, print
-                    // 10971 x Nyx): 2 frases
-                    // medias no total, motivo
-                    // geral, sem explicar
-                    // titulo a titulo nem lista
-                    // de 1 frase por titulo.
-                    val tamanho = when {
-                        quantidadeDireta <= 1 ->
-                            "resposta direta em " +
-                                "2 frases médias, " +
-                                "titulo e motivo ligado " +
-                                "ao criterio, sem " +
-                                "veredito forcado"
-                        else ->
-                            "um paragrafo so, sem " +
-                                "lista, em 2 frases " +
-                                "médias no total: " +
-                                "abertura livre no " +
-                                "sentido do pedido, " +
-                                "titulos reais e " +
-                                "motivo geral curto " +
-                                "sem explicar titulo " +
-                                "a titulo, cumprindo " +
-                                "as restricoes pedidas"
-                    }
-                    "Responda direto como Rei " +
-                        "escolhendo voce os " +
-                        "titulos, " + tamanho +
-                        ". Indique exatamente " +
+                        " respondendo só o que " +
+                        "foi perguntado, com suas " +
+                        "palavras e sem inventar " +
+                        "dado." + semViolencia
+                tituloDireto != null ->
+                    "Responda sobre o titulo " +
+                        "citado, só o que foi " +
+                        "perguntado, com suas " +
+                        "palavras e sem inventar " +
+                        "dado." + semViolencia
+                else ->
+                    "Indique exatamente " +
                         "$quantidadeDireta " +
-                        "titulo(s), cada titulo " +
-                        "recomendado em " +
-                        "**negrito** uma unica " +
-                        "vez, motivo ligado ao " +
-                        "pedido, sem repetir " +
-                        "titulo ja mostrado " +
-                        "nesta conversa. Nunca " +
-                        "invente personagens, " +
-                        "nota, episodios, data " +
-                        "ou status e nao " +
-                        "afirme que pesquisou em " +
-                        "fonte nenhuma." +
-                        semViolencia + evitarRepetidos
-                }
+                        "titulo(s) em **negrito**, " +
+                        "cumprindo o pedido e sem " +
+                        "inventar dado." +
+                        semViolencia +
+                        evitarRepetidos
             }
             val respostaDireta = withTimeoutOrNull(
                 orcamentoDiretoMs,
@@ -9080,12 +8997,7 @@ class ReiIaBrain(
             ultimoParcialTurno.isNotBlank() &&
             ReiKiloClient.textoFinalValido(
                 ultimoParcialTurno, rawQuestion,
-            ) &&
-            !ReiKiloClient
-                .aberturaForaDoSentido(
-                    rawQuestion,
-                    ultimoParcialTurno,
-                )
+            )
         ) {
             resposta = ReiRespostaCurta
                 .limparFonteNaoPedida(

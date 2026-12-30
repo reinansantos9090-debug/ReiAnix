@@ -1375,6 +1375,32 @@ class ReiKiloClientTest {
         )
     }
 
+    // Rei, print Nyx 2026-12-30: modelo
+    // fala com as palavras dele; estilo
+    // e do prompt, gate nao descarta
+    // resposta certa com outra redacao.
+    @Test
+    fun estiloNaturalNaoDescartaModelo() {
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Horimiya e um romance " +
+                    "escolar bem gostoso de " +
+                    "acompanhar, com um casal " +
+                    "que funciona demais.",
+                "Horimiya e bom?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Quem me desenvolveu foi a " +
+                    "equipe por tras do " +
+                    "ReiAnix, pra eu te ajudar " +
+                    "com sua biblioteca.",
+                "quem criou voce?",
+            ),
+        )
+    }
+
     // Print 2026-12-30: Witch respondeu,
     // "e horimiya?" caiu em nao consegui.
     // Continuacao herda o sentido da
@@ -2730,10 +2756,10 @@ class ReiKiloClientTest {
             ),
         )
         assertEquals(
-            0.2, factual.getDouble("temperature"), 0.001,
+            0.65, factual.getDouble("temperature"), 0.001,
         )
         assertEquals(
-            0.8, factual.getDouble("top_p"), 0.001,
+            0.92, factual.getDouble("top_p"), 0.001,
         )
         assertEquals(
             450,
