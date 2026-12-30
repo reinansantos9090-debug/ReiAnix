@@ -238,11 +238,7 @@ class ReiIaBrain(
                 if (parcial.isNotBlank() &&
                     ReiKiloClient.textoFinalValido(
                         parcial, rawQuestion,
-                    ) &&
-                    !ReiKiloClient
-                        .aberturaForaDoSentido(
-                            rawQuestion, parcial,
-                        )
+                    )
                 ) {
                     if (parcial.length >=
                         ultimoParcialTurno.length
@@ -8170,110 +8166,37 @@ class ReiIaBrain(
             }
             val instrucaoDireta = when {
                 comparacaoDireta ->
-                    "Responda direto como Rei, " +
-                        "geralmente 2 frases " +
-                        "médias, um paragrafo sem " +
-                        "lista ou emoji. " +
-                        "Comparacao entre " +
+                    "Compare " +
                         titulosCompOriginais
                             .joinToString(" e ") +
-                        ": se for reputacao, " +
-                        "popularidade ou legado, " +
-                        "2 frases médias naturais, " +
-                        "dizendo que os dois são " +
-                        "bons/clássicos/gigantes, " +
-                        "força de cada um, sem " +
-                        "declarar vencedor nem " +
-                        "indicar um lado. So " +
-                        "escolha lado se pedirem " +
-                        "qual assistir primeiro " +
-                        "ou criterio objetivo " +
-                        "com dado, com resultado " +
-                        "pelo criterio. Nao " +
-                        "responda como se " +
-                        "tivessem perguntado " +
-                        "qualidade ou " +
-                        "custo-beneficio. " +
-                        "Nunca invente nota, " +
-                        "episodios, data ou " +
-                        "status e nao afirme que " +
-                        "pesquisou em fonte " +
-                        "nenhuma." + semViolencia
-                tituloDireto != null -> {
-                    "Responda direto como Rei, " +
-                        "geralmente 2 frases " +
-                        "médias; 3 so pedindo " +
-                        "sinopse, final ou " +
-                        "explicar, um paragrafo " +
-                        "sem lista ou emoji. " +
-                        "Opiniao: veredito direto " +
-                        "na primeira frase, " +
-                        "abertura natural e " +
-                        "variada pela qualidade, " +
-                        "sem repetir molde nem " +
-                        "exagerar, justificativa " +
-                        "curta na segunda, sem " +
-                        "virar sinopse; " +
-                        "vale a pena so se " +
-                        "perguntarem isso; " +
-                        "factual: dado primeiro, " +
-                        "sem veredito. Titulo " +
-                        "citado, no sentido da " +
-                        "pergunta, sem oferecer " +
-                        "alternativa que nao foi " +
-                        "pedida. Nunca invente " +
-                        "personagens, nota, " +
-                        "episodios, data ou status " +
-                        "e nao afirme " +
-                        "que pesquisou em fonte " +
-                        "nenhuma." + semViolencia
-                }
-                else -> {
-                    // Curta tipo Nyx em qualquer
-                    // quantidade (Rei, print
-                    // 10971 x Nyx): 2 frases
-                    // medias no total, motivo
-                    // geral, sem explicar
-                    // titulo a titulo nem lista
-                    // de 1 frase por titulo.
-                    val tamanho = when {
-                        quantidadeDireta <= 1 ->
-                            "resposta direta em " +
-                                "2 frases médias, " +
-                                "titulo e motivo ligado " +
-                                "ao criterio, sem " +
-                                "veredito forcado"
-                        else ->
-                            "um paragrafo so, sem " +
-                                "lista, em 2 frases " +
-                                "médias no total: " +
-                                "abertura livre no " +
-                                "sentido do pedido, " +
-                                "titulos reais e " +
-                                "motivo geral curto " +
-                                "sem explicar titulo " +
-                                "a titulo, cumprindo " +
-                                "as restricoes pedidas"
-                    }
-                    "Responda direto como Rei " +
-                        "escolhendo voce os " +
-                        "titulos, " + tamanho +
-                        ". Indique exatamente " +
+                        " respondendo só o que " +
+                        "foi perguntado, com suas " +
+                        "palavras e sem inventar " +
+                        "dado. Responda em 2 a 3 " +
+                        "frases médias. Nunca " +
+                        "invente dado." +
+                        semViolencia
+                tituloDireto != null ->
+                    "Responda sobre o titulo " +
+                        "citado, só o que foi " +
+                        "perguntado, com suas " +
+                        "palavras e sem inventar " +
+                        "dado. Responda em 2 a 3 " +
+                        "frases médias. Nunca " +
+                        "invente dado." +
+                        semViolencia
+                else ->
+                    "Indique exatamente " +
                         "$quantidadeDireta " +
-                        "titulo(s), cada titulo " +
-                        "recomendado em " +
-                        "**negrito** uma unica " +
-                        "vez, motivo ligado ao " +
-                        "pedido, sem repetir " +
-                        "titulo ja mostrado " +
-                        "nesta conversa. Nunca " +
-                        "invente personagens, " +
-                        "nota, episodios, data " +
-                        "ou status e nao " +
-                        "afirme que pesquisou em " +
-                        "fonte nenhuma." +
-                        semViolencia + evitarRepetidos
-                }
+                        "titulo(s) em **negrito**, " +
+                        "cumprindo o pedido e sem " +
+                        "inventar dado. Responda " +
+                        "em 2 a 3 frases médias, " +
+                        "sem explicar titulo a " +
+                        "titulo. Nunca invente " +
+                        "dado." +
+                        semViolencia +
+                        evitarRepetidos
             }
             val respostaDireta = withTimeoutOrNull(
                 orcamentoDiretoMs,
@@ -9080,12 +9003,7 @@ class ReiIaBrain(
             ultimoParcialTurno.isNotBlank() &&
             ReiKiloClient.textoFinalValido(
                 ultimoParcialTurno, rawQuestion,
-            ) &&
-            !ReiKiloClient
-                .aberturaForaDoSentido(
-                    rawQuestion,
-                    ultimoParcialTurno,
-                )
+            )
         ) {
             resposta = ReiRespostaCurta
                 .limparFonteNaoPedida(
@@ -38669,7 +38587,7 @@ class ReiIaBrain(
             // "a galera ta hypando o arco novo ou ta flopando feio?"
             // (treinopro-r4b#3), nao kind geral pelo hype.
             hasForum = hasForumEn || Regex(
-                """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao) )?""" +
+                """\b(galera|pessoal|povo|comunidade|gente) ((esta|estao|ta|tao|anda|andam|vem) )?""" +
                     // p20: hasForum coletivo passado — o patch do p19
                     // foi pulado (marcador ja existia no regex coletivo),
                     // entao curtiu/recomenda nunca viravam forum (r5a).
@@ -38679,7 +38597,7 @@ class ReiIaBrain(
                 "o que falam", "o que falaram", "o que estao falando", "o que o pessoal fala",
                 "falam a respeito", "oque falam", "o que dizem",
                 "dizem a respeito", "comentam a respeito",
-                "oque o pessoal fala", "oque a galera fala",
+                "oque o pessoal fala", "oque a galera fala", "pessoal anda falando", "oque o pessoal anda falando", "o que o pessoal anda falando",
                 "o que a comunidade acha", "o que a comunidade fala", "o que a comunidade diz",
                 "reclamando de que", "falou do final",
                 // p05: sentimento com sujeito coletivo em qualquer conjugacao
@@ -41314,7 +41232,34 @@ class ReiIaBrain(
                     context = communityContext(ctx, kind, result.value.card, episode, 0),
                 )
                 else -> {
-                    val pool = if (episode != null || ultimo) episodeThreads else all
+                    // Temporada pedida: topico que
+                    // fala dela vem primeiro; sem
+                    // nenhum, intro honesta sem
+                    // fingir que e da temporada.
+                    val temporadaNum = listOf(
+                        "primeira" to 1, "segunda" to 2,
+                        "terceira" to 3, "quarta" to 4,
+                        "quinta" to 5, "sexta" to 6,
+                    ).firstOrNull {
+                        it.first + " temporada" in criterio
+                    }?.second ?: Regex(
+                        "season (\\d{1,2})",
+                    ).find(criterio)?.groupValues
+                        ?.get(1)?.toIntOrNull()
+                    val basePool = if (episode != null || ultimo) episodeThreads else all
+                    val daTemporada = if (temporadaNum == null) emptyList() else basePool.filter { thread ->
+                        val t = AiLibraryGateway.normalize(thread.title)
+                        listOf(
+                            "season $temporadaNum",
+                            "${temporadaNum}nd season",
+                            "${temporadaNum}rd season",
+                            "${temporadaNum}th season",
+                            "temporada $temporadaNum",
+                            "s$temporadaNum ",
+                        ).any { it in t }
+                    }
+                    val pool = daTemporada +
+                        basePool.filter { it !in daTemporada }
                     // frente3 pt-BR: titulo em ingles
                     // nao some nem sai cru: bullet
                     // generico pt + caixinha pelo id.
@@ -41355,6 +41300,11 @@ class ReiIaBrain(
                                 "Achei a discussão do episódio $episode no fórum da " +
                                     "comunidade do AniList — cuidado com spoiler, tá?"
                             isMoreBatch -> "Mais tópicos no fórum:"
+                            temporadaNum != null && daTemporada.isEmpty() ->
+                                "Não achei tópico só da temporada pedida de $name; " +
+                                    "os mais recentes da série no fórum são estes:"
+                            temporadaNum != null ->
+                                "Olha o que o pessoal tá comentando da temporada pedida de $name no fórum:"
                             else -> "Olha o que o pessoal da comunidade do AniList tá comentando no fórum:"
                         }
                         // fix9 C10: dicotomia de opiniao
@@ -42170,7 +42120,36 @@ class ReiIaBrain(
         }
     }
 
-    private fun extractCommunityTitle(q: String, kind: String): String? {
+
+    // Traducao geral de temporada pra busca
+    // (ideia do Rei): nas fontes o nome e
+    // Season, entao primeira/segunda
+    // temporada, temporada N, tN, sN e
+    // temp N viram "season N" na pesquisa,
+    // pra qualquer anime.
+    private fun traduzTemporadaBusca(q: String): String {
+        var r = q
+        val ordinais = listOf(
+            "primeira" to 1, "segunda" to 2,
+            "terceira" to 3, "quarta" to 4,
+            "quinta" to 5, "sexta" to 6,
+            "setima" to 7, "oitava" to 8,
+            "nona" to 9, "decima" to 10,
+        )
+        for ((nome, n) in ordinais) {
+            r = r.replace(
+                Regex("\\b$nome temporada\\b"),
+                "season $n",
+            )
+        }
+        r = r.replace(
+            Regex("\\b(?:temporada|temp|t|s)\\s*(\\d{1,2})\\b"),
+        ) { "season " + it.groupValues[1] }
+        return r
+    }
+
+    private fun extractCommunityTitle(q0: String, kind: String): String? {
+        val q = traduzTemporadaBusca(q0)
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
@@ -42240,7 +42219,8 @@ class ReiIaBrain(
      * maior sequência contígua que sobra. Sem título na frase o residual é
      * vazio e o contexto continua mandando ("e as reviews?").
      */
-    private fun extractTitleResidual(q: String): String? {
+    private fun extractTitleResidual(q0: String): String? {
+        val q = traduzTemporadaBusca(q0)
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
         val mask = setOf(
             // p19: residuo sugestao curtiu — substantivo de pedido,
@@ -42309,7 +42289,7 @@ class ReiIaBrain(
             // moldura do pedido, nunca titulo.
             "conhece", "conhecer", "conheco", "salvar", "salva", "salve",
             "merece", "merecem", "recomendam", "disseram", "disse", "opiniao",
-            "opinioes", "falando", "comentaram", "comentou", "avaliaram",
+            "opinioes", "falando", "anda", "andam", "comentaram", "comentou", "avaliaram",
             "avaliou", "deram", "deu", "saiu", "estreou", "ja", "viu", "viram",
             "assistiu", "assistiram", "comecou", "comecar",
             // Intenção em inglês e resumo/sentimento nunca viram título:
@@ -42340,7 +42320,7 @@ class ReiIaBrain(
             "summarize", "summary", "thread", "first", "second",
             "third", "fourth", "fifth", "sixth", "seventh", "eighth",
             "comments", "topics", "activities", "activity", "hype",
-            "episode", "episodes", "season", "seasons", "think", "thinks",
+            "episode", "episodes", "think", "thinks",
             "saying", "going", "worth", "watching", "pessoas",
             // Auxiliar en nunca e titulo no residuo:
             // "how many episodes does frieren have"

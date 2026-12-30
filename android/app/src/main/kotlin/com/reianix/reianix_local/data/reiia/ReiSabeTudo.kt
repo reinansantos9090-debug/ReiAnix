@@ -226,7 +226,19 @@ object ReiSabeTudo {
                 catalogo(t).firstOrNull { card ->
                     val nome = norm(card.nome)
                     nome.length >= 4 && nome in q &&
-                        (tipo == t || querTrocar(q))
+                        !(tipo == null && nome in setOf(
+                            "feliz", "assistindo",
+                            "triste", "cinema",
+                            "noite", "dia", "lua",
+                        )) &&
+                        (tipo == t || tem(
+                            q, "troca", "trocar",
+                            "muda", "mudar",
+                            "coloca", "colocar",
+                            "usa esse", "usar esse",
+                            "poe esse", "quero esse",
+                            "quero o", "quero a",
+                        ))
                 }
             }
         }
@@ -508,10 +520,17 @@ object ReiSabeTudo {
                 q, "onde fica", "onde ficam",
                 "onde acho", "como uso",
                 "como usar", "como faco",
-                "como funciona",
+                "como funciona", "como troco",
+                "como mudo", "como adiciono",
+                "como apago", "como excluo",
+                "como tiro", "como continuo",
+                "exporta", "publica",
+                "manda pro grupo", "nota de",
+                "ta na minha biblioteca",
+                "esta na minha biblioteca",
             )
         ) return null
-        return when {
+        val categoria = when {
             tem(
                 q, "meu nome", "minha bio",
                 "meu avatar", "minha moldura",
@@ -524,8 +543,6 @@ object ReiSabeTudo {
                 "meu tempo assistido",
                 "tempo que assisti",
                 "horas assistidas",
-                "quantos animes eu tenho",
-                "quantos animes tenho",
                 "quantos episodios eu assisti",
                 "quantos episodios assisti",
                 "quantos animes assisti",
@@ -544,12 +561,12 @@ object ReiSabeTudo {
             ) && tem(
                 q, "minha", "meus", "minhas", "eu",
                 "quais", "quantos",
-            ) -> "acompanhamento"
+            ) -> "acompanhamento" /* rota antiga com cards */
             tem(
                 q, "minhas colecoes",
                 "minha colecao", "colecoes que",
                 "quais colecoes",
-            ) -> "colecoes"
+            ) -> "colecoes" /* rota antiga com cards */
             tem(
                 q, "minhas conquistas",
                 "meu nivel", "meu xp",
@@ -561,11 +578,11 @@ object ReiSabeTudo {
                 "o que eu assisti", "o que assisti",
                 "ultimo anime que vi",
                 "ultimo que assisti",
-            ) -> "historico"
+            ) -> "historico" /* rota antiga com cards */
             tem(
                 q, "continuar assistindo",
                 "onde eu parei", "onde parei",
-            ) -> "continuar"
+            ) -> "continuar" /* rota antiga com cards */
             tem(
                 q, "meus favoritos",
                 "minha lista", "favoritos que tenho",
@@ -573,13 +590,13 @@ object ReiSabeTudo {
                 q, "adiciona", "adicionar", "tira",
                 "tirar", "remove", "remover",
                 "coloca", "colocar",
-            ) -> "favoritos"
+            ) -> "favoritos" /* rota antiga com cards */
             tem(
                 q, "minha biblioteca",
                 "animes da minha biblioteca",
                 "o que tem na minha biblioteca",
                 "quantos animes na biblioteca",
-            ) -> "biblioteca"
+            ) -> "biblioteca" /* rota antiga com cards */
             tem(
                 q, "idioma atual", "idioma do app agora",
                 "qual idioma", "rei online esta",
@@ -587,6 +604,20 @@ object ReiSabeTudo {
                 "minhas configuracoes",
             ) -> "ajustes"
             else -> null
+        }
+        // Categorias que a rota antiga ja
+        // responde com cards (biblioteca,
+        // favoritos, colecoes, historico,
+        // continuar, acompanhamento) nao
+        // sao sequestradas pelo snapshot:
+        // so o que faltava (perfil, tempo,
+        // cenas, conquistas, ajustes).
+        return categoria?.takeIf {
+            it in setOf(
+                "perfil", "estatisticas",
+                "cenas", "conquistas",
+                "ajustes",
+            )
         }
     }
 

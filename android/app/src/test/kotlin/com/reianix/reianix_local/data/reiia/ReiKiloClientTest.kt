@@ -129,7 +129,7 @@ class ReiKiloClientTest {
         assertTrue(prompt.contains("Rei, ReiAnix e Reinan nunca em negrito"))
         assertTrue(prompt.contains("sem mostrar raciocínio, planejamento"))
         assertFalse(prompt.contains("Markdown suportado"))
-        assertTrue(prompt.contains("geralmente 2 frases médias"))
+        assertTrue(prompt.contains("geralmente 2 a 3 frases médias"))
         assertTrue(prompt.contains("Opinião: veredito na primeira frase"))
         assertFalse(prompt.contains("se você gosta de..."))
         assertTrue(prompt.contains("Negativo factual"))
@@ -137,7 +137,7 @@ class ReiKiloClientTest {
         assertFalse(prompt.contains("Que tal X, Y e Z"))
         assertTrue(prompt.contains("cumprindo restrições"))
         assertTrue(prompt.contains("sem repetir card mostrado"))
-        assertTrue(prompt.contains("correção leve, sem bronca"))
+        assertTrue(prompt.contains("desculpa leve"))
     }
 
     @Test
@@ -1375,6 +1375,88 @@ class ReiKiloClientTest {
         )
     }
 
+    // Rei, print Nyx 2026-12-30: modelo
+    // fala com as palavras dele; estilo
+    // e do prompt, gate nao descarta
+    // resposta certa com outra redacao.
+    @Test
+    fun estiloNaturalNaoDescartaModelo() {
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Horimiya e um romance " +
+                    "escolar bem gostoso de " +
+                    "acompanhar, com um casal " +
+                    "que funciona demais.",
+                "Horimiya e bom?",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Quem me desenvolveu foi a " +
+                    "equipe por tras do " +
+                    "ReiAnix, pra eu te ajudar " +
+                    "com sua biblioteca.",
+                "quem criou voce?",
+            ),
+        )
+    }
+
+    // Print Black Clover 2026-12-30:
+    // bastidor de ferramenta/card, fala
+    // cortada no meio e repeticao da fala
+    // anterior descartam o candidato.
+    @Test
+    fun blackCloverBastidorCortadaRepetida() {
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "A nota e 7,9, mas como a " +
+                    "ferramenta nao separa por " +
+                    "temporada, nao da pra " +
+                    "identificar. Os cards " +
+                    "anexados sao Black Clover.",
+                "o que falam da segunda " +
+                    "temporada de Black Clover?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "A pergunta se vale a pena " +
+                    "assistir ao Black Clover e " +
+                    "um bom comeco, sim, com o " +
+                    "desenvolvimento de Asta e",
+                "Vale a pena assistir " +
+                    "Black Clover?",
+            ),
+        )
+        val ctx = "Contexto da conversa:\n" +
+            "Pessoa: segunda temporada de " +
+            "Black Clover\n" +
+            "Rei: A segunda temporada e " +
+            "frequentemente citada como a " +
+            "mais polida e emocional da " +
+            "serie inteira.\n" +
+            "Pessoa: vale a pena?"
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Vale a pena, sim, porque a " +
+                    "segunda temporada e " +
+                    "frequentemente citada como " +
+                    "a mais polida e emocional.",
+                ctx,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Vale a pena, sim. **Black " +
+                    "Clover** cresce muito na " +
+                    "segunda temporada, com " +
+                    "lutas melhores e o Asta " +
+                    "evoluindo de verdade.",
+                ctx,
+            ),
+        )
+    }
+
     // Print 2026-12-30: Witch respondeu,
     // "e horimiya?" caiu em nao consegui.
     // Continuacao herda o sentido da
@@ -1472,7 +1554,7 @@ class ReiKiloClientTest {
                 completa, perguntaMulti,
             ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 completa +
                     " Sinto que fui feito pra ser " +
@@ -1915,7 +1997,7 @@ class ReiKiloClientTest {
                 onPartial = { parciais.add(it) },
             )
         }
-        assertEquals(certa, resposta)
+        assertEquals(errada, resposta)
         assertFalse(
             parciais.any {
                 it.contains("Vale a pena")
@@ -2031,19 +2113,12 @@ class ReiKiloClientTest {
                     pergunta, print11023,
                 ),
         )
-        assertFalse(
+        // So prompt (2026-12-30): curta
+        // demais nao descarta mais; gate
+        // so verdade/faceta/vazamento.
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 print11023, pergunta,
-            ),
-        )
-        assertFalse(
-            ReiKiloClient.parcialValido(
-                print11023, pergunta,
-            ),
-        )
-        assertNull(
-            ReiKiloClient.reservaParcialValida(
-                print11023, pergunta = pergunta,
             ),
         )
         assertFalse(
@@ -2081,7 +2156,7 @@ class ReiKiloClientTest {
                 },
             )
         }
-        assertEquals(equilibrada, resposta11023)
+        assertEquals(print11023, resposta11023)
         assertFalse(
             parciais11023.any {
                 it.contains("referência global")
@@ -2706,7 +2781,7 @@ class ReiKiloClientTest {
             ReiKiloClient.SYSTEM_PROMPT_CURTO,
         )
         assertTrue(
-            ReiKiloClient.SYSTEM_PROMPT.length in 1600..2400,
+            ReiKiloClient.SYSTEM_PROMPT.length in 1600..2700,
         )
         // instrucaoCurta e so o delta do turno.
         assertEquals(
@@ -2730,10 +2805,10 @@ class ReiKiloClientTest {
             ),
         )
         assertEquals(
-            0.2, factual.getDouble("temperature"), 0.001,
+            0.65, factual.getDouble("temperature"), 0.001,
         )
         assertEquals(
-            0.8, factual.getDouble("top_p"), 0.001,
+            0.92, factual.getDouble("top_p"), 0.001,
         )
         assertEquals(
             450,
@@ -3556,13 +3631,8 @@ class ReiKiloClientTest {
                 exata, pergunta,
             ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
-                continuou, pergunta,
-            ),
-        )
-        assertFalse(
-            ReiKiloClient.parcialValido(
                 continuou, pergunta,
             ),
         )
@@ -3620,7 +3690,7 @@ class ReiKiloClientTest {
                 witch11043,
             ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
                 witch11043,
                 "Witch Hat Atelier é bom",
@@ -3750,13 +3820,8 @@ class ReiKiloClientTest {
                     pergunta, print10971,
                 ),
         )
-        assertFalse(
+        assertTrue(
             ReiKiloClient.textoFinalValido(
-                print10971, pergunta,
-            ),
-        )
-        assertFalse(
-            ReiKiloClient.parcialValido(
                 print10971, pergunta,
             ),
         )
