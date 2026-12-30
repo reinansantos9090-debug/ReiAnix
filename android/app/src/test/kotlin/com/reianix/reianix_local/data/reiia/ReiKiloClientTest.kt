@@ -1401,6 +1401,62 @@ class ReiKiloClientTest {
         )
     }
 
+    // Print Black Clover 2026-12-30:
+    // bastidor de ferramenta/card, fala
+    // cortada no meio e repeticao da fala
+    // anterior descartam o candidato.
+    @Test
+    fun blackCloverBastidorCortadaRepetida() {
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "A nota e 7,9, mas como a " +
+                    "ferramenta nao separa por " +
+                    "temporada, nao da pra " +
+                    "identificar. Os cards " +
+                    "anexados sao Black Clover.",
+                "o que falam da segunda " +
+                    "temporada de Black Clover?",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "A pergunta se vale a pena " +
+                    "assistir ao Black Clover e " +
+                    "um bom comeco, sim, com o " +
+                    "desenvolvimento de Asta e",
+                "Vale a pena assistir " +
+                    "Black Clover?",
+            ),
+        )
+        val ctx = "Contexto da conversa:\n" +
+            "Pessoa: segunda temporada de " +
+            "Black Clover\n" +
+            "Rei: A segunda temporada e " +
+            "frequentemente citada como a " +
+            "mais polida e emocional da " +
+            "serie inteira.\n" +
+            "Pessoa: vale a pena?"
+        assertFalse(
+            ReiKiloClient.textoFinalValido(
+                "Vale a pena, sim, porque a " +
+                    "segunda temporada e " +
+                    "frequentemente citada como " +
+                    "a mais polida e emocional.",
+                ctx,
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.textoFinalValido(
+                "Vale a pena, sim. **Black " +
+                    "Clover** cresce muito na " +
+                    "segunda temporada, com " +
+                    "lutas melhores e o Asta " +
+                    "evoluindo de verdade.",
+                ctx,
+            ),
+        )
+    }
+
     // Print 2026-12-30: Witch respondeu,
     // "e horimiya?" caiu em nao consegui.
     // Continuacao herda o sentido da

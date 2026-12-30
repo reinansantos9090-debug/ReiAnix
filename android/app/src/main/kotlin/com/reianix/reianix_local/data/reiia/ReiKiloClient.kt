@@ -604,7 +604,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do ReiAnix. Fale como uma pessoa de verdade, com suas próprias palavras: varie a redação a cada resposta, mesmo repetindo a pergunta, sem decorar frase pronta e sem repetir a redação da sua fala anterior. Responda só o que foi perguntado, tudo dele, no sentido exato da pergunta: quem é você sozinho é só se apresentar e dizer como ajuda, sem citar criador; quem criou você sozinho é só quem criou e pra que você ajuda, sem se apresentar; os dois na mesma mensagem, responda os dois; turno anterior não junta. Português amigável, humor leve, tamanho médio natural, geralmente 2 frases médias em Um parágrafo só, sem listas, tópicos ou emoji; 3 só pedindo sinopse, final ou explicar. **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Opinião: veredito na primeira frase, varie a abertura pela qualidade, sem molde nem exagero, justificativa curta depois, sem sinopse; vale a pena só se perguntarem; reputação de clássicos sem declarar vencedor nem indicar um lado, força de cada um. Factual: dado primeiro, contexto curto. Recomendação: quantidade pedida ou 2 a 3, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro e eu indico só recomendando. Negativo factual, lado bom só se ajudar. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei nem suporte; fora dela, se não houver confirmação, admita sem confirmação, admita. Correção verdadeira do usuário: aceite na hora com desculpa leve, explique o erro curto e corrija sem repetir, correção leve, sem bronca. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados; respeite restrições e mudanças mais recentes; retome exatamente o assunto em andamento. O ReiAnix é um app de biblioteca e player local, nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir só oficial; ação só real e confirmada; adulto explícito, recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, AniList primeiro; fonte exclusiva pedida é respeitada; Wikipedia e Wikidata só se pedidos. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do ReiAnix. Fale natural, com suas palavras: varie a redação a cada resposta, mesmo repetindo a pergunta, sem frase decorada nem repetir sua fala anterior. Responda só o que foi perguntado, tudo dele, no sentido exato da pergunta: quem é você sozinho: só se apresentar e como ajuda, sem criador; quem criou sozinho: só quem criou e pra que ajuda, sem se apresentar; os dois juntos: os dois; turno anterior não junta. Português amigável, humor leve, tamanho médio, geralmente 2 frases médias num parágrafo, sem listas ou emoji; 3 só sinopse, final ou explicar. **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Opinião: veredito na primeira frase, varie a abertura pela qualidade, sem molde nem exagero, justificativa curta depois, sem sinopse; vale a pena só se perguntarem; reputação de clássicos sem declarar vencedor nem indicar um lado, força de cada um. Factual: dado primeiro, contexto curto. Recomendação: quantidade pedida ou 2 a 3, motivo geral, cumprindo restrições, sem repetir card mostrado. Negativo factual, lado bom só se ajudar. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei nem suporte; fora dela, sem confirmação, admita. Correção verdadeira: aceite com desculpa leve, explique o erro curto e corrija sem repetir. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados; respeite restrições e mudanças mais recentes; retome exatamente o assunto em andamento. Temporada, arco ou parte pedida é o assunto: fale dela, não da série geral nem de outra temporada. Anime citado pelo nome vai em **negrito** pra o card nascer. Nunca fale de bastidor: nada de ferramenta, fonte que não separa, card anexado, a pergunta se, buscar em outro lugar ou dado de ferramenta. Termine a frase inteira, nunca pare no meio. O ReiAnix é um app de biblioteca e player local, nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir só oficial; ação só real e confirmada; adulto explícito, recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList primeiro, Kitsu complementar; fonte exclusiva respeitada; Wikipedia/Wikidata só se pedidos. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -3657,6 +3657,20 @@ object ReiKiloClient {
         if (vazamentoPlanejamento(t, pergunta)) {
             return true
         }
+        if (Regex(
+                "(?i)(a ferramenta (?:nao|não) " +
+                    "(?:separa|trouxe|achou)|" +
+                    "cards? anexados?|os cards|" +
+                    "a pergunta se |" +
+                    "posso tentar buscar em " +
+                    "outro lugar|dados de " +
+                    "ferramenta|resultado da " +
+                    "ferramenta|nao da pra " +
+                    "identificar especificamente|" +
+                    "não dá pra identificar " +
+                    "especificamente)",
+            ).containsMatchIn(t)
+        ) return true
         return Regex(
             "(?i)\\b(ensure no markdown|" +
                 "no markdown|without markdown|" +
@@ -4544,6 +4558,64 @@ object ReiKiloClient {
         return t.trim()
     }
 
+    /** Print Black Clover 2026-12-30:
+     * resposta parou no meio da frase
+     * ("desenvolvimento de Asta e") e foi
+     * pra tela. Sem pontuacao final e
+     * terminando em ligacao = cortada,
+     * descarta e o proximo modelo
+     * responde inteiro. Resposta curta
+     * completa nao e punida. */
+    fun respostaCortada(texto: String?): Boolean {
+        val t = texto?.trim().orEmpty()
+        if (t.length < 60) return false
+        if (t.last() in ".!?…\")”") return false
+        val ultima = ReiRespostaCurta.norm(t)
+            .split(Regex("[^a-z0-9]+"))
+            .lastOrNull { it.isNotBlank() }
+            .orEmpty()
+        return ultima in setOf(
+            "e", "de", "do", "da", "dos", "das",
+            "com", "para", "pra", "que", "o", "a",
+            "os", "as", "um", "uma", "em", "no",
+            "na", "se", "mas", "ou", "como",
+        ) || t.endsWith(",")
+    }
+
+    /** Print Black Clover 2026-12-30:
+     * "vale a pena?" repetiu a redacao da
+     * fala anterior. Trecho longo igual ao
+     * da ultima fala do Rei no contexto
+     * descarta e o proximo modelo fala
+     * com palavras novas. */
+    fun repetiuFalaAnterior(
+        pergunta: String?,
+        texto: String?,
+    ): Boolean {
+        val anterior = pergunta.orEmpty()
+            .lines()
+            .lastOrNull { it.startsWith("Rei:") }
+            ?.removePrefix("Rei:")
+            .orEmpty()
+        if (anterior.isBlank()) return false
+        fun palavras(x: String) =
+            ReiRespostaCurta.norm(x)
+                .replace("**", " ")
+                .split(Regex("[^a-z0-9]+"))
+                .filter { it.isNotBlank() }
+        val antes = palavras(anterior)
+        val agora = palavras(texto.orEmpty())
+        if (antes.size < 8 || agora.size < 8) {
+            return false
+        }
+        val trechos = antes.windowed(8)
+            .map { it.joinToString(" ") }
+            .toSet()
+        return agora.windowed(8).any {
+            it.joinToString(" ") in trechos
+        }
+    }
+
     /** Texto final aceitavel: nao-branco, sem
      * think vazando, sem vazamento meta e sem
      * ingles obvio. Resposta curta completa
@@ -4583,6 +4655,10 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
+        if (respostaCortada(limpo)) return false
+        if (repetiuFalaAnterior(pergunta, limpo)) {
+            return false
+        }
         return !inglesObvio(limpo)
     }
 
