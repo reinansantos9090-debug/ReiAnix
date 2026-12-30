@@ -226,7 +226,14 @@ object ReiSabeTudo {
                 catalogo(t).firstOrNull { card ->
                     val nome = norm(card.nome)
                     nome.length >= 4 && nome in q &&
-                        (tipo == t || querTrocar(q))
+                        (tipo == t || tem(
+                            q, "troca", "trocar",
+                            "muda", "mudar",
+                            "coloca", "colocar",
+                            "usa esse", "usar esse",
+                            "poe esse", "quero esse",
+                            "quero o", "quero a",
+                        ))
                 }
             }
         }
