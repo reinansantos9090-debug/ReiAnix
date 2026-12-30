@@ -3684,7 +3684,15 @@ object ReiKiloClient {
                     "nao tenho essa informacao|" +
                     "não tenho essa informação|" +
                     "nao tenho informacao|" +
-                    "não tenho informação)",
+                    "não tenho informação|" +
+                    "nao tem noticias confirmadas|" +
+                    "não tem notícias confirmadas|" +
+                    "sem confirmacao oficial|" +
+                    "sem confirmação oficial|" +
+                    "especulacao e discussoes|" +
+                    "especulação e discussões|" +
+                    "possiveis rumores|" +
+                    "possíveis rumores)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
