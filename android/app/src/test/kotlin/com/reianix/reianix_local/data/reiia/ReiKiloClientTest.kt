@@ -4576,4 +4576,17 @@ class ReiKiloClientTest {
         }
         assertEquals(parcialLimpo, resposta)
     }
+
+    @Test
+    fun printsComunidadeNaoVoltam() {
+        val q = "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
+        assertEquals(false, ReiKiloClient.textoFinalValido(
+            "Opa, pessoal! Não consigo pegar os comentários mais recentes agora, pelo que eu lembro a galera curte.", q))
+        assertEquals(false, ReiKiloClient.textoFinalValido(
+            ". So Black Clover should be bold. The question: teste. So we answer: teste.", q))
+        assertEquals(false, ReiKiloClient.textoFinalValido(
+            "A comunidade está movimentada hoje: o OriOnz fechou Toradora inteirinho, o Powamur está ajeit", q))
+        assertEquals(true, ReiKiloClient.textoFinalValido(
+            "O pessoal está comentando bastante a continuação e elogiando os episódios recentes. Dá uma olhada nos tópicos!", q))
+    }
 }
