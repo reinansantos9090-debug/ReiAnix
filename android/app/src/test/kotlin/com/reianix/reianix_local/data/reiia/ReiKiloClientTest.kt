@@ -3399,11 +3399,11 @@ class ReiKiloClientTest {
                 ReiKiloClient.ENDPOINT_OVH, it, 0L,
             )
         } + ReiKiloClient.CLOUDFLARE_MODELS.map {
-                ReiKiloClient.Candidato(
-                    ReiKiloClient.PROVEDOR_CLOUDFLARE,
-                    ReiKiloClient.ENDPOINT_CLOUDFLARE, it, 0L,
-                )
-            }
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_CLOUDFLARE,
+                ReiKiloClient.ENDPOINT_CLOUDFLARE, it, 0L,
+            )
+        }
         // 14 dos 15 em 429: ainda resta Gemma 4
         // livre, portanto a whitelist deve retornar true.
         todos.dropLast(1).forEach {
