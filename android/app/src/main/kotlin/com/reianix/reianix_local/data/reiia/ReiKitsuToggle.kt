@@ -172,7 +172,8 @@ object ReiKitsuFallback {
         aniListQtd: Int,
         cap: Int,
         toggleAtivo: Boolean,
-    ): Boolean = toggleAtivo && aniListQtd < cap
+        poucoConhecido: Boolean = false,
+    ): Boolean = toggleAtivo && !poucoConhecido && aniListQtd < cap
 
     /** Vice-versa: Kitsu principal parcial, o
      * AniList preenche as vagas que faltam. */
