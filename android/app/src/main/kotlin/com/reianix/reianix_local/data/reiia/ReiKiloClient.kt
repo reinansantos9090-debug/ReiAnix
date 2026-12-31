@@ -1722,10 +1722,7 @@ object ReiKiloClient {
                                         clean,
                                         evento.texto,
                                     ) ||
-                                    comparacaoReputacaoCurtaDemais(
-                                        clean,
-                                        evento.texto,
-                                    ) ||
+
                                     prefixoAberturaFora(
                                         clean,
                                         evento.texto,
@@ -4799,8 +4796,6 @@ object ReiKiloClient {
         ) return false
         if (comparacaoReputacaoEscolheuLado(
                 pergunta, limpo,
-            ) || comparacaoReputacaoCurtaDemais(
-                pergunta, limpo,
             )
         ) return false
         if (recomendacaoForaDoPedido(
@@ -5105,6 +5100,8 @@ object ReiKiloClient {
                 "equipe reianix",
                 "equipe do rei anix",
                 "equipe rei anix",
+                "equipe por tras do reianix",
+                "equipe por tras de reianix",
             ).any { it in t } &&
                 listOf(
                     "criado", "criou", "cria",
