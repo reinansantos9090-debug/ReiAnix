@@ -1517,10 +1517,10 @@ class AiLibraryGateway(
                     Dispatchers.IO,
             )
         val kitsuAsync = if (permitirFallbackKitsu &&
-            !poucoConhecido &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = 0, cap = cap,
                 toggleAtivo = ReiKitsuToggle.ativo(),
+                poucoConhecido = poucoConhecido,
             )
         ) {
             kitsuScope.async {
@@ -1672,11 +1672,11 @@ class AiLibraryGateway(
         // AniList principal). Fonte no card.
         if (delivered.size < cap &&
             permitirFallbackKitsu &&
-            !poucoConhecido &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = delivered.size,
                 cap = cap,
                 toggleAtivo = ReiKitsuToggle.ativo(),
+                poucoConhecido = poucoConhecido,
             )
         ) {
             val kitsu = kitsuAsync?.await()
