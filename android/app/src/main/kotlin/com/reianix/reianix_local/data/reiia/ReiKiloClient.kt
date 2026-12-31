@@ -629,7 +629,7 @@ object ReiKiloClient {
 
     /**
      * Cabecalhos de toda chamada: nunca
-     * Authorization, nunca X-PAYMENT — os tres
+     * Authorization, nunca X-PAYMENT — os quatro
      * provedores sao usados só no modo gratis
      * sem conta/chave.
      */
