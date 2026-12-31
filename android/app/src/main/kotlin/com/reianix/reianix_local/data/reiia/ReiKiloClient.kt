@@ -207,6 +207,11 @@ object ReiKiloClient {
                 PROVEDOR_BLOCKRUN, ENDPOINT_BLOCKRUN,
                 model, delay,
             )
+        fun cloudflare(model: String, delay: Long) =
+            Candidato(
+                PROVEDOR_CLOUDFLARE,
+                ENDPOINT_CLOUDFLARE, model, delay,
+            )
         val inicioOvh = Math.floorMod(
             ovhIndice, OVH_MODELS.size,
         )
@@ -245,29 +250,17 @@ object ReiKiloClient {
                 block(BLOCKRUN_MODELS[1], 0L),
                 ovh,
                 kilo(MODELS[0], 1_200L),
-                block(BLOCKRUN_MODELS[0], 2_400L),
-                kilo(MODELS[2], 3_600L),
-                block(BLOCKRUN_MODELS[3], 4_800L),
-                kilo(MODELS[3], 6_000L),
-                ovhReserva(0, 7_200L),
-                ovhReserva(1, 8_400L),
-                ovhReserva(2, 9_600L),
-                block(BLOCKRUN_MODELS[2], 10_800L),
-                Candidato(
-                    PROVEDOR_CLOUDFLARE,
-                    ENDPOINT_CLOUDFLARE,
-                    CLOUDFLARE_MODELS[0], 12_000L,
-                ),
-                Candidato(
-                    PROVEDOR_CLOUDFLARE,
-                    ENDPOINT_CLOUDFLARE,
-                    CLOUDFLARE_MODELS[1], 13_200L,
-                ),
-                Candidato(
-                    PROVEDOR_CLOUDFLARE,
-                    ENDPOINT_CLOUDFLARE,
-                    CLOUDFLARE_MODELS[2], 14_400L,
-                ),
+                cloudflare(CLOUDFLARE_MODELS[0], 2_400L),
+                cloudflare(CLOUDFLARE_MODELS[1], 3_600L),
+                cloudflare(CLOUDFLARE_MODELS[2], 4_800L),
+                block(BLOCKRUN_MODELS[0], 6_000L),
+                kilo(MODELS[2], 7_200L),
+                block(BLOCKRUN_MODELS[3], 8_400L),
+                kilo(MODELS[3], 9_600L),
+                ovhReserva(0, 10_800L),
+                ovhReserva(1, 12_000L),
+                ovhReserva(2, 13_200L),
+                block(BLOCKRUN_MODELS[2], 14_400L),
             )
         } else {
             listOf(
@@ -275,14 +268,17 @@ object ReiKiloClient {
                 kilo(MODELS[3], 0L),
                 ovh,
                 block(BLOCKRUN_MODELS[1], 1_200L),
-                kilo(MODELS[1], 2_400L),
-                block(BLOCKRUN_MODELS[0], 3_600L),
-                kilo(MODELS[0], 4_800L),
-                kilo(MODELS[2], 6_000L),
-                ovhReserva(0, 7_200L),
-                ovhReserva(1, 8_400L),
-                ovhReserva(2, 9_600L),
-                block(BLOCKRUN_MODELS[2], 10_800L),
+                cloudflare(CLOUDFLARE_MODELS[0], 2_400L),
+                cloudflare(CLOUDFLARE_MODELS[1], 3_600L),
+                cloudflare(CLOUDFLARE_MODELS[2], 4_800L),
+                kilo(MODELS[1], 6_000L),
+                block(BLOCKRUN_MODELS[0], 7_200L),
+                kilo(MODELS[0], 8_400L),
+                kilo(MODELS[2], 9_600L),
+                ovhReserva(0, 10_800L),
+                ovhReserva(1, 12_000L),
+                ovhReserva(2, 13_200L),
+                block(BLOCKRUN_MODELS[2], 14_400L),
             )
         }
         return lista.filter { candidatoPermitido(it) }
@@ -515,9 +511,12 @@ object ReiKiloClient {
             }
     }
 
-    /** Whitelist gratuita inteira (12 modelos),
-     * não só os 9 da corrida: inclui os 3 OVH
-     * fora do slot rotacionado. */
+    /** Whitelist gratuita inteira: Kilo, BlockRun,
+     * OVHcloud e Cloudflare. Toda reserva nova precisa
+     * entrar aqui também, para o Brain não concluir que
+     * todos os provedores estão indisponíveis quando
+     * ainda há um modelo Cloudflare livre.
+     */
     private fun todosDaWhitelist(): List<Candidato> =
         MODELS.map {
             Candidato(
@@ -531,6 +530,11 @@ object ReiKiloClient {
         } + OVH_MODELS.map {
             Candidato(
                 PROVEDOR_OVH, ENDPOINT_OVH, it, 0L,
+            )
+        } + CLOUDFLARE_MODELS.map {
+            Candidato(
+                PROVEDOR_CLOUDFLARE,
+                ENDPOINT_CLOUDFLARE, it, 0L,
             )
         }
 
