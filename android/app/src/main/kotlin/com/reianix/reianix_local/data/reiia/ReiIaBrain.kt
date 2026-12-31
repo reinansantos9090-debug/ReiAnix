@@ -9292,13 +9292,15 @@ class ReiIaBrain(
                     )
             val textoAlinhado = if (
                 recomendacaoTurno &&
-                cardsFinais.size > 1 &&
+                cardsFinais.isNotEmpty() &&
                 !ReiKiloClient.recomendacaoCardsConferemComTexto(
                     resposta, cardsFinais,
                 )
             ) {
                 val genero = genreOf(qNormFontes)
                 val label = when {
+                    poucoConhecidoOf(qNormFontes) && genero != null ->
+                        "opções menos conhecidas de ${genrePt(genero).lowercase()}"
                     poucoConhecidoOf(qNormFontes) ->
                         "opções menos conhecidas"
                     genero != null ->
@@ -9319,7 +9321,11 @@ class ReiIaBrain(
                 val genero = genreOf(qNormFontes)
                     ?.let { genrePt(it).lowercase() } ?: "animes"
                 listOf(
-                    "Mais $genero pouco conhecidos",
+                    if (genreOf(qNormFontes) == "Comedy") {
+                        "Mais comédias menos conhecidas"
+                    } else {
+                        "Mais animes menos conhecidos"
+                    },
                     "Outras opções fora do radar",
                     "Me conta mais sobre ${cardsFinais.first().title}",
                 )
