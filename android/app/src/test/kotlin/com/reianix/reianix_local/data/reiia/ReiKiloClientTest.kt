@@ -379,8 +379,9 @@ class ReiKiloClientTest {
                     "nemotron" in it.model
             },
         )
-        // Reservas reais escalonadas curtas,
-        // reasoning por ultimo.
+        // Reservas escalonadas: Cloudflare entra antes
+        // das reservas mais tardias; reasoning continua
+        // no fim da cadeia.
         assertTrue(
             c.drop(3).all { it.delayMs in 1..14_400L },
         )
@@ -404,10 +405,10 @@ class ReiKiloClientTest {
             reservasCloudflare.map { it.delayMs },
         )
         assertEquals("gemma-4", reservasCloudflare.last().model)
-        // Frente da corrida (Kilo + BlockRun
-        // juntos, OVH em 2,5s) cabe na 1a
-        // corrida de 8,8s com folga de 3s;
-        // reserva tardia fica pro retry.
+        // A frente original continua intacta: Kilo,
+        // BlockRun e OVH largam juntos. Cloudflare
+        // fica na cauda de reserva, dentro do teto
+        // normal de 12s.
         val cabem = ReiKiloClient
             .candidatosQueCabem(
                 c,
@@ -3404,8 +3405,8 @@ class ReiKiloClientTest {
                     ReiKiloClient.ENDPOINT_CLOUDFLARE, it, 0L,
                 )
             }
-        // 11 dos 12 em 429, sobra so um OVH fora
-        // do slot da corrida: segue true.
+        // 14 dos 15 em 429: ainda resta Gemma 4
+        // livre, portanto a whitelist deve retornar true.
         todos.dropLast(1).forEach {
             ReiKiloClient.registrarCooldown(
                 it, ReiKiloClient.TipoFalha.HTTP_429,
@@ -3439,9 +3440,9 @@ class ReiKiloClientTest {
         assertTrue(
             ReiKiloClient.temCandidatoLivre(agora + 1),
         )
-        // 402 nos 3 provedores: a pausa curta
-        // bloqueia todos agora, mas apos 3min os
-        // irmaos voltam (o modelo segue 30min).
+        // 402 em um modelo de cada provedor legado:
+        // Cloudflare continua disponivel como reserva;
+        // o modelo 402 segue pausado por 30 minutos.
         ReiKiloClient.limparCooldowns()
         ReiKiloClient.registrarCooldown(
             kilo(ReiKiloClient.MODELS[0]),
