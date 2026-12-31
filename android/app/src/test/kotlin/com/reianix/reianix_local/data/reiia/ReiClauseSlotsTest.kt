@@ -32,6 +32,25 @@ class ReiClauseSlotsTest {
     }
 
     @Test
+    fun `temporada e pessoal anda falando preservam o titulo base`() {
+        val temporada = one(
+            "Black Clover Season 2 oque o pessoal anda falando na comunidade?",
+        )
+        assertEquals(ReiKind.COMMUNITY_OPINION, temporada.kind)
+        assertEquals("black clover season 2", temporada.titleRaw)
+        assertTrue(temporada.derivativeAsked)
+
+        val semTemporada = one(
+            "Black Clover oque o pessoal anda falando na comunidade?",
+        )
+        assertEquals("black clover", semTemporada.titleRaw)
+        assertEquals(
+            ClauseSourceAction.EXECUTE_COMMUNITY,
+            verdict("Black Clover oque o pessoal anda falando na comunidade?").action,
+        )
+    }
+
+    @Test
     fun `titulo no fim e sem sujeito dao o mesmo slot`() {
         assertEquals(
             "lord of mysteries",

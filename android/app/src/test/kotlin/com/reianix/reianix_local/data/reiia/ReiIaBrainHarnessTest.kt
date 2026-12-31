@@ -1665,9 +1665,9 @@ class ReiIaBrainHarnessTest {
         assertTrue(r.text.contains("pessoal", true))
         assertEquals(respostaLonga, r.text)
         assertEquals(
+            "um snapshot menor não pode substituir a resposta visível",
             listOf(respostaLonga),
             parciais,
-            "um snapshot menor não pode substituir a resposta visível",
         )
         assertEquals(1, r.cards.size)
         assertTrue(r.cards.single().title.contains("Black Clover", true))
