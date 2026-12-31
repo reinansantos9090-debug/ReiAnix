@@ -12376,7 +12376,7 @@ class ReiIaBrainHarnessTest {
             ReiIaSession(),
         )
         gwCorrecao.calls.clear()
-        val (corrigida, _) = turn(
+        val (corrigida, sessaoCorrigida) = turn(
             gwCorrecao,
             "mas esses sao populares eu quero desconhecidos",
             primeiraSessao,
@@ -12390,6 +12390,15 @@ class ReiIaBrainHarnessTest {
             gwCorrecao.calls.contains("generoAni:Comedy"),
         )
         assertEquals(4, corrigida.cards.size)
+
+        // O usuario pode trocar a preferencia novamente;
+        // a restricao antiga nao pode conflitar com "popular".
+        gwCorrecao.calls.clear()
+        turn(gwCorrecao, "popular", sessaoCorrigida)
+        assertFalse(
+            "preferencia popular desliga o filtro antigo: ${gwCorrecao.calls}",
+            gwCorrecao.calls.contains("poucoConhecido"),
+        )
 
         // Numero falado manda; so um continua 1; curtinho (p18)
         // continua 1; negacao desliga a faixa.
