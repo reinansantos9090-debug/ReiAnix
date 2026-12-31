@@ -4667,6 +4667,60 @@ class ReiKiloClientTest {
     }
 
     @Test
+    fun respostasNaoExibemBastidoresDeFerramenta() {
+        assertTrue(
+            ReiKiloClient.vazamentoMeta(
+                "A ferramenta encontrou algumas opções que podem ser úteis.",
+                "me recomenda animes de comedia",
+            ),
+        )
+        assertTrue(
+            ReiKiloClient.vazamentoMeta(
+                "A busca da ferramenta retornou quatro resultados.",
+                "me recomenda quatro animes",
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.vazamentoMeta(
+                "Separei quatro comédias para você conhecer.",
+                "me recomenda quatro animes",
+            ),
+        )
+    }
+
+    @Test
+    fun textoDaRecomendacaoPrecisaBaterComTodosOsCards() {
+        val cards = listOf(
+            AiAnimeCard(0, "Black Clover"),
+            AiAnimeCard(0, "Assassination Classroom"),
+            AiAnimeCard(0, "Naruto: Shippuden"),
+            AiAnimeCard(0, "Welcome to Demon School! Iruma-kun"),
+        )
+        val correto =
+            "Separei **Black Clover**, **Assassination Classroom**, " +
+                "**Naruto: Shippuden** e **Welcome to Demon School! Iruma-kun**."
+        assertTrue(
+            ReiKiloClient.recomendacaoCardsConferemComTexto(
+                correto, cards,
+            ),
+        )
+        val divergente =
+            "Separei **Black Clover**, **Assassination Classroom**, " +
+                "**Welcome to Demon School! Iruma-kun** e " +
+                "**The Devil is a Part-Timer!**."
+        assertFalse(
+            ReiKiloClient.recomendacaoCardsConferemComTexto(
+                divergente, cards,
+            ),
+        )
+        assertFalse(
+            ReiKiloClient.recomendacaoCardsConferemComTexto(
+                "**Black Clover** e **Naruto: Shippuden**.", cards,
+            ),
+        )
+    }
+
+    @Test
     fun printsComunidadeNaoVoltam() {
         val q = "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
         assertEquals(false, ReiKiloClient.textoFinalValido(
