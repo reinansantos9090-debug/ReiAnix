@@ -3398,8 +3398,7 @@ class ReiKiloClientTest {
                 ReiKiloClient.PROVEDOR_OVH,
                 ReiKiloClient.ENDPOINT_OVH, it, 0L,
             )
-        }
-            + ReiKiloClient.CLOUDFLARE_MODELS.map {
+        } + ReiKiloClient.CLOUDFLARE_MODELS.map {
                 ReiKiloClient.Candidato(
                     ReiKiloClient.PROVEDOR_CLOUDFLARE,
                     ReiKiloClient.ENDPOINT_CLOUDFLARE, it, 0L,
