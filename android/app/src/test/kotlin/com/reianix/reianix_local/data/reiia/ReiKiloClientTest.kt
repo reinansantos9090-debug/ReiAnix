@@ -382,13 +382,21 @@ class ReiKiloClientTest {
         // Reservas reais escalonadas curtas,
         // reasoning por ultimo.
         assertTrue(
-            c.drop(3).all { it.delayMs in 1..10_800L },
+            c.drop(3).all { it.delayMs in 1..14_400L },
         )
         assertTrue(
             "reasoning" in c.last().model,
         )
         assertEquals(
             ReiKiloClient.OVH_MODELS[0], c[2].model,
+        )
+        assertEquals(
+            ReiKiloClient.PROVEDOR_CLOUDFLARE,
+            c[12].provedor,
+        )
+        assertEquals(
+            ReiKiloClient.CLOUDFLARE_MODELS.last(),
+            c[14].model,
         )
         // Frente da corrida (Kilo + BlockRun
         // juntos, OVH em 2,5s) cabe na 1a
@@ -1775,7 +1783,7 @@ class ReiKiloClientTest {
             chaves.size, chaves.distinct().size,
         )
         assertEquals(
-            setOf("Kilo", "BlockRun", "OVHcloud"),
+            setOf("Kilo", "BlockRun", "OVHcloud", "Cloudflare"),
             chamadas.map { it.provedor }.toSet(),
         )
         assertTrue(
@@ -3022,7 +3030,7 @@ class ReiKiloClientTest {
             chaves.size, chaves.distinct().size,
         )
         assertEquals(
-            setOf("Kilo", "BlockRun", "OVHcloud"),
+            setOf("Kilo", "BlockRun", "OVHcloud", "Cloudflare"),
             chamadas.map { it.provedor }.toSet(),
         )
         assertEquals(15, chamadas.size)
@@ -3060,7 +3068,7 @@ class ReiKiloClientTest {
         }
         assertNull(resposta)
         assertEquals(
-            setOf("Kilo", "BlockRun", "OVHcloud"),
+            setOf("Kilo", "BlockRun", "OVHcloud", "Cloudflare"),
             chamadas.map { it.provedor }.toSet(),
         )
         // So os 6 que cabem na primeira corrida;
@@ -3206,7 +3214,8 @@ class ReiKiloClientTest {
             listOf(
                 0L, 0L, 0L, 1_200L, 2_400L, 3_600L,
                 4_800L, 6_000L, 7_200L, 8_400L,
-                9_600L, 10_800L,
+                9_600L, 10_800L, 12_000L,
+                13_200L, 14_400L,
             ),
             c.map { it.delayMs },
         )
