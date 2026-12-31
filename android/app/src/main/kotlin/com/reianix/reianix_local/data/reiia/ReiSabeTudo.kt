@@ -309,6 +309,11 @@ object ReiSabeTudo {
     ): String? {
         val bruto = pergunta.trim()
         val q = norm(bruto)
+        // "me chama de X, não de Y" corrige a forma
+        // de tratamento na conversa; não é alteração do perfil.
+        if (tem(q, "me chama de", "me chame de") &&
+            tem(q, "nao de", "em vez de", "em vez")
+        ) return null
         if (!tem(
                 q, "meu nome", "nome do perfil",
                 "nome no perfil", "me chama de",
@@ -357,6 +362,19 @@ object ReiSabeTudo {
         pergunta: String,
     ): PedidoAssistido? {
         val q = norm(pergunta)
+        // Pergunta comparativa de status ("já assisti X ou só
+        // coloquei na lista?") consulta o progresso, não pede
+        // para alterar o estado assistido.
+        val consultaStatus = tem(
+            q, "ou so coloquei na lista",
+            "ou coloquei na lista",
+            "ou so esta na lista",
+            "ou so ta na lista",
+            "ou apenas coloquei na lista",
+            "ou so esta na biblioteca",
+            "ou so ta na biblioteca",
+        )
+        if (consultaStatus) return null
         val marca = tem(
             q, "marca como assistido",
             "marcar como assistido",
