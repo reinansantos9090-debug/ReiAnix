@@ -41422,8 +41422,6 @@ class ReiIaBrain(
                             } else listOf("E as reviews?", "Qual a nota dele?"),
                             clearFocus = true,
                             context = communityContext(ctx, kind, result.value.card, episode, shownOffset),
-                            toolContext = if (semSpoiler) null
-                                else communityTopicsKiloContext(batch, en),
                         )
                     } else {
                         val en = ctx.language == "en"
@@ -41517,6 +41515,8 @@ class ReiIaBrain(
                             context = communityContext(
                                 ctx, kind, result.value.card, episode, shownOffset + batch.size,
                             ).copy(pendingQuantity = shownOffset),
+                            toolContext = if (semSpoiler) null
+                                else communityTopicsKiloContext(batch, en),
                         )
                     }
                 }
