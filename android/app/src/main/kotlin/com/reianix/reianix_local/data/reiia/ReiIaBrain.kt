@@ -8276,7 +8276,8 @@ class ReiIaBrain(
             }
             // A resposta final não pode encolher uma frase completa já
             // validada e exibida durante o streaming.
-            if (ultimoParcialTurno.isNotBlank() &&
+            if (respostaDireta != null &&
+                ultimoParcialTurno.isNotBlank() &&
                 ReiKiloClient.textoFinalValido(
                     ultimoParcialTurno, rawQuestion,
                 )
@@ -42365,9 +42366,19 @@ class ReiIaBrain(
         // mas sozinha nunca pode virar o nome de um anime ("nota da
         // segunda temporada" após escolher o segundo card).
         val q = traduzTemporadaBusca(q0)
+        val seasonNumber = Regex(
+            """\bseason\s+(\d{1,2})\b""",
+            RegexOption.IGNORE_CASE,
+        ).find(q)?.groupValues?.get(1)
+        fun attachRequestedSeason(title: String): String =
+            if (seasonNumber != null &&
+                !title.endsWith("season $seasonNumber", ignoreCase = true)
+            ) "$title season $seasonNumber" else title
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
-        ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
+        ReiIaFuzzy.aliasInPhrase(q)?.let {
+            return attachRequestedSeason(it)
+        }
         val patterns = listOf(
             Regex("""episodio (?:\d+|[a-z]+(?: e [a-z]+){0,2}) (?:de|do|da) (.+)$"""),
             Regex("""episodio (?:de|do|da) (.+)$"""),
@@ -42423,7 +42434,7 @@ class ReiIaBrain(
             if (AiLibraryGateway.normalize(cleaned)
                     .matches(Regex("""season\s+\d{1,2}"""))
             ) continue
-            return cleaned
+            return attachRequestedSeason(cleaned)
         }
         // Último recurso: tira o token de temporada só durante a
         // extração residual. Se sobrar uma obra explícita, reanexa o
