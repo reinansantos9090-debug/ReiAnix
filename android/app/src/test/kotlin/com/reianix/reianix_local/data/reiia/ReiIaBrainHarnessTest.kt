@@ -1628,7 +1628,9 @@ class ReiIaBrainHarnessTest {
             prompts.singleOrNull()?.contains("Topico harness", true) == true,
         )
         assertTrue(r.text.contains("pessoal", true))
-        assertTrue(r.cards.isEmpty())
+        assertEquals(1, r.cards.size)
+        assertTrue(r.cards.single().title.contains("Black Clover", true))
+        assertEquals(555, r.cards.single().aniListId)
         // A temporada orienta o filtro dos tópicos; a busca da
         // identidade pública no AniList usa sempre a obra-base.
         assertEquals(

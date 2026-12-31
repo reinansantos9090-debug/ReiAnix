@@ -1677,13 +1677,21 @@ object ReiKiloClient {
                                 )
                             ) {
                                 parcialVencedor = limpo
-                                parcialExibidoLimpo =
-                                    limpo
                                 ultimoProgressoMs =
-                                    System
-                                        .currentTimeMillis()
-                                runCatching {
-                                    onPartial(limpo)
+                                    System.currentTimeMillis()
+                                // O rascunho bruto continua participando da corrida,
+                                // mas a tela só recebe frases já encerradas. Assim,
+                                // uma palavra cortada pelo fim do SSE nunca aparece
+                                // para depois desaparecer quando a reserva é limpa.
+                                val parcialVisivel =
+                                    reservaParcialValida(
+                                        limpo, pergunta = clean,
+                                    )
+                                if (parcialVisivel != null) {
+                                    parcialExibidoLimpo = parcialVisivel
+                                    runCatching {
+                                        onPartial(parcialVisivel)
+                                    }
                                 }
                             }
                         }

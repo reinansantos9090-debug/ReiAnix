@@ -41226,6 +41226,7 @@ class ReiIaBrain(
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
                     originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                     chips = if (ctx.language == "en") {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41251,6 +41252,7 @@ class ReiIaBrain(
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
                     originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                     chips = if (ctx.language == "en") {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41286,6 +41288,7 @@ class ReiIaBrain(
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
                     originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                     chips = if (ctx.language == "en") {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41335,6 +41338,7 @@ class ReiIaBrain(
                             },
                             sourceLabel = communitySourceLabel(ctx.language == "en"),
                             originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                             chips = if (ctx.language == "en") {
                                 listOf("What about the reviews?", "What is its score?")
                             } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41423,6 +41427,7 @@ class ReiIaBrain(
                             },
                             sourceLabel = communitySourceLabel(ctx.language == "en"),
                             originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                             chips = if (en) {
                                 listOf("What about the reviews?", "What is its score?", "And its feed?")
                             } else listOf("E as reviews?", "Qual a nota dele?", "E o feed dele?"),

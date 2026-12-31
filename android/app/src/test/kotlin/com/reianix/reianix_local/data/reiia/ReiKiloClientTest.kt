@@ -4597,6 +4597,46 @@ class ReiKiloClientTest {
     }
 
     @Test
+    fun parcialStreamingNaoMostraCaudaDeFraseInterrompida() {
+        ReiKiloClient.limparCooldowns()
+        val pergunta =
+            "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
+        val primeiraFrase =
+            "O pessoal está comentando bastante a continuação e elogiando os episódios recentes."
+        val parcialCortado = primeiraFrase +
+            " Também estão discutindo a evolução de Asta e Yuno, " +
+            "que ficam mais fortes e confiantes em suas habilidades m"
+        val respostaCompleta = primeiraFrase +
+            " Também estão discutindo a evolução de Asta e Yuno, " +
+            "que ficam mais fortes e confiantes em suas habilidades mágicas."
+
+        ReiKiloClient.transporteTeste = { _, _ ->
+            ReiKiloClient.RespostaTransporteTeste(
+                code = 200,
+                texto = respostaCompleta,
+                parciais = listOf(parcialCortado),
+            )
+        }
+        val exibidos = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { exibidos.add(it) },
+            )
+        }
+
+        assertEquals(respostaCompleta, resposta)
+        assertTrue(
+            "a frase completa deve aparecer: $exibidos",
+            exibidos.any { it == primeiraFrase },
+        )
+        assertFalse(
+            "fragmento de palavra não pode aparecer: $exibidos",
+            exibidos.any { it.endsWith("habilidades m") },
+        )
+    }
+
+    @Test
     fun printsComunidadeNaoVoltam() {
         val q = "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
         assertEquals(false, ReiKiloClient.textoFinalValido(
