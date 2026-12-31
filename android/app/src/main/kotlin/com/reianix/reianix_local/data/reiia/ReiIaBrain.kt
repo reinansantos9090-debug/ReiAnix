@@ -42271,7 +42271,7 @@ class ReiIaBrain(
             val raw = pattern.find(q)?.groupValues?.get(1) ?: continue
             val cleaned = cleanCommunityTitle(raw) ?: continue
             if (AiLibraryGateway.normalize(cleaned)
-                    .matches(Regex("""season\\s+\\d{1,2}"""))
+                    .matches(Regex("""season\s+\d{1,2}"""))
             ) continue
             return cleaned
         }
@@ -42280,18 +42280,18 @@ class ReiIaBrain(
         // filtro para o fórum; se não sobrar título, o contexto/ordinal
         // da lista continua sendo a fonte correta.
         val season = Regex(
-            """\\bseason\\s+\\d{1,2}\\b""",
+            """\bseason\s+\d{1,2}\b""",
             RegexOption.IGNORE_CASE,
         ).find(q)?.value
         val residualQuery = if (season == null) q else q
             .replace(
                 Regex(
-                    """\\bseason\\s+\\d{1,2}\\b""",
+                    """\bseason\s+\d{1,2}\b""",
                     RegexOption.IGNORE_CASE,
                 ),
                 " ",
             )
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
         val residual = extractTitleResidual(residualQuery)
         return if (residual != null && season != null) {
