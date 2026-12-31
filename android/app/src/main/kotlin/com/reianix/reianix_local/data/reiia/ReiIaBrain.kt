@@ -48064,6 +48064,8 @@ class ReiIaBrain(
         tema: String? = null,
         poucoConhecido: Boolean =
             session.context.poucoConhecido &&
+                (!trending ||
+                    poucoConhecidoOf(normalizeInformal(perguntaTurnoAtual))) &&
                 !poucoConhecidoNegado(normalizeInformal(perguntaTurnoAtual)),
     ): ReiIaReply {
         val genrePtName = tema ?: genre?.let { genrePt(it) }
@@ -49216,6 +49218,12 @@ class ReiIaBrain(
             "pode ser popular",
             "quero animes conhecidos",
             "quero animes populares",
+            "quero mais conhecidos",
+            "quero mais conhecidas",
+            "mais conhecidos",
+            "mais conhecidas",
+            "quero animes famosos",
+            "quero comedias famosas",
         )
 
     // Linguagem natural ampla: "bem desconhecidos", "obscuros",
