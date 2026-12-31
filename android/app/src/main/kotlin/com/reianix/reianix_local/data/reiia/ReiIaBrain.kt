@@ -42214,7 +42214,7 @@ class ReiIaBrain(
         // que identifica o anime para nota/reviews/fórum.
         val q = traduzTemporadaBusca(q0)
             .replace(
-                Regex("""\\bseason\\s+\\d{1,2}\\b"""),
+                Regex("""\bseason\s+\d{1,2}\b"""),
                 " ",
             )
             .replace(Regex("""\\s+"""), " ")
@@ -42291,7 +42291,7 @@ class ReiIaBrain(
     private fun extractTitleResidual(q0: String): String? {
         val q = traduzTemporadaBusca(q0)
             .replace(
-                Regex("""\\bseason\\s+\\d{1,2}\\b"""),
+                Regex("""\bseason\s+\d{1,2}\b"""),
                 " ",
             )
             .replace(Regex("""\\s+"""), " ")
