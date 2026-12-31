@@ -4712,7 +4712,7 @@ object ReiKiloClient {
             "acontec", "moviment", "coment", "elogi",
             "recomend", "continu", "finaliz", "episod",
             "temporad", "personag", "funcion", "surpreend",
-            "respond", "pensand", "falav",
+            "respond", "pensand", "falav", "m",
         ) || t.endsWith(",")
     }
 

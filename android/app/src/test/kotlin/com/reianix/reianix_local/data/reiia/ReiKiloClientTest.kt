@@ -4628,7 +4628,7 @@ class ReiKiloClientTest {
             ReiKiloClient.RespostaTransporteTeste(
                 code = 200,
                 texto = respostaCompleta,
-                parciais = listOf(parcialCortado),
+                parciais = listOf(primeiraFrase, parcialCortado),
             )
         }
         val exibidos = ConcurrentLinkedQueue<String>()
@@ -4640,6 +4640,8 @@ class ReiKiloClientTest {
         }
 
         assertEquals(respostaCompleta, resposta)
+        assertTrue(ReiKiloClient.respostaCortada(parcialCortado))
+        assertFalse(ReiKiloClient.parcialValido(parcialCortado, pergunta))
         assertTrue(
             "a frase completa deve aparecer: $exibidos",
             exibidos.any { it == primeiraFrase },
