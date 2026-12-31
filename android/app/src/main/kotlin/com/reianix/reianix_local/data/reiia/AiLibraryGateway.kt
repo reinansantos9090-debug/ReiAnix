@@ -179,9 +179,11 @@ data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommun
  * concurrently, and falls back to the cleaned source text when slow.
  * Parent cancellation is still propagated to the caller.
  */
+private const val COMMUNITY_TEXT_TRANSLATION_TIMEOUT_MS = 1_200L
+
 internal suspend fun <T, R> mapCommunityWithTranslationBudget(
     values: List<T>,
-    timeoutMs: Long = 1_200L,
+    timeoutMs: Long = COMMUNITY_TEXT_TRANSLATION_TIMEOUT_MS,
     translate: suspend (T) -> R?,
     fallback: (T) -> R,
 ): List<R> = supervisorScope {
@@ -2761,23 +2763,19 @@ class AiLibraryGateway(
     ): List<AiCommunityReview> = mapCommunityWithTranslationBudget(
         values = reviews,
         translate = { review ->
-            if (reviews.indexOf(review) >= 8) {
-                review
-            } else {
-                val input = review.summary.take(180)
-                val translated = deps.aniListIntegrationService
-                    .translateCommunityText(
-                        input,
-                        if (language == "en") "en" else "pt-BR",
-                    )
-                    ?.let { cleanCommunityText(it, 220) }
-                    ?.takeIf {
-                        it.isNotBlank() &&
-                            it != cleanCommunityText(input, 220) &&
-                            communityTextInLanguage(it, language)
-                    }
-                translated?.let { review.copy(summary = it, translated = true) }
-            }
+            val input = review.summary.take(180)
+            val translated = deps.aniListIntegrationService
+                .translateCommunityText(
+                    input,
+                    if (language == "en") "en" else "pt-BR",
+                )
+                ?.let { cleanCommunityText(it, 220) }
+                ?.takeIf {
+                    it.isNotBlank() &&
+                        it != cleanCommunityText(input, 220) &&
+                        communityTextInLanguage(it, language)
+                }
+            translated?.let { review.copy(summary = it, translated = true) }
         },
         fallback = { review ->
             review.copy(translated = communityTextInLanguage(review.summary, language))
@@ -2844,14 +2842,15 @@ class AiLibraryGateway(
                 return out to true
             }
         }
-        return communityTitleWithoutTranslation(clean, language)
+        return communityTitleWithoutTranslation(clean, language, max)
     }
 
     private fun communityTitleWithoutTranslation(
         raw: String,
         language: String,
+        max: Int = 140,
     ): Pair<String, Boolean> {
-        val clean = cleanCommunityText(raw, 140)
+        val clean = cleanCommunityText(raw, max)
         if (clean.isBlank()) return clean to true
         val normalized = normalizeEpisodeThreadTitle(clean, language)
         val alreadyLocalized = normalized != clean &&
@@ -3234,15 +3233,27 @@ class AiLibraryGateway(
             guard {
                 when (val r = deps.aniListIntegrationService
                     .communityThreadComments(threadId, 8)) {
-                    is AniListResult.Success -> AiResult.Ok(
-                        r.value.map {
-                            val (text, ok) =
+                    is AniListResult.Success -> {
+                        val comments = mapCommunityWithTranslationBudget(
+                            values = r.value,
+                            translate = { comment ->
                                 translateCommunityTitleFlagged(
-                                    it.comment, language, 220,
+                                    comment.comment, language, 220,
                                 )
-                            AiCommunityComment(text, it.userName, ok)
-                        },
-                    )
+                            },
+                            fallback = { comment ->
+                                val clean = cleanCommunityText(comment.comment, 220)
+                                clean to communityTextInLanguage(clean, language)
+                            },
+                        ).mapIndexed { index, (text, translated) ->
+                            AiCommunityComment(
+                                text,
+                                r.value[index].userName,
+                                translated,
+                            )
+                        }
+                        AiResult.Ok(comments)
+                    }
                     is AniListResult.Failure ->
                         AiResult.Failure(aniListErrorMessage(r.error))
                 }
