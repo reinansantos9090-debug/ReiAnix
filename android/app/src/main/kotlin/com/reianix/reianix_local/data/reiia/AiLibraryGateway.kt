@@ -173,6 +173,34 @@ data class AiCommunityThreads(
 )
 data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommunityActivity>)
 
+/**
+ * Bulk community translation is presentation-only. It must never hold the
+ * AniList result hostage: each translation gets a short deadline, runs
+ * concurrently, and falls back to the cleaned source text when slow.
+ * Parent cancellation is still propagated to the caller.
+ */
+internal suspend fun <T, R> mapCommunityWithTranslationBudget(
+    values: List<T>,
+    timeoutMs: Long = 1_200L,
+    translate: suspend (T) -> R?,
+    fallback: (T) -> R,
+): List<R> = supervisorScope {
+    require(timeoutMs > 0L)
+    values.map { value ->
+        async {
+            val translated = try {
+                withTimeoutOrNull(timeoutMs) { translate(value) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            translated ?: fallback(value)
+        }
+    }.awaitAll()
+}
+
+
 /** Personagem AniList p/ factual (frente1 protagonista seq10):
  * role ja vem pt do client ("Principal"/"Secundário"/"Figurante",
  * de MAIN/SUPPORTING/BACKGROUND, sort ROLE+FAVOURITES_DESC). */
@@ -2497,22 +2525,32 @@ class AiLibraryGateway(
         return cachedAniList("community-threads:$id:${episode ?: 0}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreads(id, episode, 15)) {
-                    is AniListResult.Success -> AiResult.Ok(
-                        AiCommunityThreads(
-                            card,
-                            r.value.map {
-                                val (threadTitle, threadTranslated) =
-                                    translateCommunityTitleFlagged(it.title, language)
-                                AiCommunityThread(
-                                    id = it.id,
-                                    title = threadTitle,
-                                    replyCount = it.replyCount,
-                                    userName = it.userName,
-                                    translated = threadTranslated,
-                                )
+                    is AniListResult.Success -> {
+                        val translatedThreads = mapCommunityWithTranslationBudget(
+                            values = r.value,
+                            translate = { thread ->
+                                translateCommunityTitleFlagged(thread.title, language)
                             },
-                        ),
-                    )
+                            fallback = { thread ->
+                                communityTitleWithoutTranslation(thread.title, language)
+                            },
+                        )
+                        AiResult.Ok(
+                            AiCommunityThreads(
+                                card,
+                                translatedThreads.mapIndexed { index, (threadTitle, threadTranslated) ->
+                                    val thread = r.value[index]
+                                    AiCommunityThread(
+                                        id = thread.id,
+                                        title = threadTitle,
+                                        replyCount = thread.replyCount,
+                                        userName = thread.userName,
+                                        translated = threadTranslated,
+                                    )
+                                },
+                            ),
+                        )
+                    }
                     is AniListResult.Failure -> AiResult.Ok(
                         AiCommunityThreads(
                             card = card,
@@ -2543,24 +2581,42 @@ class AiLibraryGateway(
         return cachedAniList("community-feed:${id ?: 0}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityActivities(id, 8)) {
-                    is AniListResult.Success -> AiResult.Ok(
-                        AiCommunityFeed(
-                            card,
-                            r.value.map {
-                                val translatedText = it.text?.takeIf { t -> t.isNotBlank() }
-                                    ?.let { text -> translateCommunityTitleFlagged(text, language, 160) }
+                    is AniListResult.Success -> {
+                        val activities = mapCommunityWithTranslationBudget(
+                            values = r.value,
+                            translate = { activity ->
+                                val text = activity.text?.takeIf { it.isNotBlank() }
+                                val localized = text?.let {
+                                    translateCommunityTitleFlagged(it, language, 160)
+                                }
                                 AiCommunityActivity(
-                                    userName = it.userName,
-                                    status = it.status,
-                                    progress = it.progress,
-                                    mediaTitle = it.mediaTitle,
-                                    text = translatedText?.first,
-                                    textTranslated = translatedText?.second ?: true,
-                                    id = it.id,
+                                    userName = activity.userName,
+                                    status = activity.status,
+                                    progress = activity.progress,
+                                    mediaTitle = activity.mediaTitle,
+                                    text = localized?.first,
+                                    textTranslated = localized?.second ?: true,
+                                    id = activity.id,
                                 )
                             },
-                        ),
-                    )
+                            fallback = { activity ->
+                                val clean = activity.text?.takeIf { it.isNotBlank() }
+                                    ?.let { cleanCommunityText(it, 160) }
+                                AiCommunityActivity(
+                                    userName = activity.userName,
+                                    status = activity.status,
+                                    progress = activity.progress,
+                                    mediaTitle = activity.mediaTitle,
+                                    text = clean,
+                                    textTranslated = clean?.let {
+                                        communityTextInLanguage(it, language)
+                                    } ?: true,
+                                    id = activity.id,
+                                )
+                            },
+                        )
+                        AiResult.Ok(AiCommunityFeed(card, activities))
+                    }
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
                 }
             }
@@ -2572,19 +2628,29 @@ class AiLibraryGateway(
         cachedAniList("community-forum-general:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityForumGeneral(8)) {
-                    is AniListResult.Success -> AiResult.Ok(
-                        r.value.map {
-                            val (threadTitle, threadTranslated) =
-                                translateCommunityTitleFlagged(it.title, language)
-                            AiCommunityThread(
-                                id = it.id,
-                                title = threadTitle,
-                                replyCount = it.replyCount,
-                                userName = it.userName,
-                                translated = threadTranslated,
-                            )
-                        },
-                    )
+                    is AniListResult.Success -> {
+                        val translatedThreads = mapCommunityWithTranslationBudget(
+                            values = r.value,
+                            translate = { thread ->
+                                translateCommunityTitleFlagged(thread.title, language)
+                            },
+                            fallback = { thread ->
+                                communityTitleWithoutTranslation(thread.title, language)
+                            },
+                        )
+                        AiResult.Ok(
+                            translatedThreads.mapIndexed { index, (threadTitle, threadTranslated) ->
+                                val thread = r.value[index]
+                                AiCommunityThread(
+                                    id = thread.id,
+                                    title = threadTitle,
+                                    replyCount = thread.replyCount,
+                                    userName = thread.userName,
+                                    translated = threadTranslated,
+                                )
+                            },
+                        )
+                    }
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
                 }
             }
@@ -2650,24 +2716,34 @@ class AiLibraryGateway(
         return cachedAniList("community-comments:${thread.id}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
-                    is AniListResult.Success -> AiResult.Ok(
-                        AiCommunityComments(
-                            card = threads.card,
-                            threadTitle = thread.title,
-                            threadTranslated = thread.translated,
-                            threadId = thread.id,
-                            replyCount = thread.replyCount,
-                            comments = r.value.map {
-                                val (commentText, commentTranslated) =
-                                    translateCommunityTitleFlagged(it.comment, language, 220)
-                                AiCommunityComment(
-                                    comment = commentText,
-                                    userName = it.userName,
-                                    translated = commentTranslated,
-                                )
+                    is AniListResult.Success -> {
+                        val comments = mapCommunityWithTranslationBudget(
+                            values = r.value,
+                            translate = { comment ->
+                                translateCommunityTitleFlagged(comment.comment, language, 220)
                             },
-                        ),
-                    )
+                            fallback = { comment ->
+                                val clean = cleanCommunityText(comment.comment, 220)
+                                clean to communityTextInLanguage(clean, language)
+                            },
+                        ).mapIndexed { index, (commentText, commentTranslated) ->
+                            AiCommunityComment(
+                                comment = commentText,
+                                userName = r.value[index].userName,
+                                translated = commentTranslated,
+                            )
+                        }
+                        AiResult.Ok(
+                            AiCommunityComments(
+                                card = threads.card,
+                                threadTitle = thread.title,
+                                threadTranslated = thread.translated,
+                                threadId = thread.id,
+                                replyCount = thread.replyCount,
+                                comments = comments,
+                            ),
+                        )
+                    }
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
                 }
             }
@@ -2682,34 +2758,31 @@ class AiLibraryGateway(
     private suspend fun translateReviews(
         reviews: List<AiCommunityReview>,
         language: String = "pt",
-    ): List<AiCommunityReview> = reviews.mapIndexed { index, review ->
-        if (index >= 8) review else {
-            val target = if (language == "en") "en" else "pt-BR"
-            // pAW: compara com a ENTRADA truncada (180), nao com o
-            // resumo inteiro (220): eco em ingles do MT passava como
-            // "traduzido" so pela diferenca de tamanho. Saida so
-            // vale limpa, diferente da entrada e no idioma pedido.
-            val input = review.summary.take(180)
-            val translated = runCatching {
-                deps.aniListIntegrationService.translateCommunityText(
-                    input, target,
-                )
-            }.getOrNull()
-                ?.let { cleanCommunityText(it, 220) }
-                ?.takeIf {
-                    it.isNotBlank() &&
-                        it != cleanCommunityText(input, 220) &&
-                        communityTextInLanguage(it, language)
-                }
-            if (translated == null) {
-                // Sem MT: se o original já está no idioma do usuário, não
-                // rotula como estrangeiro; se está no outro, flag false.
-                review.copy(translated = communityTextInLanguage(review.summary, language))
+    ): List<AiCommunityReview> = mapCommunityWithTranslationBudget(
+        values = reviews,
+        translate = { review ->
+            if (reviews.indexOf(review) >= 8) {
+                review
             } else {
-                review.copy(summary = translated, translated = true)
+                val input = review.summary.take(180)
+                val translated = deps.aniListIntegrationService
+                    .translateCommunityText(
+                        input,
+                        if (language == "en") "en" else "pt-BR",
+                    )
+                    ?.let { cleanCommunityText(it, 220) }
+                    ?.takeIf {
+                        it.isNotBlank() &&
+                            it != cleanCommunityText(input, 220) &&
+                            communityTextInLanguage(it, language)
+                    }
+                translated?.let { review.copy(summary = it, translated = true) }
             }
-        }
-    }
+        },
+        fallback = { review ->
+            review.copy(translated = communityTextInLanguage(review.summary, language))
+        },
+    )
 
     /**
      * Título de tópico/comentário no idioma do usuário. A tradução
@@ -2750,9 +2823,15 @@ class AiLibraryGateway(
             return normalized to true
         }
         val target = if (language == "en") "en" else "pt-BR"
-        val translated = runCatching {
-            deps.aniListIntegrationService.translateCommunityText(clean, target)
-        }.getOrNull()?.takeIf { it.isNotBlank() && it != clean }
+        val translated = try {
+            withTimeoutOrNull(COMMUNITY_TEXT_TRANSLATION_TIMEOUT_MS) {
+                deps.aniListIntegrationService.translateCommunityText(clean, target)
+            }?.takeIf { it.isNotBlank() && it != clean }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
         if (translated != null) {
             val out = normalizeEpisodeThreadTitle(cleanCommunityText(translated, max), language)
             // MT que devolve mistura ("Why episódio 11 broke me") é
@@ -2765,7 +2844,21 @@ class AiLibraryGateway(
                 return out to true
             }
         }
-        return clean to communityTextInLanguage(clean, language)
+        return communityTitleWithoutTranslation(clean, language)
+    }
+
+    private fun communityTitleWithoutTranslation(
+        raw: String,
+        language: String,
+    ): Pair<String, Boolean> {
+        val clean = cleanCommunityText(raw, 140)
+        if (clean.isBlank()) return clean to true
+        val normalized = normalizeEpisodeThreadTitle(clean, language)
+        val alreadyLocalized = normalized != clean &&
+            episodeTitleFullyInLanguage(normalized, language)
+        return normalized to (
+            alreadyLocalized || communityTextInLanguage(normalized, language)
+        )
     }
 
     /**
