@@ -42217,7 +42217,7 @@ class ReiIaBrain(
                 Regex("""\bseason\s+\d{1,2}\b"""),
                 " ",
             )
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
@@ -42294,7 +42294,7 @@ class ReiIaBrain(
                 Regex("""\bseason\s+\d{1,2}\b"""),
                 " ",
             )
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
         val mask = setOf(
