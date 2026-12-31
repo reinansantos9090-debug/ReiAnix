@@ -285,7 +285,28 @@ class ReiIaBrainHarnessTest {
         episode: Int?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; if (pausaSe("forum")) AiResult.Failure(pausaTexto) else if ("forum" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("forum" in communityEmpty) AiResult.Ok(AiCommunityThreads(cardAni(title), emptyList())) else AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated)))) }
+    ): AiResult<AiCommunityThreads> = run {
+        calls += "forum:$title"
+        when {
+            pausaSe("forum") -> AiResult.Failure(pausaTexto)
+            "forum" in communityFailure -> AiResult.Ok(
+                AiCommunityThreads(
+                    cardAni(title), emptyList(),
+                    failureMessage = communityFailureText,
+                ),
+            )
+            communityEmptyMessage != null ->
+                AiResult.Empty(communityEmptyMessage!!)
+            "forum" in communityEmpty ->
+                AiResult.Ok(AiCommunityThreads(cardAni(title), emptyList()))
+            else -> AiResult.Ok(
+                AiCommunityThreads(
+                    cardAni(title),
+                    listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated)),
+                ),
+            )
+        }
+    }
 
     override suspend fun comunidadeFeed(
         title: String?,
@@ -9752,8 +9773,15 @@ class ReiIaBrainHarnessTest {
             assertTrue("$kind vazio honesto: ${r.text}",
                 r.text.contains(trecho, true) &&
                     r.text.contains("AniList", true))
-            assertTrue("$kind vazio sem cards: ${r.cards}",
-                r.cards.isEmpty())
+            if (kind == "forum") {
+                assertEquals("$kind vazio mantém o card da obra",
+                    1, r.cards.size)
+                assertTrue("$kind card correto: ${r.cards}",
+                    r.cards.single().title.contains("frieren", true))
+            } else {
+                assertTrue("$kind vazio sem cards: ${r.cards}",
+                    r.cards.isEmpty())
+            }
             assertFalse("$kind vazio nao inventa: ${r.text}",
                 r.text.contains("Review boa do harness") ||
                     r.text.contains("Topico harness") ||
@@ -9805,7 +9833,13 @@ class ReiIaBrainHarnessTest {
                 r.text.contains("Não consegui consultar", true) &&
                     r.text.contains("não vou inventar", true) &&
                     r.text.contains("tenta de novo", true))
-            assertTrue("$kind erro sem cards", r.cards.isEmpty())
+            if (kind == "forum") {
+                assertEquals("$kind erro preserva card", 1, r.cards.size)
+                assertTrue("$kind erro card correto: ${r.cards}",
+                    r.cards.single().title.contains("frieren", true))
+            } else {
+                assertTrue("$kind erro sem cards", r.cards.isEmpty())
+            }
             assertFalse("$kind erro nao inventa: ${r.text}",
                 r.text.contains("Review boa do harness") ||
                     r.text.contains("Topico harness"))
