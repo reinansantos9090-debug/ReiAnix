@@ -4321,7 +4321,7 @@ class ReiKiloClientTest {
     @Test
     fun parcialExibidoNaoSomeProximoModeloGanha() {
         val parcialLimpo =
-            "É bom, sim. Romance leve e direto."
+            "É bom, sim. Romance leve e direto, com um casal que cresce junto."
         val vazado = parcialLimpo +
             " We need 2 sentences?"
         val chamadasRetry =
@@ -4578,7 +4578,7 @@ class ReiKiloClientTest {
     @Test
     fun parcialExibidoFalhaTotalNaoSome() {
         val parcialLimpo =
-            "É bom, sim. Romance leve e direto."
+            "É bom, sim. Romance leve e direto, com um casal que cresce junto."
         ReiKiloClient.transporteTeste =
             { _, stream ->
                 if (stream) {
