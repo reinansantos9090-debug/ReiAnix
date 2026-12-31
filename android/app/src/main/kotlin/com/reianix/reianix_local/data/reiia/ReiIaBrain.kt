@@ -240,13 +240,15 @@ class ReiIaBrain(
                         parcial, rawQuestion,
                     )
                 ) {
-                    if (parcial.length >=
-                        ultimoParcialTurno.length
+                    // Só publica snapshots que avançam. Um snapshot
+                    // menor recebido no fechamento/retry não pode apagar
+                    // uma frase completa que já apareceu na conversa.
+                    if (ultimoParcialTurno.isBlank() ||
+                        parcial.length > ultimoParcialTurno.length
                     ) {
-                        ultimoParcialTurno =
-                            parcial
+                        ultimoParcialTurno = parcial
+                        onKiloPartial(ultimoParcialTurno)
                     }
-                    onKiloPartial(parcial)
                 }
             }
         }
@@ -2205,8 +2207,14 @@ class ReiIaBrain(
                 "e a nyx", "seu nome e nyx",
             )
         ) {
+            val perguntouCriador = containsAny(
+                q, "quem te criou", "quem criou voce",
+                "quem te fez", "quem fez voce",
+                "quem e seu criador",
+            )
             return ReiIaReply(
-                text = QUEM_E_REI,
+                text = if (perguntouCriador) IDENTIDADE_REI
+                    else QUEM_E_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -6320,6 +6328,26 @@ class ReiIaBrain(
         }
     }
 
+    /**
+     * Perguntas sobre o que a comunidade comenta sao consultas
+     * publicas, nao opinioes para o modelo responder de memoria.
+     * Mantem o caminho online e offline no mesmo parser/gateway.
+     */
+    private fun pedidoComunidade(q: String): Boolean {
+        val temaExplicito = containsAny(
+            q,
+            "comunidade", "community", "forum", "fórum", "forun",
+            "discussao", "discussoes", "discussion", "discussions",
+            "topico", "topicos", "thread", "threads", "topic", "topics",
+            "review", "reviews", "resenha", "resenhas",
+            "comentario", "comentarios", "comments", "feed",
+        )
+        val falaColetiva = Regex(
+            """\b(?:o |a )?(?:pessoal|galera|povo|comunidade|gente)\b.{0,36}\b(?:falando|fala|falam|comentando|comenta|comentam|discutindo|discutem|achando|acha|acham|dizendo|dizem)\b""",
+        ).containsMatchIn(q)
+        return temaExplicito || falaColetiva
+    }
+
     private fun kiloPrecisaFerramenta(
         rawQuestion: String,
         session: ReiIaSession,
@@ -6365,6 +6393,8 @@ class ReiIaBrain(
             ).matches(q)
         ) return true
         if (pedidoKitsu(q)) return true
+        // A comunidade tambem precisa de busca real antes do Kilo.
+        if (pedidoComunidade(q)) return true
         if (containsAny(
                 q, "wikipedia", "wikidata", "wikimedia",
                 "wiki midia", "wiki pedia",
@@ -6558,6 +6588,20 @@ class ReiIaBrain(
                 "Resultado da ferramenta: " +
                     textoFerramenta.take(700),
             )
+        }
+        // Raw public topic titles are prompt-only data. They are not
+        // rendered in the chat and are never sent on private turns.
+        if (!privada) {
+            tool.toolContext?.takeIf { it.isNotBlank() }?.let {
+                appendLine(
+                    "Public AniList topic titles and reply counts follow. " +
+                        "They are titles only, not full comments. Identify the " +
+                        "subjects they indicate, but do not claim to have read " +
+                        "comments or infer opinions the titles do not support. " +
+                        "Answer in the user's language.",
+                )
+                appendLine(it.take(1_800))
+            }
         }
         // Rota privada: caixinha tambem nao vai
         // ao provedor (rodada 3, QA).
@@ -8198,7 +8242,7 @@ class ReiIaBrain(
                         semViolencia +
                         evitarRepetidos
             }
-            val respostaDireta = withTimeoutOrNull(
+            var respostaDireta = withTimeoutOrNull(
                 orcamentoDiretoMs,
             ) {
                 kiloPerguntar(
@@ -8228,6 +8272,23 @@ class ReiIaBrain(
                     .limparFonteNaoPedida(
                         it, rawQuestion,
                     )
+            }
+            // A resposta final não pode encolher uma frase completa já
+            // validada e exibida durante o streaming.
+            if (ultimoParcialTurno.isNotBlank() &&
+                ReiKiloClient.textoFinalValido(
+                    ultimoParcialTurno, rawQuestion,
+                )
+            ) {
+                val parcialMaisCompleto =
+                    ReiRespostaCurta.limparFonteNaoPedida(
+                        ultimoParcialTurno.trim(), rawQuestion,
+                    )
+                if (respostaDireta == null ||
+                    parcialMaisCompleto.length > respostaDireta.length
+                ) {
+                    respostaDireta = parcialMaisCompleto
+                }
             }
             if (respostaDireta != null) {
                 val placeholders =
@@ -8999,17 +9060,20 @@ class ReiIaBrain(
         // reputacao e sentido; invalido
         // nunca ressuscita e a mensagem
         // humana segue como antes.
-        if (resposta == null &&
-            ultimoParcialTurno.isNotBlank() &&
+        if (ultimoParcialTurno.isNotBlank() &&
             ReiKiloClient.textoFinalValido(
                 ultimoParcialTurno, rawQuestion,
             )
         ) {
-            resposta = ReiRespostaCurta
-                .limparFonteNaoPedida(
-                    ultimoParcialTurno.trim(),
-                    rawQuestion,
+            val parcialMaisCompleto =
+                ReiRespostaCurta.limparFonteNaoPedida(
+                    ultimoParcialTurno.trim(), rawQuestion,
                 )
+            if (resposta == null ||
+                parcialMaisCompleto.length > resposta.length
+            ) {
+                resposta = parcialMaisCompleto
+            }
         }
         Log.i(
             "ReiTurno",
@@ -9068,6 +9132,10 @@ class ReiIaBrain(
                 emptyList()
             }
         if (resposta == null) {
+            val identidadeFallback =
+                identidadeCapacidadeReply(
+                    normalizeInformal(rawQuestion),
+                )
             val base = tool ?: ReiIaReply(
                 text = "",
                 chips = defaultChips(),
@@ -9132,26 +9200,28 @@ class ReiIaBrain(
             // e retry guardados do mesmo jeito.
             return comAcaoMultiTurno(
                 acaoMultiClausula, base.copy(
-                text = (if (fatoWiki.isBlank()) {
-                    ""
-                } else {
-                    fatoWiki + "\n"
-                }) + if (cardsFalha.isNotEmpty()) {
-                    "Não consegui responder agora, " +
-                        "mas guardei os cards aqui. " +
-                        "Tenta de novo daqui a " +
-                        "pouquinho que eu respondo " +
-                        "com eles."
-                } else {
-                    "Não consegui responder agora. " +
-                        "Tenta de novo daqui a " +
-                        "pouquinho que eu respondo."
-                },
+                text = identidadeFallback?.text ?: (
+                    (if (fatoWiki.isBlank()) {
+                        ""
+                    } else {
+                        fatoWiki + "\n"
+                    }) + if (cardsFalha.isNotEmpty()) {
+                        "Não consegui responder agora, " +
+                            "mas guardei os cards aqui. " +
+                            "Tenta de novo daqui a " +
+                            "pouquinho que eu respondo " +
+                            "com eles."
+                    } else {
+                        "Não consegui responder agora. " +
+                            "Tenta de novo daqui a " +
+                            "pouquinho que eu respondo."
+                    }
+                ),
                 cards = cardsFalha,
                 // Sugestao da ultima
                 // mensagem: nunca chip do
                 // anime anterior guardado.
-                chips = (
+                chips = identidadeFallback?.chips ?: (
                     listOf("Tenta de novo") +
                         chipsContextuais(
                             rawQuestion, cardsFalha,
@@ -10286,6 +10356,16 @@ class ReiIaBrain(
         session: ReiIaSession,
     ): ReiIaReply? {
         val q = normalizeInformal(rawQuestion)
+        // Correção de como a pessoa quer ser chamada não é
+        // pedido para renomear o perfil nem para preparar ação.
+        if (containsAny(
+                q, "me chama de", "me chame de",
+                "prefiro que me chame",
+            ) && containsAny(
+                q, "na verdade", "nao de", "em vez",
+                "prefiro", "corrige", "corrigindo",
+            )
+        ) return null
         val pedido = ReiAcao.pedido(q) ?: return null
         val foco = tituloVivoConversa(session)
         val termo = pedido.termo ?: foco
@@ -10409,17 +10489,13 @@ class ReiIaBrain(
         orcamentoMs: Long? = null,
     ): String? {
         val ask = kiloAsk ?: return null
-        // Grupo 2: kiloTentado e trava de uma
-        // tentativa, nao portao absoluto. Com
-        // candidato livre na whitelist e
-        // orcamento explicito do turno, a nova
-        // tentativa cabe; sem isso, a trava
-        // continua valendo igual.
+        // kiloTentado bloqueia chamadas repetidas sem orçamento.
+        // Com orçamento explícito, o retry é permitido: a camada
+        // de transporte real verifica cooldown/disponibilidade e
+        // callbacks injetados continuam determinísticos nos testes.
         if (!kiloEstaOnline() || (kiloTentado &&
                 !(orcamentoMs != null &&
-                    orcamentoMs >= 2_500L &&
-                    ReiKiloClient
-                        .temCandidatoLivre()))
+                    orcamentoMs >= 2_500L))
         ) {
             return null
         }
@@ -40045,10 +40121,11 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityStats> {
         val norm = tituloComunidadeNorm(title)
+        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
         return restaurarCaixa(
-            gateway.comunidadeNota(norm, knownId, language),
-            title, norm,
-        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+            gateway.comunidadeNota(tituloBusca, knownId, language),
+            title, tituloBusca,
+        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
     }
 
     private suspend fun comunidadeReviewsNorm(
@@ -40058,12 +40135,13 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityReviews> {
         val norm = tituloComunidadeNorm(title)
+        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
         return restaurarCaixa(
             gateway.comunidadeReviews(
-                norm, limit, knownId, language,
+                tituloBusca, limit, knownId, language,
             ),
-            title, norm,
-        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+            title, tituloBusca,
+        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
     }
 
     private suspend fun comunidadeForumNorm(
@@ -40073,12 +40151,29 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityThreads> {
         val norm = tituloComunidadeNorm(title)
-        return restaurarCaixa(
+        val primeiro = restaurarCaixa(
             gateway.comunidadeForum(
                 norm, episode, knownId, language,
             ),
             title, norm,
         ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+        // Temporada sem topico proprio: busca
+        // na serie base pra caixinha nao sumir.
+        val base = norm.replace(
+            Regex("(?i)\\s+season\\s+\\d+$"), "",
+        ).trim()
+        if (primeiro is AiResult.Ok &&
+            primeiro.value.threads.isEmpty() &&
+            base.isNotBlank() && base != norm
+        ) {
+            val segundo = gateway.comunidadeForum(
+                base, episode, null, language,
+            )
+            if (segundo is AiResult.Ok &&
+                segundo.value.threads.isNotEmpty()
+            ) return segundo
+        }
+        return primeiro
     }
 
     private suspend fun comunidadeFeedNorm(
@@ -40995,6 +41090,34 @@ class ReiIaBrain(
     // interna frente 5/10): kind+ids+titulo principal+capa do
     // card resolvido; URL e so fallback. Sem id, sem caixinha
     // (nunca link inventado). So assinatura/preenchimento aqui.
+    /**
+     * Original AniList topic titles for model context only. The user-facing
+     * transcript continues to use localized titles or safe generic labels.
+     */
+    private fun communityTopicsKiloContext(
+        threads: List<AiCommunityThread>,
+        en: Boolean,
+    ): String? {
+        val usable = threads.take(8).filter { it.title.isNotBlank() }
+        if (usable.isEmpty()) return null
+        return buildString {
+            appendLine(
+                if (en) {
+                    "Public AniList forum topics (titles and reply counts only):"
+                } else {
+                    "Tópicos públicos do fórum AniList (somente títulos e contagem de respostas):"
+                },
+            )
+            usable.forEachIndexed { index, thread ->
+                append("${index + 1}. ${pAWCleanMarkup(thread.title).take(180)}")
+                thread.replyCount?.let {
+                    append(if (en) " — $it replies" else " — $it respostas")
+                }
+                appendLine()
+            }
+        }.trim().takeIf { it.isNotBlank() }
+    }
+
     private fun threadBoxes(
         threads: List<AiCommunityThread>,
         en: Boolean,
@@ -41155,6 +41278,20 @@ class ReiIaBrain(
                 communityThreadMatchesEpisode(thread.title, episode)
             }
             when {
+                result.value.failureMessage != null -> ReiIaReply(
+                    communityGatewayText(
+                        result.value.failureMessage,
+                        ctx.language == "en",
+                    ) + communityRetrySuffix(ctx.language == "en"),
+                    sourceLabel = communitySourceLabel(ctx.language == "en"),
+                    originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
+                    chips = communityChips(ctx.language == "en"),
+                    clearFocus = true,
+                    context = communityContext(
+                        ctx, kind, result.value.card, episode, 0,
+                    ),
+                )
                 all.isEmpty() -> ReiIaReply(
                     if (ctx.language == "en") {
                         "I found no forum discussions about $name on AniList. Want me to " +
@@ -41165,6 +41302,7 @@ class ReiIaBrain(
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
                     originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                     chips = if (ctx.language == "en") {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41190,6 +41328,7 @@ class ReiIaBrain(
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
                     originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                     chips = if (ctx.language == "en") {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41225,6 +41364,7 @@ class ReiIaBrain(
                     },
                     sourceLabel = communitySourceLabel(ctx.language == "en"),
                     originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                     chips = if (ctx.language == "en") {
                         listOf("What about the reviews?", "What is its score?")
                     } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41274,6 +41414,7 @@ class ReiIaBrain(
                             },
                             sourceLabel = communitySourceLabel(ctx.language == "en"),
                             originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                             chips = if (ctx.language == "en") {
                                 listOf("What about the reviews?", "What is its score?")
                             } else listOf("E as reviews?", "Qual a nota dele?"),
@@ -41362,6 +41503,7 @@ class ReiIaBrain(
                             },
                             sourceLabel = communitySourceLabel(ctx.language == "en"),
                             originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
                             chips = if (en) {
                                 listOf("What about the reviews?", "What is its score?", "And its feed?")
                             } else listOf("E as reviews?", "Qual a nota dele?", "E o feed dele?"),
@@ -41371,6 +41513,8 @@ class ReiIaBrain(
                             context = communityContext(
                                 ctx, kind, result.value.card, episode, shownOffset + batch.size,
                             ).copy(pendingQuantity = shownOffset),
+                            toolContext = if (semSpoiler) null
+                                else communityTopicsKiloContext(batch, en),
                         )
                     }
                 }
@@ -42149,6 +42293,10 @@ class ReiIaBrain(
     }
 
     private fun extractCommunityTitle(q0: String, kind: String): String? {
+        // A temporada é filtro da consulta. Ela acompanha o título
+        // quando existe uma obra explícita ("Black Clover Season 2"),
+        // mas sozinha nunca pode virar o nome de um anime ("nota da
+        // segunda temporada" após escolher o segundo card).
         val q = traduzTemporadaBusca(q0)
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
@@ -42204,13 +42352,36 @@ class ReiIaBrain(
         )
         for (pattern in patterns) {
             val raw = pattern.find(q)?.groupValues?.get(1) ?: continue
-            cleanCommunityTitle(raw)?.let { return it }
+            val cleaned = cleanCommunityTitle(raw) ?: continue
+            if (AiLibraryGateway.normalize(cleaned)
+                    .matches(Regex("""season\s+\d{1,2}"""))
+            ) continue
+            return cleaned
         }
-        // Último recurso (caso do dono 2026-12-22): título em QUALQUER
-        // posição — "The Seven Knights of the Marronnier Kingdom como as
-        // discussões na comunidade?" — por mascaramento das palavras de
-        // intenção/pergunta; o que sobra contíguo é o título.
-        return extractTitleResidual(q)
+        // Último recurso: tira o token de temporada só durante a
+        // extração residual. Se sobrar uma obra explícita, reanexa o
+        // filtro para o fórum; se não sobrar título, o contexto/ordinal
+        // da lista continua sendo a fonte correta.
+        val season = Regex(
+            """\bseason\s+\d{1,2}\b""",
+            RegexOption.IGNORE_CASE,
+        ).find(q)?.value
+        val residualQuery = if (season == null) q else q
+            .replace(
+                Regex(
+                    """\bseason\s+\d{1,2}\b""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                " ",
+            )
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        val residual = extractTitleResidual(residualQuery)
+        return if (residual != null && season != null) {
+            "$residual $season"
+        } else {
+            residual
+        }
     }
 
     /**
@@ -56163,20 +56334,29 @@ class ReiIaBrain(
                 .minByOrNull { it.first } ?: last
             return last.first to phrase.second
         }
-        // pAX: biblioteca explicita + "nada que eu
-        // ja assisti" continua biblioteca (so
-        // exclui assistidos); fora explicito +
-        // negacao de conteudo continua fora.
-        if (Regex(
-                "\\bnada que eu ja (assisti|vi)\\b",
-            ).containsMatchIn(q) &&
+        // Fora explicitamente da biblioteca não pode ser
+        // invertido por "nada que eu já assisti": isso exclui
+        // assistidos da pesquisa externa, não muda a fonte.
+        val foraExplicito = containsAny(
+            q, "fora da biblioteca",
+            "fora da minha biblioteca",
+            "de fora da biblioteca",
+            "de fora da minha biblioteca",
+        )
+        val excluiAssistidos = Regex(
+            "\\bnada que eu ja (assisti|vi)\\b",
+        ).containsMatchIn(q)
+        if (foraExplicito && excluiAssistidos) {
+            return "anilist"
+        }
+        // Biblioteca explícita + "nada que eu já assisti"
+        // continua significando biblioteca, com exclusão local.
+        if (excluiAssistidos &&
             containsAny(
                 q, "da biblioteca", "na biblioteca",
                 "minha biblioteca",
-            ) && !containsAny(
-                q, "fora da biblioteca", "de fora",
-                "anilist",
-            )
+            ) && !foraExplicito &&
+            !containsAny(q, "anilist")
         ) return "library"
         val l = lastHit(lib)
         val a = lastHit(ani)

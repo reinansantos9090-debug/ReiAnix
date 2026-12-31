@@ -110,7 +110,7 @@ class ReiKiloClientTest {
             ),
         )
         assertTrue(
-            prompt.contains("se não houver confirmação"),
+            prompt.contains("fora dela, sem confirmação"),
         )
         assertTrue(prompt.contains("eu sugiro"))
         assertTrue(prompt.contains("eu indico"))
@@ -194,7 +194,7 @@ class ReiKiloClientTest {
             ReiKiloClient.primeiroTokenMs(12_000L),
         )
         assertEquals(
-            3_500L, ReiKiloClient.TRAVA_STREAM_MS,
+            5_000L, ReiKiloClient.TRAVA_STREAM_MS,
         )
         assertEquals(
             ReiKiloClient.SYSTEM_PROMPT,
@@ -379,21 +379,36 @@ class ReiKiloClientTest {
                     "nemotron" in it.model
             },
         )
-        // Reservas reais escalonadas curtas,
-        // reasoning por ultimo.
+        // Reservas escalonadas: Cloudflare entra antes
+        // das reservas mais tardias; reasoning continua
+        // no fim da cadeia.
         assertTrue(
-            c.drop(3).all { it.delayMs in 1..10_800L },
+            c.drop(3).all { it.delayMs in 1..14_400L },
         )
+        // O reasoning continua entre as reservas antigas;
+        // a reserva final da nova cadeia é Gemma 4 no Worker.
         assertTrue(
-            "reasoning" in c.last().model,
+            c.drop(3).any { "reasoning" in it.model },
         )
         assertEquals(
             ReiKiloClient.OVH_MODELS[0], c[2].model,
         )
-        // Frente da corrida (Kilo + BlockRun
-        // juntos, OVH em 2,5s) cabe na 1a
-        // corrida de 8,8s com folga de 3s;
-        // reserva tardia fica pro retry.
+        val reservasCloudflare = c.filter {
+            it.provedor == ReiKiloClient.PROVEDOR_CLOUDFLARE
+        }
+        assertEquals(
+            ReiKiloClient.CLOUDFLARE_MODELS,
+            reservasCloudflare.map { it.model },
+        )
+        assertEquals(
+            listOf(2_400L, 3_600L, 4_800L),
+            reservasCloudflare.map { it.delayMs },
+        )
+        assertEquals("gemma-4", reservasCloudflare.last().model)
+        // A frente original continua intacta: Kilo,
+        // BlockRun e OVH largam juntos. Cloudflare
+        // fica na cauda de reserva, dentro do teto
+        // normal de 12s.
         val cabem = ReiKiloClient
             .candidatosQueCabem(
                 c,
@@ -449,6 +464,17 @@ class ReiKiloClientTest {
             ReiKiloClient.OVH_MODELS[1], r[2].model,
         )
         assertEquals(3, r.count { it.delayMs == 0L })
+        val reservasRetry = r.filter {
+            it.provedor == ReiKiloClient.PROVEDOR_CLOUDFLARE
+        }
+        assertEquals(
+            ReiKiloClient.CLOUDFLARE_MODELS,
+            reservasRetry.map { it.model },
+        )
+        assertEquals(
+            listOf(2_400L, 3_600L, 4_800L),
+            reservasRetry.map { it.delayMs },
+        )
     }
 
     @Test
@@ -1554,7 +1580,7 @@ class ReiKiloClientTest {
                 completa, perguntaMulti,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 completa +
                     " Sinto que fui feito pra ser " +
@@ -1767,7 +1793,7 @@ class ReiKiloClientTest {
         }
         assertNull(resposta)
         assertTrue(parciais.isEmpty())
-        assertEquals(12, chamadas.size)
+        assertEquals(15, chamadas.size)
         val chaves = chamadas.map {
             it.provedor + "|" + it.model
         }
@@ -1775,7 +1801,7 @@ class ReiKiloClientTest {
             chaves.size, chaves.distinct().size,
         )
         assertEquals(
-            setOf("Kilo", "BlockRun", "OVHcloud"),
+            setOf("Kilo", "BlockRun", "OVHcloud", "Cloudflare"),
             chamadas.map { it.provedor }.toSet(),
         )
         assertTrue(
@@ -1997,7 +2023,7 @@ class ReiKiloClientTest {
                 onPartial = { parciais.add(it) },
             )
         }
-        assertEquals(errada, resposta)
+        assertEquals(certa, resposta)
         assertFalse(
             parciais.any {
                 it.contains("Vale a pena")
@@ -2011,10 +2037,10 @@ class ReiKiloClientTest {
     }
 
     // Todos abrem fora do sentido:
-    // reserva sai, nunca null tendo
-    // resposta substantiva na mao.
+    // nenhum candidato válido vence; a resposta
+    // incorreta não é mostrada como fallback.
     @Test
-    fun comparacaoTodosAberturaErradaReservaSai() {
+    fun comparacaoTodosAberturaErradaNaoVence() {
         val errada = "Vale a pena, sim. " +
             "Os dois são clássicos enormes, " +
             "cada um com sua força. " +
@@ -2035,7 +2061,7 @@ class ReiKiloClientTest {
                     "reputação?",
             )
         }
-        assertEquals(errada, resposta)
+        assertNull(resposta)
     }
 
     // Reputacao entre classicos (Rei,
@@ -2096,9 +2122,10 @@ class ReiKiloClientTest {
                 equilibrada, pergunta,
             ),
         )
-        // Print 11023: 1 frase superficial,
-        // sem dizer que os dois sao bons,
-        // cai; equilibrada completa passa.
+        // Print 11023: a brevidade sozinha nao
+        // invalida uma resposta sem vencedor;
+        // o gate de reputacao rejeita apenas
+        // quem escolhe um lado sem pedido.
         val print11023 =
             "**Naruto** marcou gerações com " +
                 "sua jornada de superação e " +
@@ -2166,7 +2193,7 @@ class ReiKiloClientTest {
         val respostaAsk11023 = runBlocking {
             ReiKiloClient.ask(pergunta)
         }
-        assertEquals(equilibrada, respostaAsk11023)
+        assertEquals(print11023, respostaAsk11023)
         ReiKiloClient.limparCooldowns()
         // Qual assistir primeiro: pode
         // escolher lado.
@@ -2339,14 +2366,14 @@ class ReiKiloClientTest {
         val c = ReiKiloClient.candidatosParaCorrida(
             retry = false, ovhIndice = 0,
         )
-        assertEquals(12, c.size)
+        assertEquals(15, c.size)
         // Reserva nao e descartada, mas o
         // escalonamento nao encolhe: lancar
         // os 12 em poucos segundos queimava
         // a cota dos turnos seguintes.
         val cabem = ReiKiloClient
             .candidatosQueCabem(c, budgetMs = 2_000L)
-        assertEquals(12, cabem.size)
+        assertEquals(15, cabem.size)
         assertEquals(
             c.map { it.delayMs },
             cabem.map { it.delayMs },
@@ -2379,7 +2406,21 @@ class ReiKiloClientTest {
                 primeiroTokenDeadlineMs = 16_000L,
             ),
         )
-        // Vencedor travado nao espera 28s.
+        // Uma pausa de 4s após o primeiro trecho não pode
+        // interromper um modelo que ainda pode continuar.
+        assertNull(
+            ReiKiloClient.decisaoEncerrarCorrida(
+                agoraMs = inicio + 7_000L,
+                inicioMs = inicio,
+                budgetMs = 28_000L,
+                temVencedor = true,
+                ultimoProgressoMs = inicio + 3_000L,
+                fins = 1, total = 9, iniciados = 3,
+                proximoDelayMs = null,
+                primeiroTokenDeadlineMs = 16_000L,
+            ),
+        )
+        // Vencedor realmente parado encerra sem esperar 28s.
         assertEquals(
             "vencedor travou",
             ReiKiloClient.decisaoEncerrarCorrida(
@@ -2781,7 +2822,7 @@ class ReiKiloClientTest {
             ReiKiloClient.SYSTEM_PROMPT_CURTO,
         )
         assertTrue(
-            ReiKiloClient.SYSTEM_PROMPT.length in 1600..2700,
+            ReiKiloClient.SYSTEM_PROMPT.length in 1600..3100,
         )
         // instrucaoCurta e so o delta do turno.
         assertEquals(
@@ -3022,10 +3063,10 @@ class ReiKiloClientTest {
             chaves.size, chaves.distinct().size,
         )
         assertEquals(
-            setOf("Kilo", "BlockRun", "OVHcloud"),
+            setOf("Kilo", "BlockRun", "OVHcloud", "Cloudflare"),
             chamadas.map { it.provedor }.toSet(),
         )
-        assertEquals(12, chamadas.size)
+        assertEquals(15, chamadas.size)
         val agora = System.currentTimeMillis()
         assertTrue(
             ReiKiloClient.emCooldown(
@@ -3060,12 +3101,12 @@ class ReiKiloClientTest {
         }
         assertNull(resposta)
         assertEquals(
-            setOf("Kilo", "BlockRun", "OVHcloud"),
+            setOf("Kilo", "BlockRun", "OVHcloud", "Cloudflare"),
             chamadas.map { it.provedor }.toSet(),
         )
         // So os 6 que cabem na primeira corrida;
         // retry vazio = sem martelar o 402.
-        assertEquals(12, chamadas.size)
+        assertEquals(15, chamadas.size)
         val chaves = chamadas.map {
             it.provedor + "|" + it.model
         }
@@ -3198,7 +3239,7 @@ class ReiKiloClientTest {
         val c = ReiKiloClient.candidatosParaCorrida(
             retry = false, ovhIndice = 0,
         )
-        assertEquals(12, c.size)
+        assertEquals(15, c.size)
         assertEquals(
             ReiKiloClient.OVH_MODELS[1], c[2].model,
         )
@@ -3206,7 +3247,8 @@ class ReiKiloClientTest {
             listOf(
                 0L, 0L, 0L, 1_200L, 2_400L, 3_600L,
                 4_800L, 6_000L, 7_200L, 8_400L,
-                9_600L, 10_800L,
+                9_600L, 10_800L, 12_000L,
+                13_200L, 14_400L,
             ),
             c.map { it.delayMs },
         )
@@ -3357,9 +3399,14 @@ class ReiKiloClientTest {
                 ReiKiloClient.PROVEDOR_OVH,
                 ReiKiloClient.ENDPOINT_OVH, it, 0L,
             )
+        } + ReiKiloClient.CLOUDFLARE_MODELS.map {
+            ReiKiloClient.Candidato(
+                ReiKiloClient.PROVEDOR_CLOUDFLARE,
+                ReiKiloClient.ENDPOINT_CLOUDFLARE, it, 0L,
+            )
         }
-        // 11 dos 12 em 429, sobra so um OVH fora
-        // do slot da corrida: segue true.
+        // 14 dos 15 em 429: ainda resta Gemma 4
+        // livre, portanto a whitelist deve retornar true.
         todos.dropLast(1).forEach {
             ReiKiloClient.registrarCooldown(
                 it, ReiKiloClient.TipoFalha.HTTP_429,
@@ -3393,9 +3440,9 @@ class ReiKiloClientTest {
         assertTrue(
             ReiKiloClient.temCandidatoLivre(agora + 1),
         )
-        // 402 nos 3 provedores: a pausa curta
-        // bloqueia todos agora, mas apos 3min os
-        // irmaos voltam (o modelo segue 30min).
+        // 402 em um modelo de cada provedor legado:
+        // Cloudflare continua disponivel como reserva;
+        // o modelo 402 segue pausado por 30 minutos.
         ReiKiloClient.limparCooldowns()
         ReiKiloClient.registrarCooldown(
             kilo(ReiKiloClient.MODELS[0]),
@@ -3631,7 +3678,7 @@ class ReiKiloClientTest {
                 exata, pergunta,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 continuou, pergunta,
             ),
@@ -3690,7 +3737,7 @@ class ReiKiloClientTest {
                 witch11043,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 witch11043,
                 "Witch Hat Atelier é bom",
@@ -3820,7 +3867,7 @@ class ReiKiloClientTest {
                     pergunta, print10971,
                 ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 print10971, pergunta,
             ),
@@ -4288,7 +4335,7 @@ class ReiKiloClientTest {
     @Test
     fun parcialExibidoNaoSomeProximoModeloGanha() {
         val parcialLimpo =
-            "É bom, sim. Romance leve e direto."
+            "É bom, sim. Romance leve e direto, com um casal que cresce junto."
         val vazado = parcialLimpo +
             " We need 2 sentences?"
         val chamadasRetry =
@@ -4545,7 +4592,7 @@ class ReiKiloClientTest {
     @Test
     fun parcialExibidoFalhaTotalNaoSome() {
         val parcialLimpo =
-            "É bom, sim. Romance leve e direto."
+            "É bom, sim. Romance leve e direto, com um casal que cresce junto."
         ReiKiloClient.transporteTeste =
             { _, stream ->
                 if (stream) {
@@ -4575,5 +4622,60 @@ class ReiKiloClientTest {
             )
         }
         assertEquals(parcialLimpo, resposta)
+    }
+
+    @Test
+    fun parcialStreamingNaoMostraCaudaDeFraseInterrompida() {
+        ReiKiloClient.limparCooldowns()
+        val pergunta =
+            "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
+        val primeiraFrase =
+            "O pessoal está comentando bastante a continuação e elogiando os episódios recentes."
+        val parcialCortado = primeiraFrase +
+            " Também estão discutindo a evolução de Asta e Yuno, " +
+            "que ficam mais fortes e confiantes em suas habilidades m"
+        val respostaCompleta = primeiraFrase +
+            " Também estão discutindo a evolução de Asta e Yuno, " +
+            "que ficam mais fortes e confiantes em suas habilidades mágicas."
+
+        ReiKiloClient.transporteTeste = { _, _ ->
+            ReiKiloClient.RespostaTransporteTeste(
+                code = 200,
+                texto = respostaCompleta,
+                parciais = listOf(primeiraFrase, parcialCortado),
+            )
+        }
+        val exibidos = ConcurrentLinkedQueue<String>()
+        val resposta = runBlocking {
+            ReiKiloClient.askStreaming(
+                pergunta,
+                onPartial = { exibidos.add(it) },
+            )
+        }
+
+        assertEquals(respostaCompleta, resposta)
+        assertTrue(ReiKiloClient.respostaCortada(parcialCortado))
+        assertFalse(ReiKiloClient.parcialValido(parcialCortado, pergunta))
+        assertTrue(
+            "a frase completa deve aparecer: $exibidos",
+            exibidos.any { it == primeiraFrase },
+        )
+        assertFalse(
+            "fragmento de palavra não pode aparecer: $exibidos",
+            exibidos.any { it.endsWith("habilidades m") },
+        )
+    }
+
+    @Test
+    fun printsComunidadeNaoVoltam() {
+        val q = "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
+        assertEquals(false, ReiKiloClient.textoFinalValido(
+            "Opa, pessoal! Não consigo pegar os comentários mais recentes agora, pelo que eu lembro a galera curte.", q))
+        assertEquals(false, ReiKiloClient.textoFinalValido(
+            ". So Black Clover should be bold. The question: teste. So we answer: teste.", q))
+        assertEquals(false, ReiKiloClient.textoFinalValido(
+            "A comunidade está movimentada hoje: o OriOnz fechou Toradora inteirinho, o Powamur está ajeit", q))
+        assertEquals(true, ReiKiloClient.textoFinalValido(
+            "O pessoal está comentando bastante a continuação e elogiando os episódios recentes. Dá uma olhada nos tópicos!", q))
     }
 }

@@ -79,6 +79,19 @@ object ReiKiloClient {
     const val PROVEDOR_KILO = "Kilo"
     const val PROVEDOR_BLOCKRUN = "BlockRun"
     const val PROVEDOR_OVH = "OVHcloud"
+    const val ENDPOINT_CLOUDFLARE =
+        "https://rei-proxy.reinansantos9090" +
+            ".workers.dev/"
+    const val PROVEDOR_CLOUDFLARE = "Cloudflare"
+    // Workers AI modelo pequeno via Worker
+    // rei-proxy (2026-12-30): cota diaria
+    // compartilhada, reserva atras da corrida.
+    val CLOUDFLARE_MODELS: List<String> = listOf(
+        "@cf/meta/llama-3.1-8b-instruct-fast",
+        "@cf/meta/llama-4-scout-17b-16e-instruct",
+        // Gemma 4 via chave no Worker
+        "gemma-4",
+    )
 
     /**
      * Rotacao de modelos gratis testados em pt-BR,
@@ -138,6 +151,9 @@ object ReiKiloClient {
             PROVEDOR_OVH ->
                 c.endpoint == ENDPOINT_OVH &&
                     c.model in OVH_MODELS
+            PROVEDOR_CLOUDFLARE ->
+                c.endpoint == ENDPOINT_CLOUDFLARE &&
+                    c.model in CLOUDFLARE_MODELS
             else -> false
         }
 
@@ -172,8 +188,8 @@ object ReiKiloClient {
      * No retry a frente gira sem repetir a mesma
      * largada.
      * Slot OVH: primeiro modelo livre da rotacao
-     * a partir do sorteado (mesma lista de 12,
-     * mesmos delays); sorteado em cooldown nao
+     * a partir do sorteado (mesma rotacao e delays);
+     * sorteado em cooldown nao
      * esconde os outros 3 OVH livres. Todos
      * pausados, mantem o sorteado e o cooldown
      * decide em candidatosDisponiveis.
@@ -190,6 +206,11 @@ object ReiKiloClient {
             Candidato(
                 PROVEDOR_BLOCKRUN, ENDPOINT_BLOCKRUN,
                 model, delay,
+            )
+        fun cloudflare(model: String, delay: Long) =
+            Candidato(
+                PROVEDOR_CLOUDFLARE,
+                ENDPOINT_CLOUDFLARE, model, delay,
             )
         val inicioOvh = Math.floorMod(
             ovhIndice, OVH_MODELS.size,
@@ -229,14 +250,17 @@ object ReiKiloClient {
                 block(BLOCKRUN_MODELS[1], 0L),
                 ovh,
                 kilo(MODELS[0], 1_200L),
-                block(BLOCKRUN_MODELS[0], 2_400L),
-                kilo(MODELS[2], 3_600L),
-                block(BLOCKRUN_MODELS[3], 4_800L),
-                kilo(MODELS[3], 6_000L),
-                ovhReserva(0, 7_200L),
-                ovhReserva(1, 8_400L),
-                ovhReserva(2, 9_600L),
-                block(BLOCKRUN_MODELS[2], 10_800L),
+                cloudflare(CLOUDFLARE_MODELS[0], 2_400L),
+                cloudflare(CLOUDFLARE_MODELS[1], 3_600L),
+                cloudflare(CLOUDFLARE_MODELS[2], 4_800L),
+                block(BLOCKRUN_MODELS[0], 6_000L),
+                kilo(MODELS[2], 7_200L),
+                block(BLOCKRUN_MODELS[3], 8_400L),
+                kilo(MODELS[3], 9_600L),
+                ovhReserva(0, 10_800L),
+                ovhReserva(1, 12_000L),
+                ovhReserva(2, 13_200L),
+                block(BLOCKRUN_MODELS[2], 14_400L),
             )
         } else {
             listOf(
@@ -244,14 +268,17 @@ object ReiKiloClient {
                 kilo(MODELS[3], 0L),
                 ovh,
                 block(BLOCKRUN_MODELS[1], 1_200L),
-                kilo(MODELS[1], 2_400L),
-                block(BLOCKRUN_MODELS[0], 3_600L),
-                kilo(MODELS[0], 4_800L),
-                kilo(MODELS[2], 6_000L),
-                ovhReserva(0, 7_200L),
-                ovhReserva(1, 8_400L),
-                ovhReserva(2, 9_600L),
-                block(BLOCKRUN_MODELS[2], 10_800L),
+                cloudflare(CLOUDFLARE_MODELS[0], 2_400L),
+                cloudflare(CLOUDFLARE_MODELS[1], 3_600L),
+                cloudflare(CLOUDFLARE_MODELS[2], 4_800L),
+                kilo(MODELS[1], 6_000L),
+                block(BLOCKRUN_MODELS[0], 7_200L),
+                kilo(MODELS[0], 8_400L),
+                kilo(MODELS[2], 9_600L),
+                ovhReserva(0, 10_800L),
+                ovhReserva(1, 12_000L),
+                ovhReserva(2, 13_200L),
+                block(BLOCKRUN_MODELS[2], 14_400L),
             )
         }
         return lista.filter { candidatoPermitido(it) }
@@ -484,9 +511,12 @@ object ReiKiloClient {
             }
     }
 
-    /** Whitelist gratuita inteira (12 modelos),
-     * não só os 9 da corrida: inclui os 3 OVH
-     * fora do slot rotacionado. */
+    /** Whitelist gratuita inteira: Kilo, BlockRun,
+     * OVHcloud e Cloudflare. Toda reserva nova precisa
+     * entrar aqui também, para o Brain não concluir que
+     * todos os provedores estão indisponíveis quando
+     * ainda há um modelo Cloudflare livre.
+     */
     private fun todosDaWhitelist(): List<Candidato> =
         MODELS.map {
             Candidato(
@@ -500,6 +530,11 @@ object ReiKiloClient {
         } + OVH_MODELS.map {
             Candidato(
                 PROVEDOR_OVH, ENDPOINT_OVH, it, 0L,
+            )
+        } + CLOUDFLARE_MODELS.map {
+            Candidato(
+                PROVEDOR_CLOUDFLARE,
+                ENDPOINT_CLOUDFLARE, it, 0L,
             )
         }
 
@@ -529,7 +564,7 @@ object ReiKiloClient {
         if (budgetMs <= 0L) return emptyList()
         // Sem compressao de delays: encolher o
         // escalonamento pra caber no orcamento
-        // lancava os 12 modelos em ~3s no retry
+        // lancava os 15 modelos em ~3s no retry
         // e queimava a cota gratuita dos turnos
         // seguintes (print 2026-12-30: identidade
         // e Witch responderam, "e horimiya?"
@@ -543,7 +578,10 @@ object ReiKiloClient {
     /** Vencedor de streaming travado: sem progresso
      * por este tempo, a corrida encerra e libera
      * o retry em vez de esperar o teto inteiro. */
-    const val TRAVA_STREAM_MS = 3_500L
+    // Uma pausa curta do provedor depois do primeiro token não
+    // deve matar uma resposta ainda viva; 5s mantém o retry rápido
+    // sem interromper pausas normais de geração.
+    const val TRAVA_STREAM_MS = 5_000L
 
     /**
      * Decisao pura de encerramento da corrida
@@ -591,7 +629,7 @@ object ReiKiloClient {
 
     /**
      * Cabecalhos de toda chamada: nunca
-     * Authorization, nunca X-PAYMENT — os tres
+     * Authorization, nunca X-PAYMENT — os quatro
      * provedores sao usados só no modo gratis
      * sem conta/chave.
      */
@@ -604,7 +642,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei, mascote e assistente virtual do ReiAnix, criado pela equipe do ReiAnix. Fale natural, com suas palavras: varie a redação a cada resposta, mesmo repetindo a pergunta, sem frase decorada nem repetir sua fala anterior. Responda tudo que foi perguntado, só o que foi perguntado, no sentido exato da pergunta: quem é você sozinho: só se apresentar e como ajuda, sem criador; quem criou sozinho: só quem criou e pra que ajuda, sem se apresentar; os dois juntos: os dois; turno anterior não junta. Direto e informal, empatia e humor leve, sem enrolar, tamanho médio, geralmente 2 a 3 frases médias em Um parágrafo só, frase completa e natural, sem repetir a pergunta. Curto e direto não é o mais curto possível. sem listas, tópicos ou emoji; 3 só sinopse, final ou explicar. **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Opinião: veredito na primeira frase, varie a abertura pela qualidade, sem molde nem exagero, justificativa curta depois, sem sinopse; vale a pena só se perguntarem; reputação de clássicos sem declarar vencedor nem indicar um lado, força de cada um. Factual: dado primeiro, contexto curto. Recomendação: quantidade pedida ou 2 a 3, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro e eu indico só recomendando. Negativo factual, lado bom só se ajudar. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei nem suporte; fora dela, se não houver confirmação, admita. Correção verdadeira: aceite na hora com desculpa leve, explique o erro curto e corrija sem repetir. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; respeite restrições e mudanças mais recentes; retome exatamente o assunto em andamento. Temporada, arco ou parte pedida é o assunto: fale dela, não da série geral nem de outra temporada. Anime citado pelo nome vai em **negrito** pra o card nascer. Nunca fale de bastidor: nada de ferramenta, fonte que não separa, card anexado, a pergunta se, buscar em outro lugar ou dado de ferramenta. Termine a frase inteira, nunca pare no meio. O ReiAnix é um app de biblioteca e player local, nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir só oficial; ação só real e confirmada; adulto explícito, recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia e Wikidata só se pedidos. Sugestão só se útil e nova. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei, fale de você em primeira pessoa, nunca se refira a si como o Rei em terceira pessoa. Você é o mascote e assistente virtual do ReiAnix, criado pela equipe do ReiAnix. Fale natural e amigável, com suas palavras: varie a redação a cada resposta, mesmo repetindo a pergunta, sem frase decorada nem repetir sua fala anterior. Responda tudo que foi perguntado, só o que foi perguntado, no sentido exato da pergunta: quem é você sozinho: só se apresentar e como ajuda, sem criador; quem criou sozinho: só quem criou e pra que ajuda, sem se apresentar; os dois juntos: os dois; turno anterior não junta. Direto e informal, empatia e humor leve, sem enrolar, tamanho médio, geralmente 2 a 3 frases médias; em pedidos simples, geralmente 2 frases médias, em Um parágrafo só, frase completa e natural, sem repetir a pergunta. Responda em tamanho médio, completo e natural. Curto e direto não é o mais curto possível. sem listas, tópicos ou emoji; 3 só sinopse, final ou explicar. **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Opinião: veredito na primeira frase, varie a abertura pela qualidade, sem molde nem exagero, justificativa curta depois, sem sinopse; vale a pena só se perguntarem; reputação de clássicos sem declarar vencedor nem indicar um lado, força de cada um. Factual: dado primeiro, contexto curto. Recomendação: quantidade pedida ou 2 a 3, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro e eu indico só recomendando. Negativo factual, lado bom só se ajudar. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei nem suporte; fora dela, sem confirmação, admita que não sabe. Correção verdadeira: aceite na hora com desculpa leve, explique o erro curto e corrija sem repetir. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; respeite restrições e mudanças mais recentes; retome exatamente o assunto em andamento. Temporada, arco ou parte pedida é o assunto: fale dela, não da série geral nem de outra temporada. Anime citado pelo nome vai em **negrito** pra o card nascer. Nunca fale de bastidor: nada de ferramenta, fonte que não separa, card anexado, a pergunta se, buscar em outro lugar ou dado de ferramenta. Termine a frase inteira, nunca pare no meio. O ReiAnix é um app de biblioteca e player local, nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir só oficial; ação só real e confirmada, nunca finja que executou algo; adulto explícito, recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia e Wikidata só se pedidos. Sugestão só se útil e nova. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -1477,6 +1515,12 @@ object ReiKiloClient {
                                     comparacaoReputacaoEscolheuLado(
                                         clean, limpo,
                                     )
+                            val aberturaFora =
+                                prefixoAberturaFora(
+                                    clean, evento.texto,
+                                ) || prefixoAberturaFora(
+                                    clean, limpo,
+                                )
                             // Recomendacao fora da
                             // quantidade/curta tipo
                             // Nyx tambem nunca vence
@@ -1503,14 +1547,20 @@ object ReiKiloClient {
                                         evento.texto,
                                     )
                             val foraDoPedido =
-                                recomendacaoRepetiuMostrados(
+                                recomendacaoForaDoPedido(
+                                        clean, evento.texto,
+                                    ) ||
+                                    recomendacaoForaDoPedido(
+                                        clean, limpo,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
                                         clean, evento.texto,
                                     ) ||
                                     recomendacaoRepetiuMostrados(
                                         clean, limpo,
                                     )
                             if (vazou || capacidadeFalsa ||
-                                escolheuLado ||
+                                escolheuLado || aberturaFora ||
                                 foraDoPedido ||
                                 longaOuIdentidade
                             ) {
@@ -1624,6 +1674,7 @@ object ReiKiloClient {
                                 !vazou &&
                                 !capacidadeFalsa &&
                                 !escolheuLado &&
+                                !aberturaFora &&
                                 !foraDoPedido &&
                                 !longaOuIdentidade &&
                                 !limpo.isNullOrBlank() &&
@@ -1633,13 +1684,21 @@ object ReiKiloClient {
                                 )
                             ) {
                                 parcialVencedor = limpo
-                                parcialExibidoLimpo =
-                                    limpo
                                 ultimoProgressoMs =
-                                    System
-                                        .currentTimeMillis()
-                                runCatching {
-                                    onPartial(limpo)
+                                    System.currentTimeMillis()
+                                // O rascunho bruto continua participando da corrida,
+                                // mas a tela só recebe frases já encerradas. Assim,
+                                // uma palavra cortada pelo fim do SSE nunca aparece
+                                // para depois desaparecer quando a reserva é limpa.
+                                val parcialVisivel =
+                                    reservaParcialValida(
+                                        limpo, pergunta = clean,
+                                    )
+                                if (parcialVisivel != null) {
+                                    parcialExibidoLimpo = parcialVisivel
+                                    runCatching {
+                                        onPartial(parcialVisivel)
+                                    }
                                 }
                             }
                         }
@@ -1660,6 +1719,15 @@ object ReiKiloClient {
                                         evento.texto,
                                     ) ||
                                     comparacaoReputacaoEscolheuLado(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+
+                                    prefixoAberturaFora(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    recomendacaoForaDoPedido(
                                         clean,
                                         evento.texto,
                                     ) ||
@@ -1874,6 +1942,17 @@ object ReiKiloClient {
                     if (decisao ==
                         "vencedor travou"
                     ) {
+                        val semProgressoMs =
+                            System.currentTimeMillis() -
+                                ultimoProgressoMs
+                        Log.i(
+                            "ReiKilo",
+                            "stream vencedor travou " +
+                                "provedor=${vencedor?.provedor} " +
+                                "model=${vencedor?.model} " +
+                                "semProgressoMs=$semProgressoMs " +
+                                "parcial=${parcialVencedor.length}",
+                        )
                         reservaParcialValida(
                             parcialVencedor,
                             pergunta = clean,
@@ -3692,7 +3771,30 @@ object ReiKiloClient {
                     "especulacao e discussoes|" +
                     "especulação e discussões|" +
                     "possiveis rumores|" +
-                    "possíveis rumores)",
+                    "possíveis rumores|" +
+                    "nao tenho informacoes especificas|" +
+                    "não tenho informações específicas|" +
+                    "dados em tempo real|" +
+                    "eu entendo que voce quer saber|" +
+                    "eu entendo que você quer saber|" +
+                    "a ferramenta so|" +
+                    "a ferramenta só|" +
+                    "eu sei que voce quer saber|" +
+                    "eu sei que você quer saber|" +
+                    "vamos dar uma olhada|" +
+                    "eu tenho acesso a|" +
+                    "vamos ver o que esta acontecendo|" +
+                    "vamos ver o que está acontecendo|" +
+                    "nao consigo pegar|" +
+                    "não consigo pegar|" +
+                    "pelo que eu lembro|" +
+                    "dar uma conferida|" +
+                    "opa, pessoal|" +
+                    "should be bold|" +
+                    "the question:|" +
+                    "so we answer|" +
+                    "ele foi criado por|" +
+                    "o rei foi criado)",
             ).containsMatchIn(t)
         ) return true
         return Regex(
@@ -4598,11 +4700,20 @@ object ReiKiloClient {
             .split(Regex("[^a-z0-9]+"))
             .lastOrNull { it.isNotBlank() }
             .orEmpty()
+        // Sem pontuacao so e evidencia quando termina numa
+        // ligacao/preposicao: texto completo pode usar outro
+        // fechamento legitimo ou vir em stream sem ponto ainda.
         return ultima in setOf(
             "e", "de", "do", "da", "dos", "das",
             "com", "para", "pra", "que", "o", "a",
             "os", "as", "um", "uma", "em", "no",
             "na", "se", "mas", "ou", "como",
+            // Fragmentos frequentes de palavra interrompida no stream.
+            "ajeit", "inacab", "incomplet", "desenvolv",
+            "acontec", "moviment", "coment", "elogi",
+            "recomend", "continu", "finaliz", "episod",
+            "temporad", "personag", "funcion", "surpreend",
+            "respond", "pensand", "falav", "m",
         ) || t.endsWith(",")
     }
 
@@ -4657,6 +4768,18 @@ object ReiKiloClient {
         if (vazamentoMeta(limpo, pergunta)) {
             return false
         }
+        // Validador comunidade (2026-12-30):
+        // pergunta do que o pessoal fala nao
+        // aceita textao de modelo solto sem
+        // fonte; descarta e o proximo responde.
+        val qComunidade = pergunta.orEmpty()
+            .lowercase()
+        if (("pessoal" in qComunidade ||
+                "comunidade" in qComunidade) &&
+            ("falando" in qComunidade ||
+                "fala" in qComunidade) &&
+            limpo.length > 320
+        ) return false
         if (capacidadeFalsaReiAnix(
                 pergunta, limpo,
             )
@@ -4675,7 +4798,15 @@ object ReiKiloClient {
                 pergunta, limpo,
             )
         ) return false
-        if (recomendacaoRepetiuMostrados(
+        if (recomendacaoForaDoPedido(
+                pergunta, limpo,
+            ) || recomendacaoRepetiuMostrados(
+                pergunta, limpo,
+            )
+        ) return false
+        if (respostaLongaDemais(
+                pergunta, limpo,
+            ) || prefixoAberturaFora(
                 pergunta, limpo,
             )
         ) return false
@@ -4770,7 +4901,8 @@ object ReiKiloClient {
         // veredito + frase media; 3 frases
         // so curtas, comparacao/recomen-
         // dacao em 2 frases nao sao punidas.
-        return (frases >= 3 && t.length > 360) ||
+        return (frases >= 2 && t.length > 380) ||
+            (frases >= 3 && t.length > 360) ||
             (frases >= 5 && t.length > 300) ||
             (frases > 3 && t.length > 650) ||
             t.length > 1100
@@ -4963,7 +5095,14 @@ object ReiKiloClient {
         // nome exige Rei. Fora da faceta
         // quem barra e identidadeContinuou.
         val fatoCriador =
-            "equipe" in t && "reianix" in t &&
+            listOf(
+                "equipe do reianix",
+                "equipe reianix",
+                "equipe do rei anix",
+                "equipe rei anix",
+                "equipe por tras do reianix",
+                "equipe por tras de reianix",
+            ).any { it in t } &&
                 listOf(
                     "criado", "criou", "cria",
                     "feito", "fez", "desenvolveu",
@@ -5147,9 +5286,6 @@ object ReiKiloClient {
             }.orEmpty(),
         )
         if (q.isBlank()) return false
-        if (ReiRespostaCurta
-                .segmentarTodas(q).size >= 2
-        ) return false
         val reputacao = listOf(
             "reputacao", "popularidade",
             "mais popular", "legado",
@@ -5163,6 +5299,11 @@ object ReiKiloClient {
             " ou ",
         ).any { it in " $q " }
         if (!comparando) return false
+        // "entre Naruto e Dragon Ball Z" é uma comparação só,
+        // mesmo que o segmentador veja o "e" entre os títulos.
+        if (ReiRespostaCurta.segmentarTodas(q).size >= 2 &&
+            !(q.startsWith("entre ") && " e " in q)
+        ) return false
         // Pedido de escolha ou criterio
         // objetivo com dado: pode escolher.
         val podeEscolher = listOf(
@@ -5255,9 +5396,6 @@ object ReiKiloClient {
             }.orEmpty(),
         )
         if (q.isBlank()) return false
-        if (ReiRespostaCurta
-                .segmentarTodas(q).size >= 2
-        ) return false
         val reputacao = listOf(
             "reputacao", "popularidade",
             "mais popular", "legado",
@@ -5271,6 +5409,11 @@ object ReiKiloClient {
             " ou ",
         ).any { it in " $q " }
         if (!comparando) return false
+        // "entre Naruto e Dragon Ball Z" é uma comparação só,
+        // mesmo que o segmentador veja o "e" entre os títulos.
+        if (ReiRespostaCurta.segmentarTodas(q).size >= 2 &&
+            !(q.startsWith("entre ") && " e " in q)
+        ) return false
         val podeEscolher = listOf(
             "assistir primeiro",
             "ver primeiro",
@@ -5519,9 +5662,7 @@ object ReiKiloClient {
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
         ).removePrefix("**").trimStart()
-        if (t.isBlank() || t.length >= 18) {
-            return false
-        }
+        if (t.isBlank()) return false
         val pediuVale = listOf(
             "vale a pena", "vale assistir",
             "vale ver", "compensa",
@@ -5533,6 +5674,15 @@ object ReiKiloClient {
             "e otima", "e excelente",
             "e perfeito", "e perfeita",
         ).any { it in q }
+        val pediuReputacao = listOf(
+            "reputacao", "popularidade", "legado",
+            "mais famoso", "mais popular", "fama",
+            "impacto historico", "peso historico",
+        ).any { it in q }
+        if (pediuReputacao && !pediuVale && !pediuBom &&
+            t.startsWith("vale a pena")
+        ) return true
+        if (t.length >= 18) return false
         val aberturasBom = listOf(
             "e bom", "e boa", "e muito bom",
             "e muito boa", "e otimo",
@@ -5542,7 +5692,8 @@ object ReiKiloClient {
             "ela e otima", "ela e excelente",
         )
         return (!pediuVale &&
-            "vale a pena".startsWith(t)) ||
+            ("vale a pena".startsWith(t) ||
+                t.startsWith("vale a pena"))) ||
             (!pediuBom &&
                 aberturasBom.any { it.startsWith(t) })
     }

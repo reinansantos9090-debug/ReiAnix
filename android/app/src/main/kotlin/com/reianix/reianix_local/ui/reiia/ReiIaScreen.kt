@@ -914,13 +914,34 @@ draft = ""
         // entregou nada. Ja publicado, catch
         // nao publica de novo por cima.
         var replyResgate: ReiIaReply? = null
+        // Cards confirmados pela ferramenta ficam retidos neste turno.
+        // O callback já os usa para prefetch; também devem sobreviver se
+        // uma exceção ocorrer antes da publicação da resposta final.
+        var cardsPreparadosTurno: List<AiAnimeCard> = emptyList()
+        fun replyResgateComCards(): ReiIaReply? {
+            val base = replyResgate
+            val preparados = cardsPreparadosTurno
+                .take(REI_MAX_CARDS)
+            if (base != null) {
+                return if (base.cards.isEmpty() && preparados.isNotEmpty()) {
+                    base.copy(cards = preparados)
+                } else {
+                    base
+                }
+            }
+            return if (preparados.isEmpty()) {
+                null
+            } else {
+                ReiIaReply(text = "", cards = preparados)
+            }
+        }
         var publicado = false
         fun publicarResgateOuErro() {
             if (publicado) return
             val resgate = reiApoioSeguro<ReiIaMessage?>(null) {
                 reiMensagemResgate(
                     UUID.randomUUID().toString(),
-                    replyResgate,
+                    replyResgateComCards(),
                     parcialRei,
                 )
             }
@@ -1018,7 +1039,8 @@ draft = ""
                             // na tela, mantendo o
                             // snapshot limpo anterior.
                             if (myTurn == turnId &&
-                                parcial != parcialRei &&
+                                (parcialRei.isBlank() ||
+                                    parcial != parcialRei) &&
                                 !ReiKiloClient
                                     .vazamentoMeta(
                                         parcial,
@@ -1029,21 +1051,37 @@ draft = ""
                             }
                         },
                         onCardsReady = { cards ->
-                            prefetchJobs +=
-                                scope.launch {
-                                    if (myTurn == turnId) {
-                                        prefetchReiCapas(
-                                            context
-                                                .applicationContext,
-                                            cards,
-                                        )
+                            if (myTurn == turnId) {
+                                cardsPreparadosTurno =
+                                    reiApoioSeguro(
+                                        cards.take(REI_MAX_CARDS),
+                                    ) {
+                                        reiDedupCards(cards)
+                                            .take(REI_MAX_CARDS)
                                     }
-                                }
+                                prefetchJobs +=
+                                    scope.launch {
+                                        if (myTurn == turnId) {
+                                            prefetchReiCapas(
+                                                context
+                                                    .applicationContext,
+                                                cardsPreparadosTurno,
+                                            )
+                                        }
+                                    }
+                            }
                         },
                     )
                 }
                 if (myTurn != turnId) return@launch
-                replyResgate = reply
+                replyResgate = if (
+                    reply.cards.isEmpty() &&
+                    cardsPreparadosTurno.isNotEmpty()
+                ) {
+                    reply.copy(cards = cardsPreparadosTurno)
+                } else {
+                    reply
+                }
                 val newFocusId = if (reply.clearFocus) null
                     else reply.focusAnimeId ?: session.focusAnimeId
                 val newFocusTitle = if (reply.clearFocus) null
@@ -1132,10 +1170,13 @@ draft = ""
                 // texto. Dedup e apoio isolado:
                 // se lancar, valem os cards do
                 // reply.
+                val cardsBaseMensagem = reply.cards.ifEmpty {
+                    cardsPreparadosTurno
+                }
                 val cardsMensagem = reiApoioSeguro(
-                    reply.cards,
+                    cardsBaseMensagem,
                 ) {
-                    reiDedupCards(reply.cards)
+                    reiDedupCards(cardsBaseMensagem)
                 }.take(REI_MAX_CARDS)
                 // Sem fallback generico na tela.
                 // Uma maquina de sugestao so:
@@ -1510,7 +1551,7 @@ draft = ""
                         reiApoioSeguro<ReiIaMessage?>(null) {
                             reiMensagemResgate(
                                 UUID.randomUUID().toString(),
-                                replyResgate,
+                                replyResgateComCards(),
                                 parcialRei,
                             )
                         }

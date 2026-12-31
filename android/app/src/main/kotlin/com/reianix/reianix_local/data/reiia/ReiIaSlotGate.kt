@@ -108,7 +108,7 @@ object ReiIaSlotGate {
     // divergir entre portão e rota (não duplicar a lista lá).
     private val reColetivo = Regex(
         """\b(galera|pessoal|povo|comunidade|gente) """ +
-            """((esta|estao|ta|tao) )?""" +
+            """((esta|estao|ta|tao|anda|andam|vem) )?""" +
             """(falando|comentando|achando|gostando|reclamando|""" +
             """amando|odiando|adorando|detestando|curtindo|curtiu|""" +
             """curtiram|recomenda|recomendam|recomendou|""" +

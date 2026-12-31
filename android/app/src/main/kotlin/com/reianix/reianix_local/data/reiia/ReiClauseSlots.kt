@@ -380,8 +380,8 @@ object ReiClauseSlots {
     fun residual(segment: String): String? {
         var s = " ${normalize(segment)} "
         val strips = listOf(
-            Regex("""\bo que $COLLECTIVE $SPEECH(?: a respeito)?\b"""),
-            Regex("""\b$COLLECTIVE (?:ta |esta |tao |estao )?$SPEECH(?: a respeito)?\b"""),
+            Regex("""\bo que $COLLECTIVE (?:ta |esta |tao |estao |anda |andam |vem )?$SPEECH(?: a respeito)?(?: na comunidade(?: do anilist)?)?\b"""),
+            Regex("""\b$COLLECTIVE (?:ta |esta |tao |estao |anda |andam |vem )?$SPEECH(?: a respeito)?(?: na comunidade(?: do anilist)?)?\b"""),
             Regex("""\b(?:falam|fala|dizem|diz|comentam) a respeito\b"""),
             Regex("""\bo que (?:falam|falaram|dizem|estao falando)(?: a respeito)?\b"""),
             Regex("""\b(?:qual|quanto|quanta) (?:e |ta |esta )?(?:a |o )?(?:nota|avaliacao|score)\b"""),

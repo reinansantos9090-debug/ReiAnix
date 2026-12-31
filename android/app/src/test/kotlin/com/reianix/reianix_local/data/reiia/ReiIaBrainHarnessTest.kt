@@ -285,7 +285,28 @@ class ReiIaBrainHarnessTest {
         episode: Int?,
         knownId: Int?,
         language: String,
-    ): AiResult<AiCommunityThreads> = run { calls += "forum:$title"; if (pausaSe("forum")) AiResult.Failure(pausaTexto) else if ("forum" in communityFailure) AiResult.Failure(communityFailureText) else if (communityEmptyMessage != null) AiResult.Empty(communityEmptyMessage!!) else if ("forum" in communityEmpty) AiResult.Ok(AiCommunityThreads(cardAni(title), emptyList())) else AiResult.Ok(AiCommunityThreads(cardAni(title), listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated)))) }
+    ): AiResult<AiCommunityThreads> = run {
+        calls += "forum:$title"
+        when {
+            pausaSe("forum") -> AiResult.Failure(pausaTexto)
+            "forum" in communityFailure -> AiResult.Ok(
+                AiCommunityThreads(
+                    cardAni(title), emptyList(),
+                    failureMessage = communityFailureText,
+                ),
+            )
+            communityEmptyMessage != null ->
+                AiResult.Empty(communityEmptyMessage!!)
+            "forum" in communityEmpty ->
+                AiResult.Ok(AiCommunityThreads(cardAni(title), emptyList()))
+            else -> AiResult.Ok(
+                AiCommunityThreads(
+                    cardAni(title),
+                    listOf(AiCommunityThread(1, threadTitle, 3, "harness", threadTranslated)),
+                ),
+            )
+        }
+    }
 
     override suspend fun comunidadeFeed(
         title: String?,
@@ -1594,6 +1615,110 @@ class ReiIaBrainHarnessTest {
         )
         assertEquals(2, chamadasKilo)
         println("HARNESS kilo-controle-online PASS")
+    }
+
+    @Test
+    fun `pergunta sobre comunidade no Kilo busca forum antes de responder`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val gw = FakeGateway().apply {
+            threadTitle = "Black Clover Season 2 Episode 161 Discussion"
+            threadTranslated = false
+        }
+        val prompts = mutableListOf<String>()
+        val parciais = mutableListOf<String>()
+        val respostaLonga =
+            "O pessoal está comentando **Black Clover**, " +
+                "principalmente a evolução de Asta e Yuno e " +
+                "as habilidades que eles desenvolveram na temporada."
+        val respostaCurta =
+            "O pessoal está comentando **Black Clover** e a evolução de Asta e Yuno."
+        val brain = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(RuntimeEnvironment.getApplication()),
+            kiloAsk = { prompt ->
+                prompts += prompt
+                respostaCurta
+            },
+            kiloStreamAsk = { prompt, onPartial ->
+                prompts += prompt
+                onPartial(respostaLonga)
+                onPartial(respostaCurta)
+                respostaCurta
+            },
+            kiloOnline = { true },
+        )
+        val q = "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
+        val r = runBlocking {
+            brain.reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+                onKiloPartial = { parciais += it },
+            )
+        }
+        assertTrue(
+            "a rota online precisa consultar o fórum: ${gw.calls}",
+            gw.calls.any { it == "forum:black clover season 2" },
+        )
+        assertTrue(
+            "o título original precisa chegar ao contexto privado do Kilo: ${prompts.lastOrNull()}",
+            prompts.singleOrNull()?.contains(
+                "Black Clover Season 2 Episode 161 Discussion", true,
+            ) == true,
+        )
+        assertFalse(
+            "o título em inglês não pode aparecer na resposta visível",
+            r.text.contains("Episode 161 Discussion", true),
+        )
+        assertTrue(r.text.contains("pessoal", true))
+        assertEquals(respostaLonga, r.text)
+        assertEquals(
+            "um snapshot menor não pode substituir a resposta visível",
+            listOf(respostaLonga),
+            parciais,
+        )
+        assertEquals(1, r.cards.size)
+        assertTrue(r.cards.single().title.contains("Black Clover", true))
+        assertEquals(555, r.cards.single().aniListId)
+        // A temporada orienta o filtro dos tópicos; a busca da
+        // identidade pública no AniList usa sempre a obra-base.
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover Season 2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover S2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover segunda temporada"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover 2nd Season"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover temporada 2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover 2a temporada"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover S2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList(" Black Clover Season 2 "),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover"),
+        )
     }
 
     // Prints build 10760: "Witch Hat Atelier minha
@@ -9657,8 +9782,15 @@ class ReiIaBrainHarnessTest {
             assertTrue("$kind vazio honesto: ${r.text}",
                 r.text.contains(trecho, true) &&
                     r.text.contains("AniList", true))
-            assertTrue("$kind vazio sem cards: ${r.cards}",
-                r.cards.isEmpty())
+            if (kind == "forum") {
+                assertEquals("$kind vazio mantém o card da obra",
+                    1, r.cards.size)
+                assertTrue("$kind card correto: ${r.cards}",
+                    r.cards.single().title.contains("frieren", true))
+            } else {
+                assertTrue("$kind vazio sem cards: ${r.cards}",
+                    r.cards.isEmpty())
+            }
             assertFalse("$kind vazio nao inventa: ${r.text}",
                 r.text.contains("Review boa do harness") ||
                     r.text.contains("Topico harness") ||
@@ -9710,7 +9842,13 @@ class ReiIaBrainHarnessTest {
                 r.text.contains("Não consegui consultar", true) &&
                     r.text.contains("não vou inventar", true) &&
                     r.text.contains("tenta de novo", true))
-            assertTrue("$kind erro sem cards", r.cards.isEmpty())
+            if (kind == "forum") {
+                assertEquals("$kind erro preserva card", 1, r.cards.size)
+                assertTrue("$kind erro card correto: ${r.cards}",
+                    r.cards.single().title.contains("frieren", true))
+            } else {
+                assertTrue("$kind erro sem cards", r.cards.isEmpty())
+            }
             assertFalse("$kind erro nao inventa: ${r.text}",
                 r.text.contains("Review boa do harness") ||
                     r.text.contains("Topico harness"))
@@ -11607,13 +11745,12 @@ class ReiIaBrainHarnessTest {
 
         // Passo 15: identidade exata, sem orgulho/fase.
         val (r15, _) = passo("15-identidade", "quem é você?")
-        assertTrue(
+        // "Quem é você?" pede identidade; o criador é
+        // respondido apenas quando também é perguntado.
+        assertEquals(
             "passo15 identidade: ${r15.text}",
-            r15.text.contains("mascote", true) &&
-                r15.text.contains(
-                    "assistente virtual do ReiAnix", true) &&
-                r15.text.contains(
-                    "equipe do ReiAnix", true),
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
+            r15.text,
         )
         assertFalse(
             "passo15 com orgulho: ${r15.text}",

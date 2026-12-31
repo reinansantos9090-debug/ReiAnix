@@ -304,14 +304,17 @@ object ReiPacoteCSlotsParser {
     ): Pair<ReiPacoteCSource, Set<ReiPacoteCSource>> {
         val negated = mutableSetOf<ReiPacoteCSource>()
         val foraBiblioteca = Regex(
-            "\\b(fora da|fora de|sem|nada da|nao quero da|longe da) (minha )?biblioteca\\b",
+            "\\b(?:de )?(?:fora da|fora de|sem|nada da|nao quero da|longe da) (?:minha )?biblioteca\\b",
         ).containsMatchIn(q)
         val biblioteca = Regex(
             "\\b(biblioteca|meus animes|dos meus|salvos|baixados|meu acervo|minha colecao)\\b",
         ).containsMatchIn(q)
+        val excluiConteudo = Regex(
+            "\\b(que eu nao tenha|que nao tenha|nada que eu ja (assisti|vi)|que eu nao (assisti|vi))\\b",
+        ).containsMatchIn(q)
         val anilist = Regex(
             "\\b(anilist|de fora|fora da biblioteca|externo|externa)\\b",
-        ).containsMatchIn(q)
+        ).containsMatchIn(q) || (excluiConteudo && !biblioteca)
         val comunidade = Regex(
             "\\b(comunidade|pessoal fala|povo fala|galera fala|reviews|forum|feed)\\b",
         ).containsMatchIn(q)

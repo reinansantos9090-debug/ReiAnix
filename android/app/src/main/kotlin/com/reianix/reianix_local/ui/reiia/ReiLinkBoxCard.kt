@@ -51,8 +51,7 @@ private fun ReiSmallChip(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 36.dp)
             .semantics {
                 role = Role.Button
                 contentDescription = label
@@ -60,13 +59,13 @@ private fun ReiSmallChip(
             .clickable { onClick() },
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 title,
                 fontFamily = FontFamily.SansSerif,
-                fontSize = 15.sp,
+                fontSize = 13.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

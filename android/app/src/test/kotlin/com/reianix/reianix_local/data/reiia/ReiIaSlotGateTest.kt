@@ -100,6 +100,26 @@ class ReiIaSlotGateTest {
     }
 
     @Test
+    fun `slots reconhece pessoal anda falando como comunidade`() {
+        val (semFonte, d1) = gate(
+            "black clover o que o pessoal anda falando",
+            alias = "Black Clover",
+        )
+        assertTrue(SlotKind.FORUM in semFonte.kinds)
+        val s1 = executa("pessoal-anda-falando", d1, Rota.COMUNIDADE)
+        assertEquals("black clover", s1.titulo)
+
+        val (comFonte, d2) = gate(
+            "black clover season 2 oque o pessoal anda falando na comunidade",
+            alias = "Black Clover",
+        )
+        assertTrue(SlotKind.FORUM in comFonte.kinds)
+        val s2 = executa("pessoal-anda-falando-comunidade", d2, Rota.COMUNIDADE)
+        assertEquals("black clover", s2.titulo)
+        println("HARNESS slots-pessoal-anda-falando PASS")
+    }
+
+    @Test
     fun `slots kind trocado mesmo titulo e multi kind`() {
         val (_, d1) = gate(
             "e as reviews de lord of mysteries o que dizem",

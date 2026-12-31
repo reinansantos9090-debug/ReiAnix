@@ -647,6 +647,8 @@ data class ReiIaReply(
     val personalizacaoCards:
         List<ReiSabeTudo.CardPersonalizacao> =
         emptyList(),
+    /** Public context passed only to the model; never rendered by the chat UI. */
+    val toolContext: String? = null,
 )
 
 /** Resultado selado do gateway: banco indisponível nunca vira "biblioteca vazia". */
