@@ -1596,6 +1596,41 @@ class ReiIaBrainHarnessTest {
         println("HARNESS kilo-controle-online PASS")
     }
 
+    @Test
+    fun `pergunta sobre comunidade no Kilo busca forum antes de responder`() {
+        ReiParaphraseHybrid.init(
+            RuntimeEnvironment.getApplication(),
+        )
+        val gw = FakeGateway()
+        val prompts = mutableListOf<String>()
+        val brain = ReiIaBrain(
+            gw,
+            ReiIaKnowledge(RuntimeEnvironment.getApplication()),
+            kiloAsk = { prompt ->
+                prompts += prompt
+                "O pessoal está comentando os tópicos encontrados."
+            },
+            kiloOnline = { true },
+        )
+        val q = "Black Clover Season 2 oque o pessoal anda falando na comunidade?"
+        val r = runBlocking {
+            brain.reply(
+                q, ReiIaPersonality.AMIGAVEL,
+                ReiIaSession(), emptyList(), true,
+            )
+        }
+        assertTrue(
+            "a rota online precisa consultar o fórum: ${gw.calls}",
+            gw.calls.any { it == "forum:black clover season 2" },
+        )
+        assertTrue(
+            "os dados do fórum precisam chegar ao Kilo: ${prompts.lastOrNull()}",
+            prompts.singleOrNull()?.contains("Topico harness", true) == true,
+        )
+        assertTrue(r.text.contains("pessoal", true))
+        assertTrue(r.cards.isEmpty())
+    }
+
     // Prints build 10760: "Witch Hat Atelier minha
     // irma queria assistir vale apena?" respondido
     // pelo Kilo sem fonte (manga/anuncio inventado) e
