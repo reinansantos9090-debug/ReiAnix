@@ -6589,6 +6589,20 @@ class ReiIaBrain(
                     textoFerramenta.take(700),
             )
         }
+        // Raw public topic titles are prompt-only data. They are not
+        // rendered in the chat and are never sent on private turns.
+        if (!privada) {
+            tool.toolContext?.takeIf { it.isNotBlank() }?.let {
+                appendLine(
+                    "Public AniList topic titles and reply counts follow. " +
+                        "They are titles only, not full comments. Identify the " +
+                        "subjects they indicate, but do not claim to have read " +
+                        "comments or infer opinions the titles do not support. " +
+                        "Answer in the user's language.",
+                )
+                appendLine(it.take(1_800))
+            }
+        }
         // Rota privada: caixinha tambem nao vai
         // ao provedor (rodada 3, QA).
         if (!privada && tool.linkBoxes.isNotEmpty()) {
@@ -41078,6 +41092,34 @@ class ReiIaBrain(
     // interna frente 5/10): kind+ids+titulo principal+capa do
     // card resolvido; URL e so fallback. Sem id, sem caixinha
     // (nunca link inventado). So assinatura/preenchimento aqui.
+    /**
+     * Original AniList topic titles for model context only. The user-facing
+     * transcript continues to use localized titles or safe generic labels.
+     */
+    private fun communityTopicsKiloContext(
+        threads: List<AiCommunityThread>,
+        en: Boolean,
+    ): String? {
+        val usable = threads.take(8).filter { it.title.isNotBlank() }
+        if (usable.isEmpty()) return null
+        return buildString {
+            appendLine(
+                if (en) {
+                    "Public AniList forum topics (titles and reply counts only):"
+                } else {
+                    "Tópicos públicos do fórum AniList (somente títulos e contagem de respostas):"
+                },
+            )
+            usable.forEachIndexed { index, thread ->
+                append("${index + 1}. ${pAWCleanMarkup(thread.title).take(180)}")
+                thread.replyCount?.let {
+                    append(if (en) " — $it replies" else " — $it respostas")
+                }
+                appendLine()
+            }
+        }.trim().takeIf { it.isNotBlank() }
+    }
+
     private fun threadBoxes(
         threads: List<AiCommunityThread>,
         en: Boolean,
@@ -41380,6 +41422,8 @@ class ReiIaBrain(
                             } else listOf("E as reviews?", "Qual a nota dele?"),
                             clearFocus = true,
                             context = communityContext(ctx, kind, result.value.card, episode, shownOffset),
+                            toolContext = if (semSpoiler) null
+                                else communityTopicsKiloContext(batch, en),
                         )
                     } else {
                         val en = ctx.language == "en"

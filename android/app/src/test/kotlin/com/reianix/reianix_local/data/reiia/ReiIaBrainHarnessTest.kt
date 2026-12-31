@@ -1622,7 +1622,10 @@ class ReiIaBrainHarnessTest {
         ReiParaphraseHybrid.init(
             RuntimeEnvironment.getApplication(),
         )
-        val gw = FakeGateway()
+        val gw = FakeGateway().apply {
+            threadTitle = "Black Clover Season 2 Episode 161 Discussion"
+            threadTranslated = false
+        }
         val prompts = mutableListOf<String>()
         val parciais = mutableListOf<String>()
         val respostaLonga =
@@ -1659,8 +1662,14 @@ class ReiIaBrainHarnessTest {
             gw.calls.any { it == "forum:black clover season 2" },
         )
         assertTrue(
-            "os dados do fórum precisam chegar ao Kilo: ${prompts.lastOrNull()}",
-            prompts.singleOrNull()?.contains("Topico harness", true) == true,
+            "o título original precisa chegar ao contexto privado do Kilo: ${prompts.lastOrNull()}",
+            prompts.singleOrNull()?.contains(
+                "Black Clover Season 2 Episode 161 Discussion", true,
+            ) == true,
+        )
+        assertFalse(
+            "o título em inglês não pode aparecer na resposta visível",
+            r.text.contains("Episode 161 Discussion", true),
         )
         assertTrue(r.text.contains("pessoal", true))
         assertEquals(respostaLonga, r.text)
