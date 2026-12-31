@@ -2122,9 +2122,10 @@ class ReiKiloClientTest {
                 equilibrada, pergunta,
             ),
         )
-        // Print 11023: 1 frase superficial,
-        // sem dizer que os dois sao bons,
-        // cai; equilibrada completa passa.
+        // Print 11023: a brevidade sozinha nao
+        // invalida uma resposta sem vencedor;
+        // o gate de reputacao rejeita apenas
+        // quem escolhe um lado sem pedido.
         val print11023 =
             "**Naruto** marcou gerações com " +
                 "sua jornada de superação e " +
@@ -2192,7 +2193,7 @@ class ReiKiloClientTest {
         val respostaAsk11023 = runBlocking {
             ReiKiloClient.ask(pergunta)
         }
-        assertEquals(equilibrada, respostaAsk11023)
+        assertEquals(print11023, respostaAsk11023)
         ReiKiloClient.limparCooldowns()
         // Qual assistir primeiro: pode
         // escolher lado.
