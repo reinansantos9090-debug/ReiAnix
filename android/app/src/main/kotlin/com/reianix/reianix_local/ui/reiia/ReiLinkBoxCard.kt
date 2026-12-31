@@ -68,7 +68,7 @@ private fun ReiSmallChip(
                 fontSize = 13.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                
+                modifier = Modifier.weight(1f),
             )
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
