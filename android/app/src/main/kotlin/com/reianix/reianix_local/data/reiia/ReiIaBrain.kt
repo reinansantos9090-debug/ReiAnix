@@ -6320,6 +6320,26 @@ class ReiIaBrain(
         }
     }
 
+    /**
+     * Perguntas sobre o que a comunidade comenta sao consultas
+     * publicas, nao opinioes para o modelo responder de memoria.
+     * Mantem o caminho online e offline no mesmo parser/gateway.
+     */
+    private fun pedidoComunidade(q: String): Boolean {
+        val temaExplicito = containsAny(
+            q,
+            "comunidade", "community", "forum", "fórum", "forun",
+            "discussao", "discussoes", "discussion", "discussions",
+            "topico", "topicos", "thread", "threads", "topic", "topics",
+            "review", "reviews", "resenha", "resenhas",
+            "comentario", "comentarios", "comments", "feed",
+        )
+        val falaColetiva = Regex(
+            """\\b(?:o |a )?(?:pessoal|galera|povo|comunidade|gente)\\b.{0,36}\\b(?:falando|fala|falam|comentando|comenta|comentam|discutindo|discutem|achando|acha|acham|dizendo|dizem)\\b""",
+        ).containsMatchIn(q)
+        return temaExplicito || falaColetiva
+    }
+
     private fun kiloPrecisaFerramenta(
         rawQuestion: String,
         session: ReiIaSession,
@@ -6365,6 +6385,8 @@ class ReiIaBrain(
             ).matches(q)
         ) return true
         if (pedidoKitsu(q)) return true
+        // A comunidade tambem precisa de busca real antes do Kilo.
+        if (pedidoComunidade(q)) return true
         if (containsAny(
                 q, "wikipedia", "wikidata", "wikimedia",
                 "wiki midia", "wiki pedia",
@@ -36682,9 +36704,11 @@ class ReiIaBrain(
     private fun tituloCaixinhaPt(
         title: String,
         translated: Boolean,
-    ): String = pAWCleanMarkup(title)
-        .takeIf { it.isNotBlank() }
-        ?: "Tópico no fórum do AniList"
+    ): String = if (tituloTopicoPtExibivel(title, translated)) {
+        pAWCleanMarkup(title)
+    } else {
+        "Tópico no fórum do AniList"
+    }
 
     // frente3 pt-BR: titulo de topico em lista pt nunca sai
     // cru em ingles nem rotulado; sem traducao, descricao
