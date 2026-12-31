@@ -11680,13 +11680,12 @@ class ReiIaBrainHarnessTest {
 
         // Passo 15: identidade exata, sem orgulho/fase.
         val (r15, _) = passo("15-identidade", "quem é você?")
-        assertTrue(
+        // "Quem é você?" pede identidade; o criador é
+        // respondido apenas quando também é perguntado.
+        assertEquals(
             "passo15 identidade: ${r15.text}",
-            r15.text.contains("mascote", true) &&
-                r15.text.contains(
-                    "assistente virtual do ReiAnix", true) &&
-                r15.text.contains(
-                    "equipe do ReiAnix", true),
+            "Eu sou o Rei, o mascote e assistente virtual do ReiAnix.",
+            r15.text,
         )
         assertFalse(
             "passo15 com orgulho: ${r15.text}",
