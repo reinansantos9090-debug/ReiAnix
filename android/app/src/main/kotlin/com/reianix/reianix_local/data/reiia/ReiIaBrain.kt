@@ -42210,15 +42210,11 @@ class ReiIaBrain(
     }
 
     private fun extractCommunityTitle(q0: String, kind: String): String? {
-        // A temporada é um filtro da consulta, não parte do título
-        // que identifica o anime para nota/reviews/fórum.
+        // A temporada é filtro da consulta. Ela acompanha o título
+        // quando existe uma obra explícita ("Black Clover Season 2"),
+        // mas sozinha nunca pode virar o nome de um anime ("nota da
+        // segunda temporada" após escolher o segundo card).
         val q = traduzTemporadaBusca(q0)
-            .replace(
-                Regex("""\bseason\s+\d{1,2}\b"""),
-                " ",
-            )
-            .replace(Regex("""\s+"""), " ")
-            .trim()
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
@@ -42273,13 +42269,36 @@ class ReiIaBrain(
         )
         for (pattern in patterns) {
             val raw = pattern.find(q)?.groupValues?.get(1) ?: continue
-            cleanCommunityTitle(raw)?.let { return it }
+            val cleaned = cleanCommunityTitle(raw) ?: continue
+            if (AiLibraryGateway.normalize(cleaned)
+                    .matches(Regex("""season\\s+\\d{1,2}"""))
+            ) continue
+            return cleaned
         }
-        // Último recurso (caso do dono 2026-12-22): título em QUALQUER
-        // posição — "The Seven Knights of the Marronnier Kingdom como as
-        // discussões na comunidade?" — por mascaramento das palavras de
-        // intenção/pergunta; o que sobra contíguo é o título.
-        return extractTitleResidual(q)
+        // Último recurso: tira o token de temporada só durante a
+        // extração residual. Se sobrar uma obra explícita, reanexa o
+        // filtro para o fórum; se não sobrar título, o contexto/ordinal
+        // da lista continua sendo a fonte correta.
+        val season = Regex(
+            """\\bseason\\s+\\d{1,2}\\b""",
+            RegexOption.IGNORE_CASE,
+        ).find(q)?.value
+        val residualQuery = if (season == null) q else q
+            .replace(
+                Regex(
+                    """\\bseason\\s+\\d{1,2}\\b""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                " ",
+            )
+            .replace(Regex("""\\s+"""), " ")
+            .trim()
+        val residual = extractTitleResidual(residualQuery)
+        return if (residual != null && season != null) {
+            "$residual $season"
+        } else {
+            residual
+        }
     }
 
     /**
@@ -42290,12 +42309,6 @@ class ReiIaBrain(
      */
     private fun extractTitleResidual(q0: String): String? {
         val q = traduzTemporadaBusca(q0)
-            .replace(
-                Regex("""\bseason\s+\d{1,2}\b"""),
-                " ",
-            )
-            .replace(Regex("""\s+"""), " ")
-            .trim()
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
         val mask = setOf(
             // p19: residuo sugestao curtiu — substantivo de pedido,
