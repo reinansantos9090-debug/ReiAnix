@@ -519,7 +519,7 @@ class ReiCaixinhaUiContractTest {
         // Dedup publicacao+enrich na tela.
         assertTrue(
             fonte.contains(
-                "reiDedupCards(reply.cards)",
+                "reiDedupCards(cardsBaseMensagem)",
             ),
         )
         // Parcial: boldText e guarda !=
