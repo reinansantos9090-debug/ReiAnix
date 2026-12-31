@@ -9975,6 +9975,27 @@ class ReiIaBrain(
         session: ReiIaSession,
     ): ReiIaReply? {
         val ctx = session.context
+        // Uma recomendacao externa que exclui obras ja assistidas
+        // e descoberta publica, nao consulta ao historico pessoal.
+        // O classificador de dados locais nao pode sequestrar esse pedido.
+        val perguntaNorm = normalizeInformal(rawQuestion)
+        val recomendacaoExternaExcluindoAssistidos =
+            containsAny(
+                perguntaNorm,
+                "recomenda", "recomendar", "indica",
+                "indicar", "sugere", "sugerir",
+            ) &&
+                sourceOf(perguntaNorm) == "anilist" &&
+                containsAny(
+                    perguntaNorm,
+                    "que eu nao tenha", "que nao tenha",
+                    "que eu nao assisti", "que eu nao vi",
+                    "nada que eu ja assisti",
+                    "nada que eu ja vi",
+                )
+        if (recomendacaoExternaExcluindoAssistidos) {
+            return null
+        }
         ReiSabeTudo.poderNaoAprovado(rawQuestion)
             ?.let { poder ->
                 return ReiIaReply(
