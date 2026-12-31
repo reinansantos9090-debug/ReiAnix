@@ -12349,6 +12349,48 @@ class ReiIaBrainHarnessTest {
             assertEquals("$q 3 cards: ${rv.text}",
                 3, rv.cards.size)
         }
+        // "bem desconhecidos" e a mesma restricao e conserva
+        // a quantidade solicitada (neste caso, quatro).
+        gw.calls.clear()
+        val (desconhecidos, _) = turn(
+            gw,
+            "me recomenda 4 animes de comedia bem desconhecidos",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "bem desconhecidos ativa a faixa: ${gw.calls}",
+            gw.calls.contains("poucoConhecido"),
+        )
+        assertTrue(
+            "comedia preservada: ${gw.calls}",
+            gw.calls.contains("generoAni:Comedy"),
+        )
+        assertEquals(4, desconhecidos.cards.size)
+
+        // Uma correcao apos uma primeira lista conserva o genero,
+        // mas gira os cards e liga o filtro de baixa popularidade.
+        val gwCorrecao = FakeGateway()
+        val (_, primeiraSessao) = turn(
+            gwCorrecao,
+            "recomenda 4 animes de comedia",
+            ReiIaSession(),
+        )
+        gwCorrecao.calls.clear()
+        val (corrigida, _) = turn(
+            gwCorrecao,
+            "mas esses sao populares eu quero desconhecidos",
+            primeiraSessao,
+        )
+        assertTrue(
+            "correcao ativa baixa popularidade: ${gwCorrecao.calls}",
+            gwCorrecao.calls.contains("poucoConhecido"),
+        )
+        assertTrue(
+            "correcao conserva comedia: ${gwCorrecao.calls}",
+            gwCorrecao.calls.contains("generoAni:Comedy"),
+        )
+        assertEquals(4, corrigida.cards.size)
+
         // Numero falado manda; so um continua 1; curtinho (p18)
         // continua 1; negacao desliga a faixa.
         val (r5, _) = turn(gw,
