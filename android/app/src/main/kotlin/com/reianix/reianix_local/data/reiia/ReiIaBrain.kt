@@ -10489,17 +10489,13 @@ class ReiIaBrain(
         orcamentoMs: Long? = null,
     ): String? {
         val ask = kiloAsk ?: return null
-        // Grupo 2: kiloTentado e trava de uma
-        // tentativa, nao portao absoluto. Com
-        // candidato livre na whitelist e
-        // orcamento explicito do turno, a nova
-        // tentativa cabe; sem isso, a trava
-        // continua valendo igual.
+        // kiloTentado bloqueia chamadas repetidas sem orçamento.
+        // Com orçamento explícito, o retry é permitido: a camada
+        // de transporte real verifica cooldown/disponibilidade e
+        // callbacks injetados continuam determinísticos nos testes.
         if (!kiloEstaOnline() || (kiloTentado &&
                 !(orcamentoMs != null &&
-                    orcamentoMs >= 2_500L &&
-                    ReiKiloClient
-                        .temCandidatoLivre()))
+                    orcamentoMs >= 2_500L))
         ) {
             return null
         }
@@ -40125,10 +40121,11 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityStats> {
         val norm = tituloComunidadeNorm(title)
+        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
         return restaurarCaixa(
-            gateway.comunidadeNota(norm, knownId, language),
-            title, norm,
-        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+            gateway.comunidadeNota(tituloBusca, knownId, language),
+            title, tituloBusca,
+        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
     }
 
     private suspend fun comunidadeReviewsNorm(
@@ -40138,12 +40135,13 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityReviews> {
         val norm = tituloComunidadeNorm(title)
+        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
         return restaurarCaixa(
             gateway.comunidadeReviews(
-                norm, limit, knownId, language,
+                tituloBusca, limit, knownId, language,
             ),
-            title, norm,
-        ) { it.copy(card = caixaExibicao(it.card, title, norm)) }
+            title, tituloBusca,
+        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
     }
 
     private suspend fun comunidadeForumNorm(
