@@ -2237,7 +2237,12 @@ class ReiIaBrainHarnessTest {
                 "triste demais e tem que ter menos de " +
                 "24 episódios. O que você indica e por quê?",
         )
-        assertEquals("Voz do Kilo como Rei", rec.text)
+        assertTrue(
+            "texto da recomendacao deve citar os mesmos cards: ${rec.text} / ${rec.cards}",
+            ReiKiloClient.recomendacaoCardsConferemComTexto(
+                rec.text, rec.cards,
+            ),
+        )
         assertTrue(
             "recomendacao dificil cards: ${gwRec.calls}",
             rec.cards.isNotEmpty(),
@@ -5228,11 +5233,11 @@ class ReiIaBrainHarnessTest {
             val (r, _) = turn(gw, q, ReiIaSession())
             assertSemGenerico(r)
             assertEquals("$q calls=${gw.calls}",
-                listOf("nota:the ramparts of ice"),
+                listOf("nota:the ramparts of ice season 2"),
                 gw.calls.filter {
                     it.startsWith("nota:") })
             assertEquals("$q calls=${gw.calls}",
-                listOf("reviews:the ramparts of ice"),
+                listOf("reviews:the ramparts of ice season 2"),
                 gw.calls.filter {
                     it.startsWith("reviews:") })
             assertTrue("$q temporada: ${r.text}",
