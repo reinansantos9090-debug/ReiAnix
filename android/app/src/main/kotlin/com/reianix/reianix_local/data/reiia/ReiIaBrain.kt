@@ -41238,6 +41238,20 @@ class ReiIaBrain(
                 communityThreadMatchesEpisode(thread.title, episode)
             }
             when {
+                result.value.failureMessage != null -> ReiIaReply(
+                    communityGatewayText(
+                        result.value.failureMessage,
+                        ctx.language == "en",
+                    ) + communityRetrySuffix(ctx.language == "en"),
+                    sourceLabel = communitySourceLabel(ctx.language == "en"),
+                    originLabel = communityOriginLabel(ctx.language == "en"),
+                    cards = listOf(result.value.card),
+                    chips = communityChips(ctx.language == "en"),
+                    clearFocus = true,
+                    context = communityContext(
+                        ctx, kind, result.value.card, episode, 0,
+                    ),
+                )
                 all.isEmpty() -> ReiIaReply(
                     if (ctx.language == "en") {
                         "I found no forum discussions about $name on AniList. Want me to " +
