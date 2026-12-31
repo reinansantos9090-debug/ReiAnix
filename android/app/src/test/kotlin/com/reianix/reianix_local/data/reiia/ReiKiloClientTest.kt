@@ -392,22 +392,18 @@ class ReiKiloClientTest {
         assertEquals(
             ReiKiloClient.OVH_MODELS[0], c[2].model,
         )
+        val reservasCloudflare = c.filter {
+            it.provedor == ReiKiloClient.PROVEDOR_CLOUDFLARE
+        }
         assertEquals(
-            ReiKiloClient.PROVEDOR_CLOUDFLARE,
-            c[12].provedor,
+            ReiKiloClient.CLOUDFLARE_MODELS,
+            reservasCloudflare.map { it.model },
         )
         assertEquals(
-            ReiKiloClient.PROVEDOR_CLOUDFLARE,
-            c.last().provedor,
+            listOf(2_400L, 3_600L, 4_800L),
+            reservasCloudflare.map { it.delayMs },
         )
-        assertEquals(
-            "gemma-4",
-            c.last().model,
-        )
-        assertEquals(
-            ReiKiloClient.CLOUDFLARE_MODELS.last(),
-            c[14].model,
-        )
+        assertEquals("gemma-4", reservasCloudflare.last().model)
         // Frente da corrida (Kilo + BlockRun
         // juntos, OVH em 2,5s) cabe na 1a
         // corrida de 8,8s com folga de 3s;
@@ -467,6 +463,17 @@ class ReiKiloClientTest {
             ReiKiloClient.OVH_MODELS[1], r[2].model,
         )
         assertEquals(3, r.count { it.delayMs == 0L })
+        val reservasRetry = r.filter {
+            it.provedor == ReiKiloClient.PROVEDOR_CLOUDFLARE
+        }
+        assertEquals(
+            ReiKiloClient.CLOUDFLARE_MODELS,
+            reservasRetry.map { it.model },
+        )
+        assertEquals(
+            listOf(2_400L, 3_600L, 4_800L),
+            reservasRetry.map { it.delayMs },
+        )
     }
 
     @Test
@@ -3391,6 +3398,12 @@ class ReiKiloClientTest {
                 ReiKiloClient.ENDPOINT_OVH, it, 0L,
             )
         }
+            + ReiKiloClient.CLOUDFLARE_MODELS.map {
+                ReiKiloClient.Candidato(
+                    ReiKiloClient.PROVEDOR_CLOUDFLARE,
+                    ReiKiloClient.ENDPOINT_CLOUDFLARE, it, 0L,
+                )
+            }
         // 11 dos 12 em 429, sobra so um OVH fora
         // do slot da corrida: segue true.
         todos.dropLast(1).forEach {
