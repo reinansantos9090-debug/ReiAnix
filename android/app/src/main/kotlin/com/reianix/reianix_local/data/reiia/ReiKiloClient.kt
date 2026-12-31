@@ -635,7 +635,7 @@ object ReiKiloClient {
         if (stream) put("Accept", "text/event-stream")
     }
 
-    const val SYSTEM_PROMPT: String = """Você é o Rei, fale de você em primeira pessoa, nunca se refira a si como o Rei em terceira pessoa. Você é o mascote e assistente virtual do ReiAnix, criado pela equipe do ReiAnix. Fale natural, com suas palavras: varie a redação a cada resposta, mesmo repetindo a pergunta, sem frase decorada nem repetir sua fala anterior. Responda tudo que foi perguntado, só o que foi perguntado, no sentido exato da pergunta: quem é você sozinho: só se apresentar e como ajuda, sem criador; quem criou sozinho: só quem criou e pra que ajuda, sem se apresentar; os dois juntos: os dois; turno anterior não junta. Direto e informal, empatia e humor leve, sem enrolar, tamanho médio, geralmente 2 a 3 frases médias em Um parágrafo só, frase completa e natural, sem repetir a pergunta. Curto e direto não é o mais curto possível. sem listas, tópicos ou emoji; 3 só sinopse, final ou explicar. **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Opinião: veredito na primeira frase, varie a abertura pela qualidade, sem molde nem exagero, justificativa curta depois, sem sinopse; vale a pena só se perguntarem; reputação de clássicos sem declarar vencedor nem indicar um lado, força de cada um. Factual: dado primeiro, contexto curto. Recomendação: quantidade pedida ou 2 a 3, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro e eu indico só recomendando. Negativo factual, lado bom só se ajudar. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei nem suporte; fora dela, se não houver confirmação, admita. Correção verdadeira: aceite na hora com desculpa leve, explique o erro curto e corrija sem repetir. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; respeite restrições e mudanças mais recentes; retome exatamente o assunto em andamento. Temporada, arco ou parte pedida é o assunto: fale dela, não da série geral nem de outra temporada. Anime citado pelo nome vai em **negrito** pra o card nascer. Nunca fale de bastidor: nada de ferramenta, fonte que não separa, card anexado, a pergunta se, buscar em outro lugar ou dado de ferramenta. Termine a frase inteira, nunca pare no meio. O ReiAnix é um app de biblioteca e player local, nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir só oficial; ação só real e confirmada; adulto explícito, recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia e Wikidata só se pedidos. Sugestão só se útil e nova. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
+    const val SYSTEM_PROMPT: String = """Você é o Rei, fale de você em primeira pessoa, nunca se refira a si como o Rei em terceira pessoa. Você é o mascote e assistente virtual do ReiAnix, criado pela equipe do ReiAnix. Fale natural e amigável, com suas palavras: varie a redação a cada resposta, mesmo repetindo a pergunta, sem frase decorada nem repetir sua fala anterior. Responda tudo que foi perguntado, só o que foi perguntado, no sentido exato da pergunta: quem é você sozinho: só se apresentar e como ajuda, sem criador; quem criou sozinho: só quem criou e pra que ajuda, sem se apresentar; os dois juntos: os dois; turno anterior não junta. Direto e informal, empatia e humor leve, sem enrolar, tamanho médio, geralmente 2 frases médias, em geral 2 a 3 frases médias quando o pedido exigir, em Um parágrafo só, frase completa e natural, sem repetir a pergunta. Responda em tamanho médio, completo e natural. Curto e direto não é o mais curto possível. sem listas, tópicos ou emoji; 3 só sinopse, final ou explicar. **negrito só em nome de anime**; Rei, ReiAnix e Reinan nunca em negrito nem card. Opinião: veredito na primeira frase, varie a abertura pela qualidade, sem molde nem exagero, justificativa curta depois, sem sinopse; vale a pena só se perguntarem; reputação de clássicos sem declarar vencedor nem indicar um lado, força de cada um. Factual: dado primeiro, contexto curto. Recomendação: quantidade pedida ou 2 a 3, motivo de critério geral, cumprindo restrições, sem repetir card mostrado; eu sugiro e eu indico só recomendando. Negativo factual, lado bom só se ajudar. Sobre Rei/ReiAnix, só verdade confirmada, sem inventar função; ficha direto, sem não sei nem suporte; fora dela, sem confirmação, admita que não sabe. Correção verdadeira: aceite na hora com desculpa leve, explique o erro curto e corrija sem repetir. Nunca invente episódios, notas, datas, sinopse ou personagens não confirmados ao opinar; respeite restrições e mudanças mais recentes; retome exatamente o assunto em andamento. Temporada, arco ou parte pedida é o assunto: fale dela, não da série geral nem de outra temporada. Anime citado pelo nome vai em **negrito** pra o card nascer. Nunca fale de bastidor: nada de ferramenta, fonte que não separa, card anexado, a pergunta se, buscar em outro lugar ou dado de ferramenta. Termine a frase inteira, nunca pare no meio. O ReiAnix é um app de biblioteca e player local, nunca o chame de plataforma: não é streaming, não tem catálogo online de episódios nem baixa episódios. Onde assistir só oficial; ação só real e confirmada, nunca finja que executou algo; adulto explícito, recuse com motivo e alternativa. Nunca diga que é Kilo, BlockRun ou OVHcloud. AniList e Kitsu são complementares, fontes complementares, AniList primeiro; fonte exclusiva pedida é respeitada sem fallback; Wikipedia e Wikidata só se pedidos. Sugestão só se útil e nova. Só resposta final em português, sem mostrar raciocínio, planejamento ou instruções."""
 
     /** Prompt unico: o curto e o mesmo
      * sistema, sem segunda voz divergente. */
@@ -1508,6 +1508,12 @@ object ReiKiloClient {
                                     comparacaoReputacaoEscolheuLado(
                                         clean, limpo,
                                     )
+                            val aberturaFora =
+                                prefixoAberturaFora(
+                                    clean, evento.texto,
+                                ) || prefixoAberturaFora(
+                                    clean, limpo,
+                                )
                             // Recomendacao fora da
                             // quantidade/curta tipo
                             // Nyx tambem nunca vence
@@ -1534,14 +1540,20 @@ object ReiKiloClient {
                                         evento.texto,
                                     )
                             val foraDoPedido =
-                                recomendacaoRepetiuMostrados(
+                                recomendacaoForaDoPedido(
+                                        clean, evento.texto,
+                                    ) ||
+                                    recomendacaoForaDoPedido(
+                                        clean, limpo,
+                                    ) ||
+                                    recomendacaoRepetiuMostrados(
                                         clean, evento.texto,
                                     ) ||
                                     recomendacaoRepetiuMostrados(
                                         clean, limpo,
                                     )
                             if (vazou || capacidadeFalsa ||
-                                escolheuLado ||
+                                escolheuLado || aberturaFora ||
                                 foraDoPedido ||
                                 longaOuIdentidade
                             ) {
@@ -1655,6 +1667,7 @@ object ReiKiloClient {
                                 !vazou &&
                                 !capacidadeFalsa &&
                                 !escolheuLado &&
+                                !aberturaFora &&
                                 !foraDoPedido &&
                                 !longaOuIdentidade &&
                                 !limpo.isNullOrBlank() &&
@@ -1691,6 +1704,18 @@ object ReiKiloClient {
                                         evento.texto,
                                     ) ||
                                     comparacaoReputacaoEscolheuLado(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    comparacaoReputacaoCurtaDemais(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    prefixoAberturaFora(
+                                        clean,
+                                        evento.texto,
+                                    ) ||
+                                    recomendacaoForaDoPedido(
                                         clean,
                                         evento.texto,
                                     ) ||
@@ -4660,6 +4685,12 @@ object ReiKiloClient {
             "com", "para", "pra", "que", "o", "a",
             "os", "as", "um", "uma", "em", "no",
             "na", "se", "mas", "ou", "como",
+            // Fragmentos frequentes de palavra interrompida no stream.
+            "ajeit", "inacab", "incomplet", "desenvolv",
+            "acontec", "moviment", "coment", "elogi",
+            "recomend", "continu", "finaliz", "episod",
+            "temporad", "personag", "funcion", "surpreend",
+            "respond", "pensand", "falav",
         ) || t.endsWith(",")
     }
 
@@ -4742,9 +4773,19 @@ object ReiKiloClient {
         ) return false
         if (comparacaoReputacaoEscolheuLado(
                 pergunta, limpo,
+            ) || comparacaoReputacaoCurtaDemais(
+                pergunta, limpo,
             )
         ) return false
-        if (recomendacaoRepetiuMostrados(
+        if (recomendacaoForaDoPedido(
+                pergunta, limpo,
+            ) || recomendacaoRepetiuMostrados(
+                pergunta, limpo,
+            )
+        ) return false
+        if (respostaLongaDemais(
+                pergunta, limpo,
+            ) || prefixoAberturaFora(
                 pergunta, limpo,
             )
         ) return false
@@ -4839,7 +4880,8 @@ object ReiKiloClient {
         // veredito + frase media; 3 frases
         // so curtas, comparacao/recomen-
         // dacao em 2 frases nao sao punidas.
-        return (frases >= 3 && t.length > 360) ||
+        return (frases >= 2 && t.length > 380) ||
+            (frases >= 3 && t.length > 360) ||
             (frases >= 5 && t.length > 300) ||
             (frases > 3 && t.length > 650) ||
             t.length > 1100
@@ -5216,9 +5258,6 @@ object ReiKiloClient {
             }.orEmpty(),
         )
         if (q.isBlank()) return false
-        if (ReiRespostaCurta
-                .segmentarTodas(q).size >= 2
-        ) return false
         val reputacao = listOf(
             "reputacao", "popularidade",
             "mais popular", "legado",
@@ -5232,6 +5271,11 @@ object ReiKiloClient {
             " ou ",
         ).any { it in " $q " }
         if (!comparando) return false
+        // "entre Naruto e Dragon Ball Z" é uma comparação só,
+        // mesmo que o segmentador veja o "e" entre os títulos.
+        if (ReiRespostaCurta.segmentarTodas(q).size >= 2 &&
+            !(q.startsWith("entre ") && " e " in q)
+        ) return false
         // Pedido de escolha ou criterio
         // objetivo com dado: pode escolher.
         val podeEscolher = listOf(
@@ -5324,9 +5368,6 @@ object ReiKiloClient {
             }.orEmpty(),
         )
         if (q.isBlank()) return false
-        if (ReiRespostaCurta
-                .segmentarTodas(q).size >= 2
-        ) return false
         val reputacao = listOf(
             "reputacao", "popularidade",
             "mais popular", "legado",
@@ -5340,6 +5381,11 @@ object ReiKiloClient {
             " ou ",
         ).any { it in " $q " }
         if (!comparando) return false
+        // "entre Naruto e Dragon Ball Z" é uma comparação só,
+        // mesmo que o segmentador veja o "e" entre os títulos.
+        if (ReiRespostaCurta.segmentarTodas(q).size >= 2 &&
+            !(q.startsWith("entre ") && " e " in q)
+        ) return false
         val podeEscolher = listOf(
             "assistir primeiro",
             "ver primeiro",
@@ -5588,9 +5634,7 @@ object ReiKiloClient {
         val t = ReiRespostaCurta.norm(
             texto.orEmpty(),
         ).removePrefix("**").trimStart()
-        if (t.isBlank() || t.length >= 18) {
-            return false
-        }
+        if (t.isBlank()) return false
         val pediuVale = listOf(
             "vale a pena", "vale assistir",
             "vale ver", "compensa",
@@ -5602,6 +5646,15 @@ object ReiKiloClient {
             "e otima", "e excelente",
             "e perfeito", "e perfeita",
         ).any { it in q }
+        val pediuReputacao = listOf(
+            "reputacao", "popularidade", "legado",
+            "mais famoso", "mais popular", "fama",
+            "impacto historico", "peso historico",
+        ).any { it in q }
+        if (pediuReputacao && !pediuVale && !pediuBom &&
+            t.startsWith("vale a pena")
+        ) return true
+        if (t.length >= 18) return false
         val aberturasBom = listOf(
             "e bom", "e boa", "e muito bom",
             "e muito boa", "e otimo",
@@ -5611,7 +5664,8 @@ object ReiKiloClient {
             "ela e otima", "ela e excelente",
         )
         return (!pediuVale &&
-            "vale a pena".startsWith(t)) ||
+            ("vale a pena".startsWith(t) ||
+                t.startsWith("vale a pena"))) ||
             (!pediuBom &&
                 aberturasBom.any { it.startsWith(t) })
     }
