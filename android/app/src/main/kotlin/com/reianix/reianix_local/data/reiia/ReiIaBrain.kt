@@ -240,13 +240,15 @@ class ReiIaBrain(
                         parcial, rawQuestion,
                     )
                 ) {
-                    if (parcial.length >=
-                        ultimoParcialTurno.length
+                    // Só publica snapshots que avançam. Um snapshot
+                    // menor recebido no fechamento/retry não pode apagar
+                    // uma frase completa que já apareceu na conversa.
+                    if (ultimoParcialTurno.isBlank() ||
+                        parcial.length > ultimoParcialTurno.length
                     ) {
-                        ultimoParcialTurno =
-                            parcial
+                        ultimoParcialTurno = parcial
+                        onKiloPartial(ultimoParcialTurno)
                     }
-                    onKiloPartial(parcial)
                 }
             }
         }
@@ -8226,7 +8228,7 @@ class ReiIaBrain(
                         semViolencia +
                         evitarRepetidos
             }
-            val respostaDireta = withTimeoutOrNull(
+            var respostaDireta = withTimeoutOrNull(
                 orcamentoDiretoMs,
             ) {
                 kiloPerguntar(
@@ -8256,6 +8258,23 @@ class ReiIaBrain(
                     .limparFonteNaoPedida(
                         it, rawQuestion,
                     )
+            }
+            // A resposta final não pode encolher uma frase completa já
+            // validada e exibida durante o streaming.
+            if (ultimoParcialTurno.isNotBlank() &&
+                ReiKiloClient.textoFinalValido(
+                    ultimoParcialTurno, rawQuestion,
+                )
+            ) {
+                val parcialMaisCompleto =
+                    ReiRespostaCurta.limparFonteNaoPedida(
+                        ultimoParcialTurno.trim(), rawQuestion,
+                    )
+                if (respostaDireta == null ||
+                    parcialMaisCompleto.length > respostaDireta.length
+                ) {
+                    respostaDireta = parcialMaisCompleto
+                }
             }
             if (respostaDireta != null) {
                 val placeholders =
@@ -9027,17 +9046,20 @@ class ReiIaBrain(
         // reputacao e sentido; invalido
         // nunca ressuscita e a mensagem
         // humana segue como antes.
-        if (resposta == null &&
-            ultimoParcialTurno.isNotBlank() &&
+        if (ultimoParcialTurno.isNotBlank() &&
             ReiKiloClient.textoFinalValido(
                 ultimoParcialTurno, rawQuestion,
             )
         ) {
-            resposta = ReiRespostaCurta
-                .limparFonteNaoPedida(
-                    ultimoParcialTurno.trim(),
-                    rawQuestion,
+            val parcialMaisCompleto =
+                ReiRespostaCurta.limparFonteNaoPedida(
+                    ultimoParcialTurno.trim(), rawQuestion,
                 )
+            if (resposta == null ||
+                parcialMaisCompleto.length > resposta.length
+            ) {
+                resposta = parcialMaisCompleto
+            }
         }
         Log.i(
             "ReiTurno",

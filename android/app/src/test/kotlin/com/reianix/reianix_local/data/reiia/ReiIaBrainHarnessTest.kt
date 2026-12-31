@@ -1603,12 +1603,25 @@ class ReiIaBrainHarnessTest {
         )
         val gw = FakeGateway()
         val prompts = mutableListOf<String>()
+        val parciais = mutableListOf<String>()
+        val respostaLonga =
+            "O pessoal está comentando **Black Clover**, " +
+                "principalmente a evolução de Asta e Yuno e " +
+                "as habilidades que eles desenvolveram na temporada."
+        val respostaCurta =
+            "O pessoal está comentando **Black Clover** e a evolução de Asta e Yuno."
         val brain = ReiIaBrain(
             gw,
             ReiIaKnowledge(RuntimeEnvironment.getApplication()),
             kiloAsk = { prompt ->
                 prompts += prompt
-                "O pessoal está comentando os tópicos encontrados."
+                respostaCurta
+            },
+            kiloStreamAsk = { prompt, onPartial ->
+                prompts += prompt
+                onPartial(respostaLonga)
+                onPartial(respostaCurta)
+                respostaCurta
             },
             kiloOnline = { true },
         )
@@ -1617,6 +1630,7 @@ class ReiIaBrainHarnessTest {
             brain.reply(
                 q, ReiIaPersonality.AMIGAVEL,
                 ReiIaSession(), emptyList(), true,
+                onKiloPartial = { parciais += it },
             )
         }
         assertTrue(
@@ -1628,6 +1642,12 @@ class ReiIaBrainHarnessTest {
             prompts.singleOrNull()?.contains("Topico harness", true) == true,
         )
         assertTrue(r.text.contains("pessoal", true))
+        assertEquals(respostaLonga, r.text)
+        assertEquals(
+            listOf(respostaLonga),
+            parciais,
+            "um snapshot menor não pode substituir a resposta visível",
+        )
         assertEquals(1, r.cards.size)
         assertTrue(r.cards.single().title.contains("Black Clover", true))
         assertEquals(555, r.cards.single().aniListId)
