@@ -574,7 +574,10 @@ object ReiKiloClient {
     /** Vencedor de streaming travado: sem progresso
      * por este tempo, a corrida encerra e libera
      * o retry em vez de esperar o teto inteiro. */
-    const val TRAVA_STREAM_MS = 3_500L
+    // Uma pausa curta do provedor depois do primeiro token não
+    // deve matar uma resposta ainda viva; 5s mantém o retry rápido
+    // sem interromper pausas normais de geração.
+    const val TRAVA_STREAM_MS = 5_000L
 
     /**
      * Decisao pura de encerramento da corrida
@@ -1938,6 +1941,17 @@ object ReiKiloClient {
                     if (decisao ==
                         "vencedor travou"
                     ) {
+                        val semProgressoMs =
+                            System.currentTimeMillis() -
+                                ultimoProgressoMs
+                        Log.i(
+                            "ReiKilo",
+                            "stream vencedor travou " +
+                                "provedor=${vencedor?.provedor} " +
+                                "model=${vencedor?.model} " +
+                                "semProgressoMs=$semProgressoMs " +
+                                "parcial=${parcialVencedor.length}",
+                        )
                         reservaParcialValida(
                             parcialVencedor,
                             pergunta = clean,

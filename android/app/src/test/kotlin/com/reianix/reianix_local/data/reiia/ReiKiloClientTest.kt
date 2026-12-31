@@ -194,7 +194,7 @@ class ReiKiloClientTest {
             ReiKiloClient.primeiroTokenMs(12_000L),
         )
         assertEquals(
-            3_500L, ReiKiloClient.TRAVA_STREAM_MS,
+            5_000L, ReiKiloClient.TRAVA_STREAM_MS,
         )
         assertEquals(
             ReiKiloClient.SYSTEM_PROMPT,
@@ -2397,7 +2397,21 @@ class ReiKiloClientTest {
                 primeiroTokenDeadlineMs = 16_000L,
             ),
         )
-        // Vencedor travado nao espera 28s.
+        // Uma pausa de 4s após o primeiro trecho não pode
+        // interromper um modelo que ainda pode continuar.
+        assertNull(
+            ReiKiloClient.decisaoEncerrarCorrida(
+                agoraMs = inicio + 7_000L,
+                inicioMs = inicio,
+                budgetMs = 28_000L,
+                temVencedor = true,
+                ultimoProgressoMs = inicio + 3_000L,
+                fins = 1, total = 9, iniciados = 3,
+                proximoDelayMs = null,
+                primeiroTokenDeadlineMs = 16_000L,
+            ),
+        )
+        // Vencedor realmente parado encerra sem esperar 28s.
         assertEquals(
             "vencedor travou",
             ReiKiloClient.decisaoEncerrarCorrida(
