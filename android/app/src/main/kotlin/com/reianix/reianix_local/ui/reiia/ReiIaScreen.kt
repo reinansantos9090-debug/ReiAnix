@@ -1040,7 +1040,7 @@ draft = ""
                             // snapshot limpo anterior.
                             if (myTurn == turnId &&
                                 (parcialRei.isBlank() ||
-                                    parcial.length > parcialRei.length) &&
+                                    parcial != parcialRei) &&
                                 !ReiKiloClient
                                     .vazamentoMeta(
                                         parcial,
