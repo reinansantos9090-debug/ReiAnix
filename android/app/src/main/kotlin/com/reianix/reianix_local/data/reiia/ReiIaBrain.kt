@@ -244,7 +244,8 @@ class ReiIaBrain(
                     // menor recebido no fechamento/retry não pode apagar
                     // uma frase completa que já apareceu na conversa.
                     if (ultimoParcialTurno.isBlank() ||
-                        parcial.length > ultimoParcialTurno.length
+                        (parcial.length > ultimoParcialTurno.length &&
+                            parcial.startsWith(ultimoParcialTurno))
                     ) {
                         ultimoParcialTurno = parcial
                         onKiloPartial(ultimoParcialTurno)
@@ -10488,7 +10489,14 @@ class ReiIaBrain(
         // do withTimeoutOrNull externo.
         orcamentoMs: Long? = null,
     ): String? {
-        val ask = kiloAsk ?: return null
+        if (
+            kiloAsk == null &&
+            kiloAskRapido == null &&
+            kiloStreamAsk == null &&
+            kiloStreamAskRapido == null &&
+            kiloAskComOrcamento == null &&
+            kiloStreamAskComOrcamento == null
+        ) return null
         // kiloTentado bloqueia chamadas repetidas sem orçamento.
         // Com orçamento explícito, o retry é permitido: a camada
         // de transporte real verifica cooldown/disponibilidade e
@@ -46930,6 +46938,28 @@ class ReiIaBrain(
             .asReversed().firstNotNullOfOrNull {
                 genreOf(normalizeInformal(it))
             }
+        // Correcao de recomendacao: "esses sao populares, quero
+        // desconhecidos" herda genero/quantidade/fonte, mas troca o
+        // filtro explicitamente e exclui os cards ja exibidos.
+        if (poucoConhecidoOf(q) &&
+            (ctx.intent == "recommend" || hasCardsHistory)
+        ) {
+            return synthesizeRecommend(
+                personality, session, memories, memoryEnabled,
+                quantity = qty ?: ctx.lastQuantity
+                    ?: ctx.preferredQuantity ?: REI_DEFAULT_CARDS,
+                genre = genreOf(q) ?: ctx.genre ?: historyGenreCont,
+                source = sourceOf(q) ?: ctx.source ?: "anilist",
+                seedTitle = null,
+                shortOnly = ctx.shortOnly,
+                longOnly = ctx.longOnly,
+                trending = false,
+                excludeShown = true,
+                avoidGenres = ctx.avoidGenres.toSet() +
+                    avoidedGenres(q),
+                poucoConhecido = true,
+            )
+        }
         // Gênero negado: "romance nao" / "sem romance" / "nao quero acao,
         // comedia" — nunca repete o gênero rejeitado.
         val negGenre = avoidedGenre(q) ?: genreOf(q)?.takeIf {
@@ -47994,6 +48024,9 @@ class ReiIaBrain(
         // seq42: tema-tag ("isekai") na frase canonica;
         // sem ele a reserva perdia a tag e voltava generico.
         tema: String? = null,
+        poucoConhecido: Boolean =
+            session.context.poucoConhecido &&
+                !poucoConhecidoNegado(normalizeInformal(perguntaTurnoAtual)),
     ): ReiIaReply {
         val genrePtName = tema ?: genre?.let { genrePt(it) }
         val request = buildString {
@@ -48007,6 +48040,7 @@ class ReiIaBrain(
             if (genrePtName != null) append(" de ").append(genrePtName)
             if (seedTitle != null) append(" parecido com ").append(seedTitle)
             if (trending) append(" em alta")
+            if (poucoConhecido) append(" pouco conhecidos")
             if (bemAvaliado) append(" bem avaliados")
             if (shortOnly) append(" curtinho")
             if (longOnly) append(" longo")
@@ -48025,7 +48059,11 @@ class ReiIaBrain(
             if (extraConstraints.isNotBlank()) append(extraConstraints)
         }
         val nextSession = session.copy(
-            context = session.context.copy(excludeShownNext = excludeShown, pendingSlot = null),
+            context = session.context.copy(
+                excludeShownNext = excludeShown,
+                pendingSlot = null,
+                poucoConhecido = poucoConhecido,
+            ),
         )
         return replyInternal(request, personality, nextSession, memories, memoryEnabled)
     }
@@ -49122,22 +49160,33 @@ class ReiIaBrain(
                 """\b(ordenad\w+ (pela|por) nota|em ordem de nota|ordem (decrescente|crescente) de nota|do maior pro menor|da maior nota|melhores notas primeiro)\b""",
             ).containsMatchIn(q)
 
-    // seq15: "pouco conhecido" e filtro (faixa de popularidade),
-    // nao enfeite ignorado que entrega o famoso do topo.
-    // Negacao explicita desliga a faixa.
+    // Negacoes explicitas desligam o filtro de baixa popularidade.
+    private fun poucoConhecidoNegado(q: String): Boolean =
+        containsAny(
+            q,
+            "nao precisa ser pouco conhecido",
+            "nao precisa ser pouco conhecida",
+            "nao quero pouco conhecido",
+            "nao quero pouco conhecida",
+            "nao precisa ser desconhecido",
+            "nao precisa ser desconhecida",
+            "nao quero desconhecido",
+            "nao quero desconhecida",
+            "pode ser famoso", "pode ser famosa",
+            "pode ser conhecido", "pode ser conhecida",
+            "quero famoso", "quero famosa",
+            "pode ser popular",
+            "quero animes conhecidos",
+            "quero animes populares",
+        )
+
+    // Linguagem natural ampla: "bem desconhecidos", "obscuros",
+    // "menos falados" e "fora do radar" ativam o filtro real.
     private fun poucoConhecidoOf(q: String): Boolean {
-        if (containsAny(
-                q, "nao precisa ser pouco conhecido",
-                "nao precisa ser pouco conhecida",
-                "nao quero pouco conhecido",
-                "nao quero pouco conhecida",
-                "pode ser famoso", "pode ser famosa",
-                "pode ser conhecido", "pode ser conhecida",
-                "quero famoso", "quero famosa",
-            )
-        ) return false
+        if (poucoConhecidoNegado(q)) return false
         return Regex(
-            """\b(pouco|pouca|menos) (conhecid|famos|falad)[oa]s?\b""" +
+            """\b(pouco|pouca|menos|bem) (conhecid|famos|falad|desconhecid|obscur)[oa]s?\b""" +
+                """|\b(desconhecid|obscur)[oa]s?\b""" +
                 """|\bnao (muito|tao) (conhecid|famos)[oa]s?\b""" +
                 """|\bfora do radar\b|\bjoias? escondidas?\b""" +
                 """|\bsubestimad[oa]s?\b|\bunderrated\b""" +
@@ -51407,6 +51456,7 @@ class ReiIaBrain(
                     genre = genre ?: session.context.genre?.takeIf { seed != null },
                     seedTitle = seed, shortOnly = shortOnly, longOnly = longOnly,
                     trending = containsAny(q, "em alta", "trending", "bombando"),
+                    poucoConhecido = poucoConhecidoOf(q),
                     lastQuantity = quantity, pendingQuantity = null,
                     shownAniListIds = (session.context.shownAniListIds +
                         cards.mapNotNull { it.aniListId }).distinct().takeLast(64),
@@ -52823,7 +52873,10 @@ class ReiIaBrain(
                 chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
                 clearFocus = true,
                 context = recContext(result.value, "anilist", effectiveSeedTitle)
-                    .copy(genre = effectiveGenre ?: tasteGenre),
+                    .copy(
+                        genre = effectiveGenre ?: tasteGenre,
+                        poucoConhecido = constraints.poucoConhecido,
+                    ),
             )
             is AiResult.Empty -> if (reserveSource == "library") {
                 // pA: reserva anilist — idem, sentido inverso.
