@@ -4652,7 +4652,15 @@ object ReiKiloClient {
             .split(Regex("[^a-z0-9]+"))
             .lastOrNull { it.isNotBlank() }
             .orEmpty()
-        return true
+        // Sem pontuacao so e evidencia quando termina numa
+        // ligacao/preposicao: texto completo pode usar outro
+        // fechamento legitimo ou vir em stream sem ponto ainda.
+        return ultima in setOf(
+            "e", "de", "do", "da", "dos", "das",
+            "com", "para", "pra", "que", "o", "a",
+            "os", "as", "um", "uma", "em", "no",
+            "na", "se", "mas", "ou", "como",
+        ) || t.endsWith(",")
     }
 
     /** Print Black Clover 2026-12-30:
