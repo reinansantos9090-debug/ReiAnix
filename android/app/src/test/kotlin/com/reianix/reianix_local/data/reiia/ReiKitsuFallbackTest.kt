@@ -20,6 +20,20 @@ class ReiKitsuFallbackTest {
         assertFalse(ReiKitsuFallback.deveConsultarKitsu(false, false))
     }
 
+    @Test fun fallbackKitsuNaoAfrouxaFiltroDeBaixaPopularidade() {
+        assertTrue(
+            ReiKitsuFallback.deveCompletarComKitsu(
+                aniListQtd = 2, cap = 4, toggleAtivo = true,
+            ),
+        )
+        assertFalse(
+            ReiKitsuFallback.deveCompletarComKitsu(
+                aniListQtd = 2, cap = 4,
+                toggleAtivo = true, poucoConhecido = true,
+            ),
+        )
+    }
+
     @Test fun cardDeclaraFonteCapaSinopse() {
         val card = ReiKitsuFallback.card(
             ReiAnixCatalogAnime(
