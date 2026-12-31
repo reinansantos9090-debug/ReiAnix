@@ -5074,7 +5074,12 @@ object ReiKiloClient {
         // nome exige Rei. Fora da faceta
         // quem barra e identidadeContinuou.
         val fatoCriador =
-            "equipe" in t && "reianix" in t &&
+            listOf(
+                "equipe do reianix",
+                "equipe reianix",
+                "equipe do rei anix",
+                "equipe rei anix",
+            ).any { it in t } &&
                 listOf(
                     "criado", "criou", "cria",
                     "feito", "fez", "desenvolveu",
