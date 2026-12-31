@@ -164,7 +164,13 @@ data class AiCommunityStats(
     val topReviews: List<AiCommunityReview>,
 )
 data class AiCommunityReviews(val card: AiAnimeCard, val reviews: List<AiCommunityReview>)
-data class AiCommunityThreads(val card: AiAnimeCard, val threads: List<AiCommunityThread>)
+data class AiCommunityThreads(
+    val card: AiAnimeCard,
+    val threads: List<AiCommunityThread>,
+    // Preserva o card já resolvido quando a consulta ao fórum falha.
+    // A falha continua explícita; não é confundida com fórum vazio.
+    val failureMessage: String? = null,
+)
 data class AiCommunityFeed(val card: AiAnimeCard?, val activities: List<AiCommunityActivity>)
 
 /** Personagem AniList p/ factual (frente1 protagonista seq10):
@@ -2507,7 +2513,13 @@ class AiLibraryGateway(
                             },
                         ),
                     )
-                    is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
+                    is AniListResult.Failure -> AiResult.Ok(
+                        AiCommunityThreads(
+                            card = card,
+                            threads = emptyList(),
+                            failureMessage = aniListErrorMessage(r.error),
+                        ),
+                    )
                 }
             }
         }
