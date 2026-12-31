@@ -41,15 +41,15 @@ internal fun tituloBaseParaComunidadeAniList(title: String): String {
     if (value.isBlank()) return value
     val suffixes = listOf(
         Regex(
-            """\\s+(?:s\\d{1,2}|season\\s+\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)\\s+season)$""",
+            """\s+(?:s\d{1,2}|season\s+\d{1,2}|\d{1,2}(?:st|nd|rd|th)\s+season)$""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
-            """\\s+(?:primeira|segunda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima)\\s+temporada$""",
+            """\s+(?:primeira|segunda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima)\s+temporada$""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
-            """\\s+(?:temporada\\s+\\d{1,2}|\\d{1,2}a?\\s+temporada)$""",
+            """\s+(?:temporada\s+\d{1,2}|\d{1,2}[aª]?\s+temporada)$""",
             RegexOption.IGNORE_CASE,
         ),
     )
