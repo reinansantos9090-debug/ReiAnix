@@ -31,6 +31,34 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 
+/**
+ * Community endpoints belong to the base AniList media entry. A
+ * season/part suffix is a discussion filter, not part of the media
+ * identity used to resolve the AniList ID.
+ */
+internal fun tituloBaseParaComunidadeAniList(title: String): String {
+    val value = title.trim()
+    if (value.isBlank()) return value
+    val suffixes = listOf(
+        Regex(
+            """\\s+(?:s\\d{1,2}|season\\s+\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)\\s+season)$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """\\s+(?:primeira|segunda|terceira|quarta|quinta|sexta|setima|oitava|nona|decima)\\s+temporada$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        Regex(
+            """\\s+(?:temporada\\s+\\d{1,2}|\\d{1,2}a?\\s+temporada)$""",
+            RegexOption.IGNORE_CASE,
+        ),
+    )
+    val base = suffixes.fold(value) { current, pattern ->
+        current.replace(pattern, "").trim()
+    }
+    return base.ifBlank { value }
+}
+
 // Curtinho = obra curta, nao temporada curta de franquia longa
 // (print 10732: Bleach TYBW 13ep e MHA chamados de curto).
 internal fun reiFranchiseKey(title: String): String {
@@ -3296,16 +3324,20 @@ class AiLibraryGateway(
         // re-resolve por título nem cai em outro anime.
         if (knownId != null) {
             AiResult.Ok(knownAniListCard(title, knownId, language))
-        } else
+        } else {
+        // Temporada/parte filtra os tópicos depois de localizar a obra
+        // base. Buscar "Black Clover Season 2" como mídia independente
+        // falha no AniList e impede a consulta ao fórum.
+        val searchTitle = tituloBaseParaComunidadeAniList(title)
         // Pool maior + melhor parecido com o pedido (buscarAniList já
         // re-ranqueia): nota/review/fórum nunca saem do anime errado por
         // pegar o 1º resultado cru de um termo com typo.
-        when (val found = buscarAniList(title, 4, language)) {
+        when (val found = buscarAniList(searchTitle, 4, language)) {
             is AiResult.Ok -> {
                 // Limiar de semelhança: comunidade nunca sai do anime
                 // errado por aceitar qualquer primeiro resultado.
                 val best = ReiIaFuzzy.bestTitleMatch(
-                    title, found.value.map { it.title },
+                    searchTitle, found.value.map { it.title },
                 )
                 if (best == null || best.second < 0.50) {
                     AiResult.Empty(
@@ -3323,6 +3355,7 @@ class AiLibraryGateway(
             }
             is AiResult.Empty -> found
             is AiResult.Failure -> found
+        }
         }
 
     private fun com.reianix.reianix_local.data.anilist.AniListCommunityReview.toAi() =
