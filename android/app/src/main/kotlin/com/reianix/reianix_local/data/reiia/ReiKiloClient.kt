@@ -564,7 +564,7 @@ object ReiKiloClient {
         if (budgetMs <= 0L) return emptyList()
         // Sem compressao de delays: encolher o
         // escalonamento pra caber no orcamento
-        // lancava os 12 modelos em ~3s no retry
+        // lancava os 15 modelos em ~3s no retry
         // e queimava a cota gratuita dos turnos
         // seguintes (print 2026-12-30: identidade
         // e Witch responderam, "e horimiya?"
