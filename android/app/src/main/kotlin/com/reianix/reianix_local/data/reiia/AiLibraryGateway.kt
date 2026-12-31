@@ -69,8 +69,16 @@ internal fun reiFranchiseKey(title: String): String {
         Regex("\\b(season|part|cour|final|thousand year blood war|tybw)\\b.*"),
         " ",
     ).replace(Regex("\\b(2nd|3rd|4th|5th|6th|7th|ii|iii|iv)\\b.*"), " ")
-    return t.trim().replace(Regex("\\s+"), " ")
+    val normalized = t.trim().replace(Regex("\\s+"), " ")
         .split(" ").take(4).joinToString(" ")
+    return when {
+        normalized.startsWith("naruto shippuden") -> "naruto"
+        normalized == "boruto" ||
+            normalized.startsWith("boruto naruto") -> "naruto"
+        normalized.startsWith("boku no hero academia") ||
+            normalized.startsWith("my hero academia") -> "my hero academia"
+        else -> normalized
+    }
 }
 internal fun reiIsLongFranchiseSeason(title: String): Boolean {
     val t = reiFranchiseKey(title)
@@ -1509,6 +1517,7 @@ class AiLibraryGateway(
                     Dispatchers.IO,
             )
         val kitsuAsync = if (permitirFallbackKitsu &&
+            !poucoConhecido &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = 0, cap = cap,
                 toggleAtivo = ReiKitsuToggle.ativo(),
@@ -1663,6 +1672,7 @@ class AiLibraryGateway(
         // AniList principal). Fonte no card.
         if (delivered.size < cap &&
             permitirFallbackKitsu &&
+            !poucoConhecido &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = delivered.size,
                 cap = cap,
