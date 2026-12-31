@@ -1629,6 +1629,44 @@ class ReiIaBrainHarnessTest {
         )
         assertTrue(r.text.contains("pessoal", true))
         assertTrue(r.cards.isEmpty())
+        // A temporada orienta o filtro dos tópicos; a busca da
+        // identidade pública no AniList usa sempre a obra-base.
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover Season 2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover S2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover segunda temporada"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover 2nd Season"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover temporada 2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover 2a temporada"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover S2"),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList(" Black Clover Season 2 "),
+        )
+        assertEquals(
+            "Black Clover",
+            tituloBaseParaComunidadeAniList("Black Clover"),
+        )
     }
 
     // Prints build 10760: "Witch Hat Atelier minha
