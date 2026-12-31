@@ -28,6 +28,8 @@ data class ReiConversationContext(
     val shortOnly: Boolean = false,
     val longOnly: Boolean = false,
     val trending: Boolean = false,
+    /** Preserva pedidos por títulos menos conhecidos nas continuações. */
+    val poucoConhecido: Boolean = false,
     val preferredQuantity: Int? = null,
     val lastQuantity: Int? = null,
     val pendingQuantity: Int? = null,
