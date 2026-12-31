@@ -110,7 +110,7 @@ class ReiKiloClientTest {
             ),
         )
         assertTrue(
-            prompt.contains("se não houver confirmação"),
+            prompt.contains("fora dela, sem confirmação"),
         )
         assertTrue(prompt.contains("eu sugiro"))
         assertTrue(prompt.contains("eu indico"))
@@ -1580,7 +1580,7 @@ class ReiKiloClientTest {
                 completa, perguntaMulti,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 completa +
                     " Sinto que fui feito pra ser " +
@@ -2023,7 +2023,7 @@ class ReiKiloClientTest {
                 onPartial = { parciais.add(it) },
             )
         }
-        assertEquals(errada, resposta)
+        assertEquals(certa, resposta)
         assertFalse(
             parciais.any {
                 it.contains("Vale a pena")
@@ -2037,10 +2037,10 @@ class ReiKiloClientTest {
     }
 
     // Todos abrem fora do sentido:
-    // reserva sai, nunca null tendo
-    // resposta substantiva na mao.
+    // nenhum candidato válido vence; a resposta
+    // incorreta não é mostrada como fallback.
     @Test
-    fun comparacaoTodosAberturaErradaReservaSai() {
+    fun comparacaoTodosAberturaErradaNaoVence() {
         val errada = "Vale a pena, sim. " +
             "Os dois são clássicos enormes, " +
             "cada um com sua força. " +
@@ -2061,7 +2061,7 @@ class ReiKiloClientTest {
                     "reputação?",
             )
         }
-        assertEquals(errada, resposta)
+        assertNull(resposta)
     }
 
     // Reputacao entre classicos (Rei,
@@ -3677,7 +3677,7 @@ class ReiKiloClientTest {
                 exata, pergunta,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 continuou, pergunta,
             ),
@@ -3736,7 +3736,7 @@ class ReiKiloClientTest {
                 witch11043,
             ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 witch11043,
                 "Witch Hat Atelier é bom",
@@ -3866,7 +3866,7 @@ class ReiKiloClientTest {
                     pergunta, print10971,
                 ),
         )
-        assertTrue(
+        assertFalse(
             ReiKiloClient.textoFinalValido(
                 print10971, pergunta,
             ),
