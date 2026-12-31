@@ -9251,22 +9251,14 @@ class ReiIaBrain(
                         titulosCompOriginais,
                     )
                 } else {
-                    // Texto e cards batendo
-                    // (Rei, print 10971):
-                    // pediu 4, texto citou 3
-                    // e card intruso nao
-                    // citado entrou. Em
-                    // recomendacao, card so
-                    // fica se citado no texto
-                    // e no teto da quantidade
-                    // pedida; nenhum citado
-                    // (texto curto tipo Nyx
-                    // sem nomear) mantem
-                    // todos, nunca zera.
+                    // A lista pesquisada e a fonte de verdade dos cards.
+                    // Nao removemos cards so porque o modelo esqueceu um
+                    // titulo: quando texto e lista divergirem, o texto
+                    // final sera regenerado a partir destes mesmos cards.
                     val distintos = tool.cards
                         .distinctBy {
                             it.aniListId
-                                ?: it.title.lowercase()
+                                ?: normalizeInformal(it.title)
                         }
                     val recomendacaoTurno =
                         tituloDireto == null &&
@@ -9280,57 +9272,63 @@ class ReiIaBrain(
                                 "anime de",
                                 "animes de",
                             )
-                    if (recomendacaoTurno &&
-                        distintos.size > 1
-                    ) {
-                        val textoNorm =
-                            normalizeInformal(
-                                resposta,
-                            )
-                        val citados =
-                            distintos.filter { card ->
-                                val tituloNorm =
-                                    normalizeInformal(
-                                        card.title,
-                                    )
-                                val cabeca =
-                                    normalizeInformal(
-                                        card.title
-                                            .substringBefore(
-                                                ":",
-                                            )
-                                            .substringBefore(
-                                                " - ",
-                                            ),
-                                    )
-                                tituloNorm in
-                                    textoNorm ||
-                                    (cabeca.length >= 4 &&
-                                        cabeca in
-                                            textoNorm)
-                            }
-                        val baseCards =
-                            citados.ifEmpty {
-                                distintos
-                            }
-                        baseCards.take(
-                            parseQuantity(
-                                qNormFontes,
-                            )?.coerceIn(
-                                1, REI_MAX_CARDS,
-                            ) ?: baseCards.size,
-                        ).ifEmpty {
-                            placeholderNovo
-                        }
+                    if (recomendacaoTurno) {
+                        distintos.take(
+                            parseQuantity(qNormFontes)
+                                ?.coerceIn(1, REI_MAX_CARDS)
+                                ?: distintos.size,
+                        ).ifEmpty { placeholderNovo }
                     } else {
-                        distintos.ifEmpty {
-                            placeholderNovo
-                        }
+                        distintos.ifEmpty { placeholderNovo }
                     }
                 }
+            val recomendacaoTurno =
+                tituloDireto == null &&
+                    containsAny(
+                        qNormFontes,
+                        "recomenda", "indica", "sugere",
+                        "quero um anime", "algo pra assistir",
+                        "algo para assistir", "anime de", "animes de",
+                    )
+            val textoAlinhado = if (
+                recomendacaoTurno &&
+                cardsFinais.size > 1 &&
+                !ReiKiloClient.recomendacaoCardsConferemComTexto(
+                    resposta, cardsFinais,
+                )
+            ) {
+                val genero = genreOf(qNormFontes)
+                val label = when {
+                    poucoConhecidoOf(qNormFontes) ->
+                        "opções menos conhecidas"
+                    genero != null ->
+                        "opções de ${genrePt(genero).lowercase()}"
+                    else -> "opções"
+                }
+                "Separei ${cardsFinais.size} $label: " +
+                    cardsFinais.joinToString(", ") {
+                        "**${it.title}**"
+                    } + ". Os cards abaixo mostram os detalhes para você escolher."
+            } else {
+                resposta
+            }
+            val chipsFinais = if (
+                recomendacaoTurno && poucoConhecidoOf(qNormFontes) &&
+                cardsFinais.isNotEmpty()
+            ) {
+                val genero = genreOf(qNormFontes)
+                    ?.let { genrePt(it).lowercase() } ?: "animes"
+                listOf(
+                    "Mais $genero pouco conhecidos",
+                    "Outras opções fora do radar",
+                    "Me conta mais sobre ${cardsFinais.first().title}",
+                )
+            } else {
+                chipsContextuais(rawQuestion, cardsFinais, titulo)
+            }
             return comAcaoMultiTurno(
                 acaoMultiClausula, tool.copy(
-                text = resposta,
+                text = textoAlinhado,
                 originLabel = tool.originLabel
                     ?.takeIf {
                         it.contains("Kitsu") ||
@@ -9346,10 +9344,7 @@ class ReiIaBrain(
                 // ferramenta (trio fixo de
                 // abertura) nunca vaza fora
                 // da abertura (print 10971).
-                chips = chipsContextuais(
-                    rawQuestion, cardsFinais,
-                    titulo,
-                ),
+                chips = chipsFinais,
                 focusTitle = titulo,
                 context = (
                     tool.context ?: session.context
@@ -40129,11 +40124,28 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityStats> {
         val norm = tituloComunidadeNorm(title)
-        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
-        return restaurarCaixa(
-            gateway.comunidadeNota(tituloBusca, knownId, language),
-            title, tituloBusca,
-        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
+        val exato = gateway.comunidadeNota(norm, knownId, language)
+        if (exato is AiResult.Ok) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val base = tituloBaseParaComunidadeAniList(norm)
+        if (base == norm) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val fallback = gateway.comunidadeNota(base, knownId, language)
+        return if (fallback is AiResult.Ok) {
+            restaurarCaixa(fallback, title, base) {
+                it.copy(card = caixaExibicao(it.card, title, base))
+            }
+        } else {
+            restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
     }
 
     private suspend fun comunidadeReviewsNorm(
@@ -40143,13 +40155,32 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityReviews> {
         val norm = tituloComunidadeNorm(title)
-        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
-        return restaurarCaixa(
-            gateway.comunidadeReviews(
-                tituloBusca, limit, knownId, language,
-            ),
-            title, tituloBusca,
-        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
+        val exato = gateway.comunidadeReviews(
+            norm, limit, knownId, language,
+        )
+        if (exato is AiResult.Ok) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val base = tituloBaseParaComunidadeAniList(norm)
+        if (base == norm) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val fallback = gateway.comunidadeReviews(
+            base, limit, knownId, language,
+        )
+        return if (fallback is AiResult.Ok) {
+            restaurarCaixa(fallback, title, base) {
+                it.copy(card = caixaExibicao(it.card, title, base))
+            }
+        } else {
+            restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
     }
 
     private suspend fun comunidadeForumNorm(
