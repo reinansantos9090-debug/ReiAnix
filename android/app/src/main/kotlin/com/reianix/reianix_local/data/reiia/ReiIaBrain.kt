@@ -10668,7 +10668,8 @@ class ReiIaBrain(
         }
         val parcial = onKiloPartialAtual
         val promptFinal = enxugarPromptKilo(pergunta)
-        val streamAsk = kiloStreamAsk
+        val streamAsk = kiloStreamAskRapido ?: kiloStreamAsk
+        val ask = kiloAskRapido ?: kiloAsk
         return try {
             when {
                 orcamentoMs != null &&
@@ -10684,7 +10685,7 @@ class ReiIaBrain(
                     )
                 parcial != null && streamAsk != null ->
                     streamAsk(promptFinal, parcial)
-                else -> ask(promptFinal)
+                else -> ask?.invoke(promptFinal)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
