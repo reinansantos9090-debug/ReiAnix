@@ -188,8 +188,8 @@ object ReiKiloClient {
      * No retry a frente gira sem repetir a mesma
      * largada.
      * Slot OVH: primeiro modelo livre da rotacao
-     * a partir do sorteado (mesma lista de 12,
-     * mesmos delays); sorteado em cooldown nao
+     * a partir do sorteado (mesma rotacao e delays);
+     * sorteado em cooldown nao
      * esconde os outros 3 OVH livres. Todos
      * pausados, mantem o sorteado e o cooldown
      * decide em candidatosDisponiveis.
