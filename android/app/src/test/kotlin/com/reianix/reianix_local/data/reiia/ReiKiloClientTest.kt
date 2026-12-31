@@ -384,8 +384,10 @@ class ReiKiloClientTest {
         assertTrue(
             c.drop(3).all { it.delayMs in 1..14_400L },
         )
+        // O reasoning continua entre as reservas antigas;
+        // a reserva final da nova cadeia é Gemma 4 no Worker.
         assertTrue(
-            "reasoning" in c.last().model,
+            c.drop(3).any { "reasoning" in it.model },
         )
         assertEquals(
             ReiKiloClient.OVH_MODELS[0], c[2].model,
@@ -393,6 +395,14 @@ class ReiKiloClientTest {
         assertEquals(
             ReiKiloClient.PROVEDOR_CLOUDFLARE,
             c[12].provedor,
+        )
+        assertEquals(
+            ReiKiloClient.PROVEDOR_CLOUDFLARE,
+            c.last().provedor,
+        )
+        assertEquals(
+            "gemma-4",
+            c.last().model,
         )
         assertEquals(
             ReiKiloClient.CLOUDFLARE_MODELS.last(),
