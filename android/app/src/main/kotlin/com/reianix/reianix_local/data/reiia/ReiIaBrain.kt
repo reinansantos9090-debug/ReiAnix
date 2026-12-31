@@ -2205,8 +2205,14 @@ class ReiIaBrain(
                 "e a nyx", "seu nome e nyx",
             )
         ) {
+            val perguntouCriador = containsAny(
+                q, "quem te criou", "quem criou voce",
+                "quem te fez", "quem fez voce",
+                "quem e seu criador",
+            )
             return ReiIaReply(
-                text = QUEM_E_REI,
+                text = if (perguntouCriador) IDENTIDADE_REI
+                    else QUEM_E_REI,
                 chips = listOf(
                     "Recomenda um anime pra hoje",
                 ),
@@ -9090,6 +9096,10 @@ class ReiIaBrain(
                 emptyList()
             }
         if (resposta == null) {
+            val identidadeFallback =
+                identidadeCapacidadeReply(
+                    normalizeInformal(rawQuestion),
+                )
             val base = tool ?: ReiIaReply(
                 text = "",
                 chips = defaultChips(),
@@ -9154,26 +9164,28 @@ class ReiIaBrain(
             // e retry guardados do mesmo jeito.
             return comAcaoMultiTurno(
                 acaoMultiClausula, base.copy(
-                text = (if (fatoWiki.isBlank()) {
-                    ""
-                } else {
-                    fatoWiki + "\n"
-                }) + if (cardsFalha.isNotEmpty()) {
-                    "Não consegui responder agora, " +
-                        "mas guardei os cards aqui. " +
-                        "Tenta de novo daqui a " +
-                        "pouquinho que eu respondo " +
-                        "com eles."
-                } else {
-                    "Não consegui responder agora. " +
-                        "Tenta de novo daqui a " +
-                        "pouquinho que eu respondo."
-                },
+                text = identidadeFallback?.text ?: (
+                    (if (fatoWiki.isBlank()) {
+                        ""
+                    } else {
+                        fatoWiki + "\n"
+                    }) + if (cardsFalha.isNotEmpty()) {
+                        "Não consegui responder agora, " +
+                            "mas guardei os cards aqui. " +
+                            "Tenta de novo daqui a " +
+                            "pouquinho que eu respondo " +
+                            "com eles."
+                    } else {
+                        "Não consegui responder agora. " +
+                            "Tenta de novo daqui a " +
+                            "pouquinho que eu respondo."
+                    }
+                ),
                 cards = cardsFalha,
                 // Sugestao da ultima
                 // mensagem: nunca chip do
                 // anime anterior guardado.
-                chips = (
+                chips = identidadeFallback?.chips ?: (
                     listOf("Tenta de novo") +
                         chipsContextuais(
                             rawQuestion, cardsFalha,
@@ -10308,6 +10320,16 @@ class ReiIaBrain(
         session: ReiIaSession,
     ): ReiIaReply? {
         val q = normalizeInformal(rawQuestion)
+        // Correção de como a pessoa quer ser chamada não é
+        // pedido para renomear o perfil nem para preparar ação.
+        if (containsAny(
+                q, "me chama de", "me chame de",
+                "prefiro que me chame",
+            ) && containsAny(
+                q, "na verdade", "nao de", "em vez",
+                "prefiro", "corrige", "corrigindo",
+            )
+        ) return null
         val pedido = ReiAcao.pedido(q) ?: return null
         val foco = tituloVivoConversa(session)
         val termo = pedido.termo ?: foco
@@ -42188,7 +42210,15 @@ class ReiIaBrain(
     }
 
     private fun extractCommunityTitle(q0: String, kind: String): String? {
+        // A temporada é um filtro da consulta, não parte do título
+        // que identifica o anime para nota/reviews/fórum.
         val q = traduzTemporadaBusca(q0)
+            .replace(
+                Regex("""\\bseason\\s+\\d{1,2}\\b"""),
+                " ",
+            )
+            .replace(Regex("""\\s+"""), " ")
+            .trim()
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
@@ -42260,6 +42290,12 @@ class ReiIaBrain(
      */
     private fun extractTitleResidual(q0: String): String? {
         val q = traduzTemporadaBusca(q0)
+            .replace(
+                Regex("""\\bseason\\s+\\d{1,2}\\b"""),
+                " ",
+            )
+            .replace(Regex("""\\s+"""), " ")
+            .trim()
         ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
         val mask = setOf(
             // p19: residuo sugestao curtiu — substantivo de pedido,
@@ -56202,20 +56238,29 @@ class ReiIaBrain(
                 .minByOrNull { it.first } ?: last
             return last.first to phrase.second
         }
-        // pAX: biblioteca explicita + "nada que eu
-        // ja assisti" continua biblioteca (so
-        // exclui assistidos); fora explicito +
-        // negacao de conteudo continua fora.
-        if (Regex(
-                "\\bnada que eu ja (assisti|vi)\\b",
-            ).containsMatchIn(q) &&
+        // Fora explicitamente da biblioteca não pode ser
+        // invertido por "nada que eu já assisti": isso exclui
+        // assistidos da pesquisa externa, não muda a fonte.
+        val foraExplicito = containsAny(
+            q, "fora da biblioteca",
+            "fora da minha biblioteca",
+            "de fora da biblioteca",
+            "de fora da minha biblioteca",
+        )
+        val excluiAssistidos = Regex(
+            "\\bnada que eu ja (assisti|vi)\\b",
+        ).containsMatchIn(q)
+        if (foraExplicito && excluiAssistidos) {
+            return "anilist"
+        }
+        // Biblioteca explícita + "nada que eu já assisti"
+        // continua significando biblioteca, com exclusão local.
+        if (excluiAssistidos &&
             containsAny(
                 q, "da biblioteca", "na biblioteca",
                 "minha biblioteca",
-            ) && !containsAny(
-                q, "fora da biblioteca", "de fora",
-                "anilist",
-            )
+            ) && !foraExplicito &&
+            !containsAny(q, "anilist")
         ) return "library"
         val l = lastHit(lib)
         val a = lastHit(ani)
