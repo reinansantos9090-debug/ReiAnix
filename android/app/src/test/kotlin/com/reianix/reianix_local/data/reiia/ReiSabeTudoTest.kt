@@ -103,6 +103,16 @@ class ReiSabeTudoTest {
                 "marca o episódio 5 como assistido",
             )?.episodio,
         )
+        assertNull(
+            ReiSabeTudo.pedidoMarcarAssistido(
+                "Eu já assisti Made in Abyss ou só coloquei na lista?",
+            ),
+        )
+        assertNull(
+            ReiSabeTudo.pedidoNomePerfil(
+                "na verdade me chama de Rei, não de mano",
+            ),
+        )
         assertEquals(
             true,
             ReiSabeTudo.pedidoMinhaLista(
