@@ -6335,7 +6335,7 @@ class ReiIaBrain(
             "comentario", "comentarios", "comments", "feed",
         )
         val falaColetiva = Regex(
-            """\\b(?:o |a )?(?:pessoal|galera|povo|comunidade|gente)\\b.{0,36}\\b(?:falando|fala|falam|comentando|comenta|comentam|discutindo|discutem|achando|acha|acham|dizendo|dizem)\\b""",
+            """\b(?:o |a )?(?:pessoal|galera|povo|comunidade|gente)\b.{0,36}\b(?:falando|fala|falam|comentando|comenta|comentam|discutindo|discutem|achando|acha|acham|dizendo|dizem)\b""",
         ).containsMatchIn(q)
         return temaExplicito || falaColetiva
     }
