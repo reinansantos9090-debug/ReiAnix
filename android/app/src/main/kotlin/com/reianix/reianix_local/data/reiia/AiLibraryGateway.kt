@@ -2855,9 +2855,11 @@ class AiLibraryGateway(
         val normalized = normalizeEpisodeThreadTitle(clean, language)
         val alreadyLocalized = normalized != clean &&
             episodeTitleFullyInLanguage(normalized, language)
-        return normalized to (
-            alreadyLocalized || communityTextInLanguage(normalized, language)
-        )
+        return if (alreadyLocalized) {
+            normalized to true
+        } else {
+            clean to communityTextInLanguage(clean, language)
+        }
     }
 
     /**
@@ -3371,27 +3373,37 @@ class AiLibraryGateway(
         return cachedAniList("community-comments:${thread.id}:$language") {
             guard {
                 when (val r = deps.aniListIntegrationService.communityThreadComments(thread.id!!, 8)) {
-                    is AniListResult.Success -> AiResult.Ok(
-                        AiCommunityComments(
-                            card = AiAnimeCard(
-                                animeId = 0,
-                                title = if (language == "en") "AniList forum" else "Fórum do AniList",
-                            ),
-                            threadTitle = thread.title,
-                            threadTranslated = thread.translated,
-                            threadId = thread.id,
-                            replyCount = thread.replyCount,
-                            comments = r.value.map {
-                                val (commentText, commentTranslated) =
-                                    translateCommunityTitleFlagged(it.comment, language, 220)
-                                AiCommunityComment(
-                                    comment = commentText,
-                                    userName = it.userName,
-                                    translated = commentTranslated,
-                                )
+                    is AniListResult.Success -> {
+                        val comments = mapCommunityWithTranslationBudget(
+                            values = r.value,
+                            translate = { comment ->
+                                translateCommunityTitleFlagged(comment.comment, language, 220)
                             },
-                        ),
-                    )
+                            fallback = { comment ->
+                                val clean = cleanCommunityText(comment.comment, 220)
+                                clean to communityTextInLanguage(clean, language)
+                            },
+                        ).mapIndexed { index, (commentText, commentTranslated) ->
+                            AiCommunityComment(
+                                comment = commentText,
+                                userName = r.value[index].userName,
+                                translated = commentTranslated,
+                            )
+                        }
+                        AiResult.Ok(
+                            AiCommunityComments(
+                                card = AiAnimeCard(
+                                    animeId = 0,
+                                    title = if (language == "en") "AniList forum" else "Fórum do AniList",
+                                ),
+                                threadTitle = thread.title,
+                                threadTranslated = thread.translated,
+                                threadId = thread.id,
+                                replyCount = thread.replyCount,
+                                comments = comments,
+                            ),
+                        )
+                    }
                     is AniListResult.Failure -> AiResult.Failure(aniListErrorMessage(r.error))
                 }
             }
