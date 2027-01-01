@@ -54,6 +54,105 @@ class ReiAnixAniListClient(
         if (query.isEmpty()) return AniListResult.Success(emptyList())
         require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
         val gql = """
+            query SearchAnime(${'$'}search: String, ${'$'}page: Int, ${'$'}perPage: Int) {
+              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+                media(search: ${'$'}search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) {
+                  $MEDIA_FIELDS
+                }
+              }
+            }
+        """.trimIndent()
+        return execute(gql, JSONObject()
+            .put("search", query)
+            .put("page", 1)
+            .put("perPage", limit)) { data ->
+            val page = data.objectOrNull("Page")
+                ?: return@execute AniListResult.Failure(AniListError.InvalidResponse("Missing Page object"))
+            val media = page.arrayOrNull("media")
+                ?: return@execute AniListResult.Failure(
+                    AniListError.InvalidResponse("Missing media array in AniList search response"),
+                )
+            val results = ArrayList<AniListAnime>(media.length())
+            for (i in 0 until media.length()) {
+                val item = media.optJSONObject(i)
+                    ?: return@execute AniListResult.Failure(
+                        AniListError.InvalidResponse("Invalid anime item in AniList search response"),
+                    )
+                if (item.optBoolean("isAdult", false)) continue
+                val anime = parseAnime(item)
+                    ?: return@execute AniListResult.Failure(
+                        AniListError.InvalidResponse("Anime item is missing a valid AniList ID"),
+                    )
+                results += anime
+            }
+            AniListResult.Success(results)
+        }
+    }
+
+    /**
+     * Read-only discovery for recommendations (Rei IA): public catalogue only,
+     * adult titles excluded in the query and again while parsing. Sort is a
+     * closed enum and the genre travels as a GraphQL variable, never as
+     * interpolated text. A null variable makes AniList ignore that argument.
+     */
+    suspend fun discoverAnime(
+        genre: String? = null,
+        sort: AniListDiscoverSort = AniListDiscoverSort.POPULARITY_DESC,
+        limit: Int = 10,
+        maxEpisodes: Int? = null,
+        // seq15: faixa de popularidade ("pouco conhecido") como
+        // variavel GraphQL, nunca texto do usuario interpolado.
+        popularityLesser: Int? = null,
+        popularityGreater: Int? = null,
+        // seq42: mecha/isekai/escolar/demografia sao TAG do
+        // AniList, nao genero — sem tag_in, "mecha" virava
+        // Sci-Fi generico (Dr.STONE/My Hero). Lista fechada
+        // do cerebro, variavel GraphQL, nunca texto cru.
+        tags: List<String> = emptyList(),
+        avoidTags: List<String> = emptyList(),
+        // Print 10779: generos todos, formato excluido
+        // e pagina entram na consulta (docs AniList:
+        // genre_in/format_not_in/episodes_lesser), nao
+        // so no pos-filtro do pool popular.
+        extraGenres: List<String> = emptyList(),
+        excludedFormats: List<String> = emptyList(),
+        page: Int = 1,
+        // Grupo 3 D: genero evitado filtra
+        // na consulta (genre_not_in), nao so
+        // no pos-filtro do pool.
+        avoidGenres: List<String> = emptyList(),
+        // Fetch related anime popularity only for explicit low-popularity searches.
+        // Normal discovery keeps its existing payload and response cost.
+        includeFranchisePopularity: Boolean = false,
+        countryOfOrigin: String? = null,
+    ): AniListResult<List<AniListAnime>> {
+        require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
+        require(page in 1..20) { "AniList page out of range." }
+        require(maxEpisodes == null || maxEpisodes in 1..500) { "Episode cap out of range." }
+        require(popularityLesser == null || popularityLesser > 0) { "Popularity cap out of range." }
+        require(popularityGreater == null || popularityGreater >= 0) { "Popularity floor out of range." }
+        require(countryOfOrigin == null || countryOfOrigin.matches(Regex("[A-Z]{2}"))) {
+            "Country of origin must be a two-letter ISO code."
+        }
+        val franchiseRelationsField = if (includeFranchisePopularity) {
+            """
+                relations {
+                  edges {
+                    relationType(version: 2)
+                    node {
+                      id isAdult type format popularity
+                      relations {
+                        edges {
+                          relationType(version: 2)
+                          node { id isAdult type format popularity }
+                        }
+                      }
+                    }
+                  }
+                }
+            """.trimIndent()
+        } else ""
+        val gql = """
             query DiscoverAnime(${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}avoidGenres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String], ${'$'}excludedFormats: [MediaFormat], ${'$'}countryOfOrigin: CountryCode) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
                 media(type: ANIME, isAdult: false, countryOfOrigin: ${'$'}countryOfOrigin, format_not_in: ${'$'}excludedFormats,
