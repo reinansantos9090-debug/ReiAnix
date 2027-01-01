@@ -582,6 +582,7 @@ class ReiIaGatewaySomenteLocal(
         startedOnly: Boolean, poucoConhecido: Boolean,
         tags: List<String>, avoidTags: List<String>,
         permitirFallbackKitsu: Boolean,
+        countryOfOrigin: String?,
     ): AiResult<List<AiAnimeCard>> =
         if (podeEnviar()) delegate.recomendarAniList(
             genre, trending, shortOnly, excludeAniListId,
@@ -592,7 +593,7 @@ class ReiIaGatewaySomenteLocal(
             movieOnly, noMovies, finishedOnly,
             releasingOnly, unfinishedOnly, startedOnly,
             poucoConhecido, tags, avoidTags,
-            permitirFallbackKitsu,
+            permitirFallbackKitsu, countryOfOrigin,
         ) else bloqueado()
 
     override suspend fun recomendarKitsu(
