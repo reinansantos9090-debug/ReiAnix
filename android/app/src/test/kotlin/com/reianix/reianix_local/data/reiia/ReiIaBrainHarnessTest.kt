@@ -185,22 +185,82 @@ class ReiIaBrainHarnessTest {
         longOnly: Boolean,
         avoidGenres: Set<String>,
         scoreSort: Boolean,
-        extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
-        // R3-A: ano/nota/duração/formato filtrados no resultado.
-        // p17: discover maxScore — teto da faixa entra na chave.
-        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        extraGenre: String?,
+        extraGenres: List<String>,
+        yearFrom: Int?,
+        yearTo: Int?,
+        minScore: Int?,
         maxScore: Int?,
-        minEpisodes: Int?, maxEpisodes: Int?,
+        minEpisodes: Int?,
+        maxEpisodes: Int?,
         movieOnly: Boolean,
-        // pA: gw cached params
-        noMovies: Boolean, finishedOnly: Boolean,
-        releasingOnly: Boolean, unfinishedOnly: Boolean,
-        startedOnly: Boolean, // pC: gw startedOnly
-        poucoConhecido: Boolean, // seq15: faixa popularidade
-        tags: List<String>, avoidTags: List<String>, // seq42
+        noMovies: Boolean,
+        finishedOnly: Boolean,
+        releasingOnly: Boolean,
+        unfinishedOnly: Boolean,
+        startedOnly: Boolean,
+        poucoConhecido: Boolean,
+        tags: List<String>,
+        avoidTags: List<String>,
         permitirFallbackKitsu: Boolean,
         countryOfOrigin: String?,
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; if (!permitirFallbackKitsu) calls += "recomendarAniListSemFallbackKitsu"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; calls += "maxEpisodesAni:$maxEpisodes"; calls += "noMoviesAni:$noMovies"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; calls += "countryAni:$countryOfOrigin"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { card -> card.statusLabel != "NOT_YET_RELEASED" && (card.aniListId ?: 0) !in excludeAniListIds && (!filtrarAniPorCriterios || ( (!noMovies || card.detail?.contains("Filme", true) != true) && (maxEpisodes == null || (card.episodesOrDetail ?: Int.MAX_VALUE) <= maxEpisodes) && (genre.isNullOrBlank() || genre in card.genres) && (listOfNotNull(extraGenre) + extraGenres).all { it in card.genres } && card.genres.none { it in avoidGenres } && (countryOfOrigin == null || recommendationCardHasRequiredOrigin(card.countryOfOrigin, countryOfOrigin)) && (!poucoConhecido || recommendationCardFitsLowPopularityBand(card.popularity, card.relatedAnimeMaxPopularity))) }.take(limit)) }
+    ): AiResult<List<AiAnimeCard>> {
+        calls += "recomendarAniList:$limit"
+        if (!permitirFallbackKitsu) {
+            calls += "recomendarAniListSemFallbackKitsu"
+        }
+        calls += "generoAni:$genre"
+        calls += "tagsAni:$tags"
+        calls += "avoidTagsAni:$avoidTags"
+        calls += "curtoAni:$shortOnly"
+        calls += "avoidAni:$avoidGenres"
+        calls += "extraAni:$extraGenre"
+        calls += "extraAniList:$extraGenres"
+        calls += "maxEpisodesAni:$maxEpisodes"
+        calls += "noMoviesAni:$noMovies"
+        if (scoreSort) calls += "scoreSortAni"
+        if (poucoConhecido) calls += "poucoConhecido"
+        if (movieOnly) calls += "movieOnlyAni"
+        calls += "countryAni:$countryOfOrigin"
+        if (failAni) return AiResult.Failure("harness anilist fora")
+
+        val filtered = ani.filter { card ->
+            if (card.statusLabel == "NOT_YET_RELEASED") return@filter false
+            if ((card.aniListId ?: 0) in excludeAniListIds) return@filter false
+            if (excludeAniListId != null && card.aniListId == excludeAniListId) {
+                return@filter false
+            }
+            if (!filtrarAniPorCriterios) return@filter true
+            if (!recommendationCardHasRequiredFormat(card.format, movieOnly, noMovies)) {
+                return@filter false
+            }
+            if (maxEpisodes != null &&
+                (card.episodesOrDetail ?: Int.MAX_VALUE) > maxEpisodes
+            ) return@filter false
+            if (minEpisodes != null &&
+                (card.episodesOrDetail ?: 0) < minEpisodes
+            ) return@filter false
+            if (!genre.isNullOrBlank() && genre !in card.genres) return@filter false
+            if ((listOfNotNull(extraGenre) + extraGenres).any { it !in card.genres }) {
+                return@filter false
+            }
+            if (card.genres.any { it in avoidGenres }) return@filter false
+            if (countryOfOrigin != null &&
+                !recommendationCardHasRequiredOrigin(
+                    card.countryOfOrigin,
+                    countryOfOrigin,
+                )
+            ) return@filter false
+            if (poucoConhecido &&
+                !recommendationCardFitsLowPopularityBand(
+                    card.popularity,
+                    card.relatedAnimeMaxPopularity,
+                )
+            ) return@filter false
+            true
+        }
+        return AiResult.Ok(filtered.take(limit))
+    }
 
     override suspend fun recomendarKitsu(
         genre: String?, extraGenres: List<String>,
