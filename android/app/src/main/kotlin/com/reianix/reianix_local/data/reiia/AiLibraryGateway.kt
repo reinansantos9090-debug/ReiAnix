@@ -88,7 +88,7 @@ internal fun isReiRecommendationRequest(question: String): Boolean {
         Normalizer.Form.NFD,
     ).replace("\\p{M}+".toRegex(), "")
     // Asking where/how to watch an anime is not a request for new titles.
-    if (Regex("""\\b(onde|em que|qual plataforma|qual site)\\b.{0,45}\\b(recomend\\w*|indic\\w*)\\b.{0,35}\\bassistir\\b""")
+    if (Regex("""\b(onde|em que|qual plataforma|qual site)\b.{0,45}\b(recomend\w*|indic\w*)\b.{0,35}\bassistir\b""")
             .containsMatchIn(q)
     ) return false
     return Regex("""\b(recomend\w*|indic\w*|suger\w*|recommend\w*|suggest\w*)\b""")
