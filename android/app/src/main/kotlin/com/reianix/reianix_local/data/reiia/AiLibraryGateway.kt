@@ -1708,10 +1708,16 @@ class AiLibraryGateway(
                         if (!genre.isNullOrBlank() && genre !in anime.genres) continue
                         if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                         if (anime.genres.any { it in avoidGenres }) continue
+                        if (countryOfOrigin != null &&
+                            !recommendationCardHasRequiredOrigin(
+                                anime.countryOfOrigin,
+                                countryOfOrigin,
+                            )
+                        ) continue
                         if (poucoConhecido &&
-                            !relatedAnimeFitsLowPopularityBand(
+                            !recommendationCardFitsLowPopularityBand(
+                                anime.popularity,
                                 anime.relatedAnimeMaxPopularity,
-                                POUCO_CONHECIDO_TETO,
                             )
                         ) continue
                         if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
