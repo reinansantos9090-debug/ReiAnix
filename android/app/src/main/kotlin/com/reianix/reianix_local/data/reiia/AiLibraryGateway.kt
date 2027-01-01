@@ -1153,7 +1153,6 @@ class AiLibraryGateway(
         limit: Int = 4,
         language: String = "pt",
         permitirFallbackKitsu: Boolean = true,
-        countryOfOrigin: String? = "JP",
     ): AiResult<List<AiAnimeCard>> = guard {
         val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
