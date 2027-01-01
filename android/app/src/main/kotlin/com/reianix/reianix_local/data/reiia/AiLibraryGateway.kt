@@ -1665,7 +1665,7 @@ class AiLibraryGateway(
                 // seq15: faixa de verdade na consulta, nao pos-filtro
                 // sobre o topo famoso.
                 popularityLesser = if (poucoConhecido) POUCO_CONHECIDO_TETO else null,
-                popularityGreater = if (poucoConhecido) POUCO_CONHECIDO_PISO else null,
+                popularityGreater = if (poucoConhecido) (POUCO_CONHECIDO_PISO - 1).coerceAtLeast(0) else null,
                 tags = tags, avoidTags = avoidTags, // seq42
                 extraGenres = (listOfNotNull(extraGenre) +
                     extraGenres).distinct(),
