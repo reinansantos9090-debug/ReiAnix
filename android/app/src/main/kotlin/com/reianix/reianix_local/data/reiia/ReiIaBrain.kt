@@ -9265,6 +9265,14 @@ class ReiIaBrain(
             ))
         }
         if (tool != null) {
+            val recomendacaoTurno =
+                tituloDireto == null &&
+                    containsAny(
+                        qNormFontes,
+                        "recomenda", "indica", "sugere",
+                        "quero um anime", "algo pra assistir",
+                        "algo para assistir", "anime de", "animes de",
+                    )
             val cardsFinais =
                 if (comparacaoDireta) {
                     completarCardsComparacao(
@@ -9281,44 +9289,54 @@ class ReiIaBrain(
                             it.aniListId
                                 ?: normalizeInformal(it.title)
                         }
-                    val recomendacaoTurno =
-                        tituloDireto == null &&
-                            containsAny(
-                                qNormFontes,
-                                "recomenda", "indica",
-                                "sugere",
-                                "quero um anime",
-                                "algo pra assistir",
-                                "algo para assistir",
-                                "anime de",
-                                "animes de",
-                            )
+                        .filter { card ->
+                            !recomendacaoTurno ||
+                                cardCompativelPedido(
+                                    card, rawQuestion,
+                                )
+                        }
                     if (recomendacaoTurno) {
                         distintos.take(
                             parseQuantity(qNormFontes)
                                 ?.coerceIn(1, REI_MAX_CARDS)
                                 ?: distintos.size,
-                        ).ifEmpty { placeholderNovo }
+                        )
                     } else {
                         distintos.ifEmpty { placeholderNovo }
                     }
                 }
-            val recomendacaoTurno =
-                tituloDireto == null &&
-                    containsAny(
-                        qNormFontes,
-                        "recomenda", "indica", "sugere",
-                        "quero um anime", "algo pra assistir",
-                        "algo para assistir", "anime de", "animes de",
-                    )
+            if (recomendacaoTurno && cardsFinais.isEmpty()) {
+                val quantidadePedida = parseQuantity(qNormFontes)
+                    ?.coerceIn(1, REI_MAX_CARDS)
+                val quantidadeLabel = quantidadePedida?.let {
+                    " as $it opções que você pediu"
+                } ?: " opções com esses critérios"
+                return comAcaoMultiTurno(
+                    acaoMultiClausula,
+                    tool.copy(
+                        text = "Não encontrei$quantidadeLabel que " +
+                            "eu consiga confirmar no catálogo. " +
+                            "Prefiro não completar a lista com títulos " +
+                            "que não atendam ao seu pedido.",
+                        cards = emptyList(),
+                        chips = listOf(
+                            "Tentar outra comédia",
+                            "Outras opções fora do radar",
+                        ),
+                        context = (tool.context ?: session.context).copy(
+                            fallbackStreak = 0,
+                            pendingRequest = null,
+                        ),
+                    ),
+                )
+            }
             val textoAlinhado = if (
                 recomendacaoTurno &&
-                cardsFinais.isNotEmpty() &&
-                !ReiKiloClient.recomendacaoCardsConferemComTexto(
-                    resposta, cardsFinais,
-                )
+                cardsFinais.isNotEmpty()
             ) {
                 val genero = genreOf(qNormFontes)
+                val quantidadePedida = parseQuantity(qNormFontes)
+                    ?.coerceIn(1, REI_MAX_CARDS)
                 val label = when {
                     poucoConhecidoOf(qNormFontes) && genero != null ->
                         "opções menos conhecidas de ${genrePt(genero).lowercase()}"
@@ -9328,10 +9346,22 @@ class ReiIaBrain(
                         "opções de ${genrePt(genero).lowercase()}"
                     else -> "opções"
                 }
-                "Separei ${cardsFinais.size} $label: " +
+                "Encontrei ${cardsFinais.size}" +
+                    (quantidadePedida?.takeIf {
+                        it > cardsFinais.size
+                    }?.let { " das $it opções pedidas" } ?: "") +
+                    " $label: " +
                     cardsFinais.joinToString(", ") {
                         "**${it.title}**"
-                    } + ". Os cards abaixo mostram os detalhes para você escolher."
+                    } + "." +
+                    if (quantidadePedida != null &&
+                        cardsFinais.size < quantidadePedida
+                    ) {
+                        " Não completei a lista com títulos que não " +
+                            "comprovadamente atendem aos seus critérios."
+                    } else {
+                        " Os cards abaixo mostram os detalhes."
+                    }
             } else {
                 resposta
             }
