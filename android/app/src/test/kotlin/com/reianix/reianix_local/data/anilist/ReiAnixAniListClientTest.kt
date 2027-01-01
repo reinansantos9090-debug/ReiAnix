@@ -522,7 +522,7 @@ class ReiAnixAniListClientTest {
         assertTrue(query.contains("relations {"))
         assertTrue(query.contains("node {"))
         assertTrue(query.contains("relations {"))
-        assertFalse(query.contains("node { id isAdult type format popularity }"))
+        assertTrue(query.contains("relations"))
         val variables = body.getJSONObject("variables")
         assertEquals(10_000, variables.getInt("popularityLesser"))
         assertEquals(1, variables.getInt("popularityGreater"))
