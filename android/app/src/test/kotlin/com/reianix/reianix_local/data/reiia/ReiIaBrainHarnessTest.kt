@@ -98,14 +98,26 @@ class ReiIaBrainHarnessTest {
             AiAnimeCard(it.toLong(), "Obra Local $it", 2020,
                 listOf("Romance"), "8.$it")
         }
-        var ani = (1..12).map { // pAQ: fake ani var
+        // Fake AniList fixtures represent Japanese anime unless a test
+        // explicitly supplies another country. Production cards must carry
+        // this field from the provider response.
+        var ani: List<AiAnimeCard> = (1..12).map { // pAQ: fake ani var
             AiAnimeCard(
                 0, "Obra Externa $it", 2021,
                 listOf("Romance"), "8.$it", aniListId = 100 + it,
-                format = "TV", countryOfOrigin = "JP",
-                popularity = 5_000, relatedAnimeMaxPopularity = 0,
+                format = "TV", popularity = 5_000,
+                relatedAnimeMaxPopularity = 0,
             )
         }
+            set(value) {
+                field = value.map { card ->
+                    if (card.countryOfOrigin == null) {
+                        card.copy(countryOfOrigin = "JP")
+                    } else {
+                        card
+                    }
+                }
+            }
         // Print 2026-12-23 16:43: cards factuais
         // configuraveis (episodios/estudio vem do
         // gateway, nunca inventados no cerebro).
