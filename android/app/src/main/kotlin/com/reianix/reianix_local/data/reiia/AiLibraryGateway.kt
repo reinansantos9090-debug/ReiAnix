@@ -1506,6 +1506,7 @@ class AiLibraryGateway(
         tags: List<String> = emptyList(), // seq42
         avoidTags: List<String> = emptyList(),
         permitirFallbackKitsu: Boolean = true,
+        countryOfOrigin: String? = "JP",
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // pD: hasFilters discover — status/sem-filme ampliam o pool.
