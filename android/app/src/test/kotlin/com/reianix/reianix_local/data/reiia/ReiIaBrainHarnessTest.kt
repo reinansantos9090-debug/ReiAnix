@@ -12312,6 +12312,66 @@ class ReiIaBrainHarnessTest {
         println("HARNESS slotgate-passar PASS")
     }
 
+    @Test
+    fun recomendacaoDesconhecidaDescartaFranquiasPopularesENaoCompletaLista() {
+        val gw = FakeGateway().apply {
+            filtrarAniPorCriterios = true
+            ani = listOf(
+                AiAnimeCard(
+                    0, "Doraemon: Shin Nobita", 2011,
+                    listOf("Comedy"), "★ 8.2",
+                    aniListId = 801, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 7_000,
+                    relatedAnimeMaxPopularity = 280_000,
+                ),
+                AiAnimeCard(
+                    0, "Chiikawa The Movie", 2026,
+                    listOf("Comedy"), "★ 8.1",
+                    aniListId = 802, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 8_500,
+                    relatedAnimeMaxPopularity = 18_000,
+                ),
+                AiAnimeCard(
+                    0, "Tamayura: Sotsugyou Shashin Part 4", 2016,
+                    listOf("Comedy"), "★ 8.1",
+                    aniListId = 803, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 4_500,
+                    relatedAnimeMaxPopularity = 0,
+                ),
+                AiAnimeCard(
+                    0, "Hidamari Sketch Sae & Hiro Graduation", 2013,
+                    listOf("Comedy"), "★ 8.2",
+                    aniListId = 804, format = "OVA",
+                    countryOfOrigin = "JP", popularity = 5_200,
+                    relatedAnimeMaxPopularity = 0,
+                ),
+            )
+        }
+        val (reply, _) = turn(
+            gw,
+            "me recomenda 4 animes de comedia bem desconhecidos",
+            ReiIaSession(),
+        )
+        assertEquals(
+            "somente obras que passam nos criterios: ${reply.cards}",
+            listOf(
+                "Tamayura: Sotsugyou Shashin Part 4",
+                "Hidamari Sketch Sae & Hiro Graduation",
+            ),
+            reply.cards.map { it.title },
+        )
+        assertTrue(
+            "nao deve afirmar que encontrou quatro: ${reply.text}",
+            reply.text.contains("Encontrei 2 das 4 opções pedidas"),
+        )
+        assertTrue(
+            "deve explicar que nao completou com incompatíveis: ${reply.text}",
+            reply.text.contains("Não completei a lista"),
+        )
+        assertFalse(reply.text.contains("Doraemon", ignoreCase = true))
+        assertFalse(reply.text.contains("Chiikawa", ignoreCase = true))
+    }
+
     // Correcao de entidade antes das Partes: desculpa 1x + busca do
     // certo na mesma mensagem; Y negado nunca e assunto/card.
     @Test
@@ -12421,6 +12481,21 @@ class ReiIaBrainHarnessTest {
         }
         // "bem desconhecidos" e a mesma restricao e conserva
         // a quantidade solicitada (neste caso, quatro).
+        fun quatroComediasVerificadas() = (1..4).map { n ->
+            AiAnimeCard(
+                animeId = 0,
+                title = "Comedia de Nicho $n",
+                year = 2021,
+                genres = listOf("Comedy"),
+                scoreLabel = "★ 8.0",
+                aniListId = 8_000 + n,
+                format = "TV",
+                countryOfOrigin = "JP",
+                popularity = 4_000 + n,
+                relatedAnimeMaxPopularity = 0,
+            )
+        }
+        gw.ani = quatroComediasVerificadas()
         gw.calls.clear()
         val (desconhecidos, _) = turn(
             gw,
@@ -12439,7 +12514,9 @@ class ReiIaBrainHarnessTest {
 
         // Uma correcao apos uma primeira lista conserva o genero,
         // mas gira os cards e liga o filtro de baixa popularidade.
-        val gwCorrecao = FakeGateway()
+        val gwCorrecao = FakeGateway().apply {
+            ani = quatroComediasVerificadas()
+        }
         val (_, primeiraSessao) = turn(
             gwCorrecao,
             "recomenda 4 animes de comedia",
