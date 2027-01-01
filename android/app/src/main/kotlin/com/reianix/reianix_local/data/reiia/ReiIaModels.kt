@@ -167,6 +167,11 @@ data class AiAnimeCard(
     val coverUrls: List<String> = emptyList(),
     /** Total de episodios estruturado (AniList/local); null = sem dado. */
     val episodes: Int? = null,
+    /** Metadados estruturados para validar recomendacoes antes da exibicao. */
+    val format: String? = null,
+    val countryOfOrigin: String? = null,
+    val popularity: Int? = null,
+    val relatedAnimeMaxPopularity: Int? = null,
 )
 
 /**
