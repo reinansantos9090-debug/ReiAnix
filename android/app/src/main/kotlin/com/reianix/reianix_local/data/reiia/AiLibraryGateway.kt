@@ -54,18 +54,33 @@ internal fun relatedAnimeFitsLowPopularityBand(
 ): Boolean = relatedAnimeMaxPopularity != null &&
     relatedAnimeMaxPopularity < popularityCeiling
 
-internal fun countryOfOriginForRecommendation(question: String): String {
+internal fun countryOfOriginForRecommendation(question: String): String? {
     val q = Normalizer.normalize(
         question.lowercase(Locale.ROOT),
         Normalizer.Form.NFD,
     ).replace("\\p{M}+".toRegex(), "")
     return when {
+        Regex("""\b(qualquer pais|todos os paises|qualquer origem|qualquer nacionalidade|independente do pais|tanto faz o pais|de qualquer pais)\b""")
+            .containsMatchIn(q) -> null
         Regex("""\b(donghua|anime chines\w*|animes chines\w*|animacao chines\w*|animacoes chines\w*)\b""")
             .containsMatchIn(q) -> "CN"
         Regex("""\b(aeni|anime corean\w*|animes corean\w*|animacao corean\w*|animacoes corean\w*)\b""")
             .containsMatchIn(q) -> "KR"
         else -> "JP"
     }
+}
+
+internal fun isReiRecommendationRequest(question: String): Boolean {
+    val q = Normalizer.normalize(
+        question.lowercase(Locale.ROOT),
+        Normalizer.Form.NFD,
+    ).replace("\\p{M}+".toRegex(), "")
+    return Regex("""\b(recomend\w*|indic\w*|suger\w*|recommend\w*|suggest\w*)\b""")
+        .containsMatchIn(q) ||
+        Regex("""\b(quero|queria) (?:um|uma|algo|alguns|algumas) (?:anime|animes|recomendacao|sugestao)\b""")
+            .containsMatchIn(q) ||
+        Regex("""\b(algo (?:pra|para) assistir|manda (?:um )?anime|anime de|animes de)\b""")
+            .containsMatchIn(q)
 }
 
 internal fun recommendationCardFitsLowPopularityBand(
@@ -81,8 +96,20 @@ internal fun recommendationCardFitsLowPopularityBand(
 
 internal fun recommendationCardHasRequiredOrigin(
     countryOfOrigin: String?,
-    requiredCountry: String,
-): Boolean = countryOfOrigin.equals(requiredCountry, ignoreCase = true)
+    requiredCountry: String?,
+): Boolean = requiredCountry == null ||
+    countryOfOrigin.equals(requiredCountry, ignoreCase = true)
+
+internal fun recommendationCardHasRequiredFormat(
+    format: String?,
+    movieOnly: Boolean,
+    noMovies: Boolean,
+): Boolean {
+    val normalized = format?.uppercase(Locale.ROOT)
+    if (movieOnly) return normalized == "MOVIE"
+    if (noMovies) return normalized != null && normalized != "MOVIE"
+    return true
+}
 
 internal fun tituloBaseParaComunidadeAniList(title: String): String {
     val value = title.trim()
