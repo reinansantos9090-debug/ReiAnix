@@ -6697,7 +6697,12 @@ class ReiIaBrain(
         val isRecommendation = isReiRecommendationRequest(q)
         // A recommendation from the public catalogue must carry a verified
         // origin. Ordinary title lookups and library-only requests stay intact.
-        if (isRecommendation && source != "library") {
+        val requiresOriginVerification =
+            hasExplicitRecommendationOriginConstraint(q) ||
+                c.poucoConhecido
+        if (isRecommendation && source != "library" &&
+            requiresOriginVerification
+        ) {
             if (!recommendationCardHasRequiredOrigin(
                     card.countryOfOrigin,
                     countryOfOriginForRecommendation(q),
@@ -49381,6 +49386,23 @@ class ReiIaBrain(
     // "menos falados" e "fora do radar" ativam o filtro real.
     private fun poucoConhecidoOf(q: String): Boolean {
         if (poucoConhecidoNegado(q)) return false
+        val normalized = Normalizer.normalize(
+            q.lowercase(Locale.ROOT),
+            Normalizer.Form.NFD,
+        ).replace("\\p{M}+".toRegex(), "")
+        val explicitPhrases = listOf(
+            "bem desconhecido", "bem desconhecida",
+            "bem desconhecidos", "bem desconhecidas",
+            "pouco conhecido", "pouca conhecida",
+            "pouco conhecidos", "pouco conhecidas",
+            "menos conhecido", "menos conhecida",
+            "menos conhecidos", "menos conhecidas",
+            "desconhecido", "desconhecida",
+            "desconhecidos", "desconhecidas",
+            "fora do radar", "fora do circuito",
+            "joia escondida", "joias escondidas",
+        )
+        if (explicitPhrases.any { it in normalized }) return true
         return Regex(
             """\b(pouco|pouca|menos|bem) (conhecid|famos|falad|desconhecid|obscur)[oa]s?\b""" +
                 """|\b(desconhecid|obscur)[oa]s?\b""" +
@@ -49388,7 +49410,7 @@ class ReiIaBrain(
                 """|\bfora do radar\b|\bjoias? escondidas?\b""" +
                 """|\bsubestimad[oa]s?\b|\bunderrated\b""" +
                 """|\bhidden gems?\b|\bninguem (conhece|fala)\b""",
-        ).containsMatchIn(q)
+        ).containsMatchIn(normalized)
     }
 
     private fun recConstraints(q: String): RecConstraints {
