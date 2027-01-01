@@ -6362,6 +6362,7 @@ class ReiIaBrain(
     ): Boolean {
         val q = normalizeInformal(rawQuestion)
         if (q.isBlank()) return false
+        if (isReiRecommendationRequest(q)) return true
         if (isOndeAssistirQuestion(q)) return false
         if (containsAny(
                 q, "quem criou voce", "quem te criou",
@@ -6690,13 +6691,7 @@ class ReiIaBrain(
         val c = recConstraints(q)
         val detail = normalizeInformal(card.detail.orEmpty())
         val source = sourceOf(q)
-        val isRecommendation = containsAny(
-            q,
-            "recomenda", "indica", "sugere",
-            "quero um anime", "quero uma anime",
-            "algo pra assistir", "algo para assistir",
-            "anime de", "animes de",
-        )
+        val isRecommendation = isReiRecommendationRequest(q)
         // A recommendation from the public catalogue must carry a verified
         // origin. Ordinary title lookups and library-only requests stay intact.
         if (isRecommendation && source != "library") {
@@ -6713,12 +6708,10 @@ class ReiIaBrain(
                     ))
             ) return false
         }
-        if (c.noMovies && (
-                "filme" in detail || "movie" in detail
-            )
-        ) return false
-        if (c.movieOnly && !(
-                "filme" in detail || "movie" in detail
+        if (!recommendationCardHasRequiredFormat(
+                card.format,
+                movieOnly = c.movieOnly,
+                noMovies = c.noMovies,
             )
         ) return false
         val eps = card.episodesOrDetail
@@ -9280,12 +9273,7 @@ class ReiIaBrain(
         if (tool != null) {
             val recomendacaoTurno =
                 tituloDireto == null &&
-                    containsAny(
-                        qNormFontes,
-                        "recomenda", "indica", "sugere",
-                        "quero um anime", "algo pra assistir",
-                        "algo para assistir", "anime de", "animes de",
-                    )
+                    isReiRecommendationRequest(qNormFontes)
             val cardsFinais =
                 if (comparacaoDireta) {
                     completarCardsComparacao(
@@ -9430,13 +9418,7 @@ class ReiIaBrain(
         val pedidoRecomendacaoSemFerramenta =
             tool == null &&
                 tituloDireto == null &&
-                containsAny(
-                    qNormFontes,
-                    "recomenda", "indica", "sugere",
-                    "quero um anime", "quero uma anime",
-                    "algo pra assistir", "algo para assistir",
-                    "anime de", "animes de",
-                )
+                isReiRecommendationRequest(qNormFontes)
         if (pedidoRecomendacaoSemFerramenta) {
             val quantidade = parseQuantity(qNormFontes)
                 ?.coerceIn(1, REI_MAX_CARDS)
