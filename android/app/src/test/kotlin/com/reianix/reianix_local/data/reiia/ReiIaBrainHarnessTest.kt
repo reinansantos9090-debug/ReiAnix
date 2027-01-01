@@ -99,8 +99,12 @@ class ReiIaBrainHarnessTest {
                 listOf("Romance"), "8.$it")
         }
         var ani = (1..12).map { // pAQ: fake ani var
-            AiAnimeCard(0, "Obra Externa $it", 2021,
-                listOf("Romance"), "8.$it", aniListId = 100 + it)
+            AiAnimeCard(
+                0, "Obra Externa $it", 2021,
+                listOf("Romance"), "8.$it", aniListId = 100 + it,
+                format = "TV", countryOfOrigin = "JP",
+                popularity = 5_000, relatedAnimeMaxPopularity = 0,
+            )
         }
         // Print 2026-12-23 16:43: cards factuais
         // configuraveis (episodios/estudio vem do
