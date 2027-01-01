@@ -5907,6 +5907,9 @@ class ReiIaBrain(
             ).containsMatchIn(q)
         ) return true
         if (!recomendacao) return false
+        // Any explicit country/origin requirement must be resolved
+        // against catalogue metadata, never guessed by the model.
+        if (hasExplicitRecommendationOriginConstraint(q)) return true
         // Quantidade fora da faixa e limite/
         // capacidade, nao recomendacao
         // simples; "mais/outros" e rotacao.
@@ -6813,7 +6816,8 @@ class ReiIaBrain(
             c.minScore == null && c.maxScore == null &&
             !c.finishedOnly && !c.releasingOnly &&
             !c.movieOnly &&
-            avoidedGenres(q).isEmpty()
+            avoidedGenres(q).isEmpty() &&
+            !hasExplicitRecommendationOriginConstraint(q)
         ) return null
         val quantidade = parseQuantity(q)
             ?.coerceIn(1, REI_MAX_CARDS) ?: 3
