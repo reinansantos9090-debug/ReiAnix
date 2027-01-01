@@ -12325,6 +12325,21 @@ class ReiIaBrainHarnessTest {
     }
 
     @Test
+    fun origemExplicitaSemGeneroTambemConsultaCatalogo() {
+        val gw = FakeGateway()
+        val (reply, _) = turn(
+            gw,
+            "me recomenda 4 animes japoneses",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "origem JP deve chegar ao gateway: ${gw.calls}",
+            gw.calls.contains("countryAni:JP"),
+        )
+        assertEquals(4, reply.cards.size)
+    }
+
+    @Test
     fun recomendacaoDesconhecidaDescartaFranquiasPopularesENaoCompletaLista() {
         val gw = FakeGateway().apply {
             filtrarAniPorCriterios = true
