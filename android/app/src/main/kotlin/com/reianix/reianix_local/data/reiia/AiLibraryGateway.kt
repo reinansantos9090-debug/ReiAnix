@@ -76,7 +76,7 @@ internal fun countryOfOriginForRecommendation(question: String): String? {
             .containsMatchIn(q) -> null
         Regex("""\b(donghua|china|chinese|chinese anime|chinese animation|anime chines\w*|animes chines\w*|animacao chines\w*|animacoes chines\w*)\b""")
             .containsMatchIn(q) -> "CN"
-        Regex("""\b(aeni|korea|korean|korean anime|korean animation|anime corean\w*|animes corean\w*|animacao corean\w*|animacoes corean\w*)\b""")
+        Regex("""\b(aeni|coreia|korea|korean|korean anime|korean animation|anime corean\w*|animes corean\w*|animacao corean\w*|animacoes corean\w*)\b""")
             .containsMatchIn(q) -> "KR"
         else -> "JP"
     }
@@ -87,6 +87,10 @@ internal fun isReiRecommendationRequest(question: String): Boolean {
         question.lowercase(Locale.ROOT),
         Normalizer.Form.NFD,
     ).replace("\\p{M}+".toRegex(), "")
+    // Asking where/how to watch an anime is not a request for new titles.
+    if (Regex("""\\b(onde|em que|qual plataforma|qual site)\\b.{0,45}\\b(recomend\\w*|indic\\w*)\\b.{0,35}\\bassistir\\b""")
+            .containsMatchIn(q)
+    ) return false
     return Regex("""\b(recomend\w*|indic\w*|suger\w*|recommend\w*|suggest\w*)\b""")
         .containsMatchIn(q) ||
         Regex("""\b(quero|queria) (?:um|uma|algo|alguns|algumas) (?:anime|animes|recomendacao|sugestao)\b""")
