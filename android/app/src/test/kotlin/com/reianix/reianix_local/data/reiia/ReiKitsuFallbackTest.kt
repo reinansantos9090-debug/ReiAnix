@@ -21,7 +21,10 @@ class ReiKitsuFallbackTest {
     }
 
     @Test fun franquiaPopularNaoPassaComoDescobertaObscura() {
-        assertTrue(relatedAnimeFitsLowPopularityBand(null, 75_000))
+        // Missing verification is rejected; an explicitly empty relation set
+        // is parsed as zero and remains eligible for niche recommendations.
+        assertFalse(relatedAnimeFitsLowPopularityBand(null, 75_000))
+        assertTrue(relatedAnimeFitsLowPopularityBand(0, 75_000))
         assertTrue(relatedAnimeFitsLowPopularityBand(74_999, 75_000))
         assertFalse(relatedAnimeFitsLowPopularityBand(75_000, 75_000))
         assertFalse(relatedAnimeFitsLowPopularityBand(250_000, 75_000))
