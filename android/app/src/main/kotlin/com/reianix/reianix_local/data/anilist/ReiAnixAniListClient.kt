@@ -1177,7 +1177,7 @@ class ReiAnixAniListClient(
                             ?.takeIf { it > 0 }
                             ?.let(::add)
                     }
-                }.maxOrNull()
+                }.maxOrNull() ?: 0
             }
         val title = media.objectOrNull("title")
         val cover = media.objectOrNull("coverImage")
