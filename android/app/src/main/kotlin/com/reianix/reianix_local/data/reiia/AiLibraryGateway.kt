@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
  * by every card so a model response or fallback cannot bypass them.
  */
 internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_PISO = 1_000
-internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_TETO = 75_000
+internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_TETO = 10_000
 
 /**
  * A title is not a hidden discovery when a linked anime in its franchise is
