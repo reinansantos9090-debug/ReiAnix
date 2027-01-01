@@ -78,6 +78,12 @@ class ReiKitsuFallbackTest {
         assertTrue(isReiRecommendationRequest("me sugira quatro animes"))
         assertTrue(isReiRecommendationRequest("separa quatro animes"))
         assertFalse(isReiRecommendationRequest("quantos episódios tem Naruto?"))
+        assertFalse(isReiRecommendationRequest(
+            "entendi, mas onde voce recomenda eu assistir esse anime?",
+        ))
+        assertTrue(isReiRecommendationRequest(
+            "me recomenda 4 animes de comedia bem desconhecidos",
+        ))
         assertTrue(recommendationCardHasRequiredOrigin("JP", "JP"))
         assertFalse(recommendationCardHasRequiredOrigin("CN", "JP"))
         assertFalse(recommendationCardHasRequiredOrigin(null, "JP"))
