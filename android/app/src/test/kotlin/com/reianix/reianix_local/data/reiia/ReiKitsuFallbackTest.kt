@@ -43,9 +43,23 @@ class ReiKitsuFallbackTest {
         assertEquals("KR", countryOfOriginForRecommendation(
             "me indica anime coreano de romance",
         ))
+        assertEquals(null, countryOfOriginForRecommendation(
+            "me recomenda comédia de qualquer país",
+        ))
+        assertTrue(isReiRecommendationRequest("me recomende quatro animes"))
+        assertTrue(isReiRecommendationRequest("me indique comédias"))
+        assertTrue(isReiRecommendationRequest("me sugira quatro animes"))
+        assertTrue(isReiRecommendationRequest("separa quatro animes"))
+        assertFalse(isReiRecommendationRequest("quantos episódios tem Naruto?"))
         assertTrue(recommendationCardHasRequiredOrigin("JP", "JP"))
         assertFalse(recommendationCardHasRequiredOrigin("CN", "JP"))
         assertFalse(recommendationCardHasRequiredOrigin(null, "JP"))
+        assertTrue(recommendationCardHasRequiredOrigin(null, null))
+        assertTrue(recommendationCardHasRequiredFormat("TV", movieOnly = false, noMovies = true))
+        assertFalse(recommendationCardHasRequiredFormat("MOVIE", movieOnly = false, noMovies = true))
+        assertFalse(recommendationCardHasRequiredFormat(null, movieOnly = false, noMovies = true))
+        assertTrue(recommendationCardHasRequiredFormat("MOVIE", movieOnly = true, noMovies = false))
+        assertFalse(recommendationCardHasRequiredFormat("TV", movieOnly = true, noMovies = false))
         assertTrue(recommendationCardFitsLowPopularityBand(10_000, 0))
         assertFalse(recommendationCardFitsLowPopularityBand(0, 0))
         assertFalse(recommendationCardFitsLowPopularityBand(80_000, 0))
