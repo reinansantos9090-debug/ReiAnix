@@ -49386,10 +49386,7 @@ class ReiIaBrain(
     // "menos falados" e "fora do radar" ativam o filtro real.
     private fun poucoConhecidoOf(q: String): Boolean {
         if (poucoConhecidoNegado(q)) return false
-        val normalized = Normalizer.normalize(
-            q.lowercase(Locale.ROOT),
-            Normalizer.Form.NFD,
-        ).replace("\\p{M}+".toRegex(), "")
+        val normalized = q.lowercase(Locale.ROOT)
         val explicitPhrases = listOf(
             "bem desconhecido", "bem desconhecida",
             "bem desconhecidos", "bem desconhecidas",
