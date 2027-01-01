@@ -1349,11 +1349,11 @@ data class AniListAnime(
     val studios: List<String>,
     // seq15: usuarios com o titulo na lista (AniList); null = sem dado.
     val popularity: Int? = null,
+    // Null means relations were not requested; an empty list is a known result.
+    val repairRelations: List<AniListRepairRelation>? = null,
     // Maximum popularity among directly related anime franchise entries.
     // Null means the lightweight discovery query did not request this data.
     val relatedAnimeMaxPopularity: Int? = null,
-    // Null means relations were not requested; an empty list is a known result.
-    val repairRelations: List<AniListRepairRelation>? = null,
 ) {
     /** Secure, de-duplicated variants ordered by preferred image quality. */
     internal val coverCandidates: List<ReiAnixAniListCoverCandidate>
