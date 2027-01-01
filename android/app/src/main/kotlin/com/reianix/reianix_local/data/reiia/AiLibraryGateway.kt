@@ -364,6 +364,7 @@ interface ReiIaGateway {
         // prioridade/card principal, fallback
         // ligado; fonte exclusiva pedida desliga.
         permitirFallbackKitsu: Boolean = true,
+        countryOfOrigin: String? = "JP",
     ): AiResult<List<AiAnimeCard>>
 
     /** Fonte pedida e ordem: recomendacao direto
@@ -1124,6 +1125,7 @@ class AiLibraryGateway(
         limit: Int = 4,
         language: String = "pt",
         permitirFallbackKitsu: Boolean = true,
+        countryOfOrigin: String? = "JP",
     ): AiResult<List<AiAnimeCard>> = guard {
         val clean = ReiIaFuzzy.correctKnownTitle(term.trim().take(140)).corrected
         if (clean.isBlank()) return@guard AiResult.Empty("Me diz o nome que eu procuro no AniList.")
@@ -1451,12 +1453,14 @@ class AiLibraryGateway(
         poucoConhecido: Boolean, // seq15: faixa popularidade
         tags: List<String>, avoidTags: List<String>, // seq42
         permitirFallbackKitsu: Boolean,
+        countryOfOrigin: String?,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":score=$scoreSort:pouco=$poucoConhecido:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
             "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly" +
-            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}" + // seq42: tag na chave
+            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}" +
+            ":origin=${countryOfOrigin ?: "any"}" + // country of origin is part of request identity
             if (permitirFallbackKitsu) "" else ":semKitsu",
     ) {
         recomendarAniListUncached(
@@ -1475,6 +1479,7 @@ class AiLibraryGateway(
             poucoConhecido = poucoConhecido, // seq15
             tags = tags, avoidTags = avoidTags, // seq42
             permitirFallbackKitsu = permitirFallbackKitsu,
+            countryOfOrigin = countryOfOrigin,
         )
     }
 
@@ -1564,7 +1569,8 @@ class AiLibraryGateway(
                 kotlinx.coroutines.SupervisorJob() +
                     Dispatchers.IO,
             )
-        val kitsuAsync = if (permitirFallbackKitsu &&
+        val kitsuAsync = if (countryOfOrigin == null &&
+            permitirFallbackKitsu &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = 0, cap = cap,
                 toggleAtivo = ReiKitsuToggle.ativo(),
@@ -1645,6 +1651,7 @@ class AiLibraryGateway(
                 // Titulos derivados nao sao tratados como desconhecidos
                 // quando a franquia de anime relacionada e muito popular.
                 includeFranchisePopularity = poucoConhecido,
+                countryOfOrigin = countryOfOrigin,
                         )
                     }
                 }.awaitAll()
@@ -1728,6 +1735,7 @@ class AiLibraryGateway(
         // que faltam (dedupe por titulo, capa
         // AniList principal). Fonte no card.
         if (delivered.size < cap &&
+            countryOfOrigin == null &&
             permitirFallbackKitsu &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = delivered.size,
@@ -3697,6 +3705,10 @@ class AiLibraryGateway(
             } else anime.status,
             studio = anime.studios.firstOrNull(),
             episodes = anime.episodes?.takeIf { it > 0 },
+            format = anime.format,
+            countryOfOrigin = anime.countryOfOrigin,
+            popularity = anime.popularity,
+            relatedAnimeMaxPopularity = anime.relatedAnimeMaxPopularity,
         )
     }
 
