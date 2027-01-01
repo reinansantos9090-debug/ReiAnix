@@ -30,6 +30,29 @@ class ReiKitsuFallbackTest {
         assertFalse(relatedAnimeFitsLowPopularityBand(250_000, 75_000))
     }
 
+    @Test fun origemEPopularidadeSaoObrigatoriasParaRecomendacaoValidada() {
+        assertEquals("JP", countryOfOriginForRecommendation(
+            "me recomenda 4 animes de comédia desconhecidos",
+        ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "me recomenda donghua de comédia",
+        ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "quero anime chinês de fantasia",
+        ))
+        assertEquals("KR", countryOfOriginForRecommendation(
+            "me indica anime coreano de romance",
+        ))
+        assertTrue(recommendationCardHasRequiredOrigin("JP", "JP"))
+        assertFalse(recommendationCardHasRequiredOrigin("CN", "JP"))
+        assertFalse(recommendationCardHasRequiredOrigin(null, "JP"))
+        assertTrue(recommendationCardFitsLowPopularityBand(10_000, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(0, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(80_000, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(10_000, null))
+        assertFalse(recommendationCardFitsLowPopularityBand(null, 0))
+    }
+
     @Test fun fallbackKitsuNaoAfrouxaFiltroDeBaixaPopularidade() {
         assertTrue(
             ReiKitsuFallback.deveCompletarComKitsu(
