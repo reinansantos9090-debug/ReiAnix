@@ -548,7 +548,7 @@ class ReiAnixAniListClientTest {
             assertEquals(country, anime.countryOfOrigin)
             val body = transport.requestBody!!
             val query = body.getString("query")
-            assertTrue(query.contains("countryOfOrigin: " + '
+            assertTrue(query.contains("countryOfOrigin: \\$countryOfOrigin"))
             assertTrue(query.contains("countryOfOrigin"))
             assertFalse(query.contains("countryOfOrigin: $country"))
             assertEquals(
