@@ -1164,7 +1164,7 @@ class ReiAnixAniListClient(
             ?.arrayOrNull("edges")
             ?.let { edges ->
                 edges.mapNotNull { edge ->
-                    val relation = edge.optJSONObjectOrNull("node") ?: return@mapNotNull null
+                    val relation = edge.objectOrNull("node") ?: return@mapNotNull null
                     val relationType = edge.stringOrNull("relationType")
                     if (relationType !in DISCOVERY_FRANCHISE_RELATIONS ||
                         relation.stringOrNull("type") != "ANIME" ||
