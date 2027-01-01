@@ -60,6 +60,8 @@ class ReiKitsuFallbackTest {
         assertFalse(recommendationCardHasRequiredFormat(null, movieOnly = false, noMovies = true))
         assertTrue(recommendationCardHasRequiredFormat("MOVIE", movieOnly = true, noMovies = false))
         assertFalse(recommendationCardHasRequiredFormat("TV", movieOnly = true, noMovies = false))
+        assertTrue(recommendationCardFitsLowPopularityBand(1, 0))
+        assertTrue(recommendationCardFitsLowPopularityBand(999, 0))
         assertTrue(recommendationCardFitsLowPopularityBand(9_999, 0))
         assertFalse(recommendationCardFitsLowPopularityBand(0, 0))
         assertFalse(recommendationCardFitsLowPopularityBand(10_000, 0))
