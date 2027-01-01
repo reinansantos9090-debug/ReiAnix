@@ -380,7 +380,7 @@ class ReiAnixAniListClientTest {
             {"data":{"Page":{"media":[
               {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
                "averageScore":82,"episodes":12,"seasonYear":2020,
-               "relations":{"edges":[{"relationType":"SEQUEL","node":{"id":202,"isAdult":false,"type":"ANIME","format":"TV","popularity":250000}},{"relationType":"SOURCE","node":{"id":303,"isAdult":false,"type":"MANGA","format":null,"popularity":900000}},{"relationType":"CHARACTER","node":{"id":404,"isAdult":false,"type":"ANIME","format":"TV","popularity":350000}}]},"coverImage":{"large":"https://img.example/a.jpg"}},
+               "coverImage":{"large":"https://img.example/a.jpg"}},
               {"id":102,"isAdult":true,"title":{"romaji":"Adult B"},"genres":["Romance"]}
             ]}}}
         """.trimIndent()))
@@ -492,6 +492,11 @@ class ReiAnixAniListClientTest {
             {"data":{"Page":{"media":[
               {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
                "averageScore":82,"popularity":12345,"episodes":12,"seasonYear":2020,
+               "relations":{"edges":[
+                 {"relationType":"SEQUEL","node":{"id":202,"isAdult":false,"type":"ANIME","format":"TV","popularity":250000}},
+                 {"relationType":"SOURCE","node":{"id":303,"isAdult":false,"type":"MANGA","format":null,"popularity":900000}},
+                 {"relationType":"CHARACTER","node":{"id":404,"isAdult":false,"type":"ANIME","format":"TV","popularity":350000}}
+               ]},
                "coverImage":{"large":"https://img.example/a.jpg"}}
             ]}}}
         """.trimIndent()))
