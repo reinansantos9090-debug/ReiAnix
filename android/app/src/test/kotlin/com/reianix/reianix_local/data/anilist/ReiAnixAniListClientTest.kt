@@ -506,7 +506,7 @@ class ReiAnixAniListClientTest {
             sort = AniListDiscoverSort.SCORE_DESC,
             limit = 12,
             popularityLesser = 10_000,
-            popularityGreater = 1_000,
+            popularityGreater = 1,
             includeFranchisePopularity = true,
         )
         assertTrue(result is AniListResult.Success)
@@ -525,7 +525,7 @@ class ReiAnixAniListClientTest {
         assertFalse(query.contains("node { id isAdult type format popularity }"))
         val variables = body.getJSONObject("variables")
         assertEquals(10_000, variables.getInt("popularityLesser"))
-        assertEquals(1_000, variables.getInt("popularityGreater"))
+        assertEquals(1, variables.getInt("popularityGreater"))
     }
 
     @Test
