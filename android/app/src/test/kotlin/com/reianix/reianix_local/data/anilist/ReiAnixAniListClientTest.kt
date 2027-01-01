@@ -495,7 +495,8 @@ class ReiAnixAniListClientTest {
                "relations":{"edges":[
                  {"relationType":"SEQUEL","node":{"id":202,"isAdult":false,"type":"ANIME","format":"TV","popularity":250000}},
                  {"relationType":"SOURCE","node":{"id":303,"isAdult":false,"type":"MANGA","format":null,"popularity":900000,"relations":{"edges":[{"relationType":"ADAPTATION","node":{"id":505,"isAdult":false,"type":"ANIME","format":"TV","popularity":400000}}]}}},
-                 {"relationType":"CHARACTER","node":{"id":404,"isAdult":false,"type":"ANIME","format":"TV","popularity":350000}}
+                 {"relationType":"CHARACTER","node":{"id":404,"isAdult":false,"type":"ANIME","format":"TV","popularity":350000}},
+                {"relationType":"OTHER","node":{"id":606,"isAdult":false,"type":"ANIME","format":"TV","popularity":550000}}
                ]},
                "coverImage":{"large":"https://img.example/a.jpg"}}
             ]}}}
@@ -504,7 +505,7 @@ class ReiAnixAniListClientTest {
             genre = "Romance",
             sort = AniListDiscoverSort.SCORE_DESC,
             limit = 12,
-            popularityLesser = 75_000,
+            popularityLesser = 10_000,
             popularityGreater = 1_000,
             includeFranchisePopularity = true,
         )
@@ -512,7 +513,7 @@ class ReiAnixAniListClientTest {
         val anime = (result as AniListResult.Success).value
         assertEquals(12345, anime.single().popularity)
         // Related anime affect franchise popularity; manga and character links do not.
-        assertEquals(400000, anime.single().relatedAnimeMaxPopularity)
+        assertEquals(550000, anime.single().relatedAnimeMaxPopularity)
         assertEquals("JP", anime.single().countryOfOrigin)
         val body = transport.requestBody!!
         val query = body.getString("query")
@@ -523,7 +524,7 @@ class ReiAnixAniListClientTest {
         assertTrue(query.contains("relations {"))
         assertFalse(query.contains("node { id isAdult type format popularity }"))
         val variables = body.getJSONObject("variables")
-        assertEquals(75_000, variables.getInt("popularityLesser"))
+        assertEquals(10_000, variables.getInt("popularityLesser"))
         assertEquals(1_000, variables.getInt("popularityGreater"))
     }
 
