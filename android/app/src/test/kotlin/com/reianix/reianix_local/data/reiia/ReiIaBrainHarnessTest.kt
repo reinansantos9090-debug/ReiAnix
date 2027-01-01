@@ -105,17 +105,19 @@ class ReiIaBrainHarnessTest {
             AiAnimeCard(
                 0, "Obra Externa $it", 2021,
                 listOf("Romance"), "8.$it", aniListId = 100 + it,
-                format = "TV", popularity = 5_000,
-                relatedAnimeMaxPopularity = 0,
+                format = "TV", countryOfOrigin = "JP",
+                popularity = 5_000, relatedAnimeMaxPopularity = 0,
             )
         }
             set(value) {
                 field = value.map { card ->
-                    if (card.countryOfOrigin == null) {
-                        card.copy(countryOfOrigin = "JP")
-                    } else {
-                        card
-                    }
+                    card.copy(
+                        countryOfOrigin = card.countryOfOrigin ?: "JP",
+                        format = card.format ?: "TV",
+                        popularity = card.popularity ?: 5_000,
+                        relatedAnimeMaxPopularity =
+                            card.relatedAnimeMaxPopularity ?: 0,
+                    )
                 }
             }
         // Print 2026-12-23 16:43: cards factuais
@@ -12399,6 +12401,10 @@ class ReiIaBrainHarnessTest {
             gw,
             "me recomenda 4 animes de comedia bem desconhecidos",
             ReiIaSession(),
+        )
+        assertTrue(
+            "pedido deve chegar ao AniList como busca de baixa popularidade: ${gw.calls}",
+            gw.calls.contains("poucoConhecido"),
         )
         assertEquals(
             "somente obras que passam nos criterios: ${reply.cards}",
