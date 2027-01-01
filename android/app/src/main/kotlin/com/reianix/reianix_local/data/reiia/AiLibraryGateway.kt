@@ -62,7 +62,7 @@ internal fun hasExplicitRecommendationOriginConstraint(
         Normalizer.Form.NFD,
     ).replace("\\p{M}+".toRegex(), "")
     return Regex(
-        """\\b(donghua|aeni|japones\\w*|japao|japanese|chines\\w*|china|chinese|corean\\w*|coreia|korean|korea|de qualquer pais|qualquer pais|qualquer origem|qualquer nacionalidade)\\b""",
+        """\b(donghua|aeni|japones\w*|japao|japanese|chines\w*|china|chinese|corean\w*|coreia|korean|korea|de qualquer pais|qualquer pais|qualquer origem|qualquer nacionalidade)\b""",
     ).containsMatchIn(q)
 }
 
