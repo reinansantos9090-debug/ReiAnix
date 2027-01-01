@@ -491,10 +491,10 @@ class ReiAnixAniListClientTest {
         val transport = FakeTransport(AniListHttpResponse(200, """
             {"data":{"Page":{"media":[
               {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
-               "averageScore":82,"popularity":12345,"episodes":12,"seasonYear":2020,
+               "averageScore":82,"popularity":12345,"episodes":12,"seasonYear":2020,"countryOfOrigin":"JP",
                "relations":{"edges":[
                  {"relationType":"SEQUEL","node":{"id":202,"isAdult":false,"type":"ANIME","format":"TV","popularity":250000}},
-                 {"relationType":"SOURCE","node":{"id":303,"isAdult":false,"type":"MANGA","format":null,"popularity":900000}},
+                 {"relationType":"SOURCE","node":{"id":303,"isAdult":false,"type":"MANGA","format":null,"popularity":900000,"relations":{"edges":[{"relationType":"ADAPTATION","node":{"id":505,"isAdult":false,"type":"ANIME","format":"TV","popularity":400000}}]}}},
                  {"relationType":"CHARACTER","node":{"id":404,"isAdult":false,"type":"ANIME","format":"TV","popularity":350000}}
                ]},
                "coverImage":{"large":"https://img.example/a.jpg"}}
@@ -512,16 +512,50 @@ class ReiAnixAniListClientTest {
         val anime = (result as AniListResult.Success).value
         assertEquals(12345, anime.single().popularity)
         // Related anime affect franchise popularity; manga and character links do not.
-        assertEquals(250000, anime.single().relatedAnimeMaxPopularity)
+        assertEquals(400000, anime.single().relatedAnimeMaxPopularity)
+        assertEquals("JP", anime.single().countryOfOrigin)
         val body = transport.requestBody!!
         val query = body.getString("query")
         assertTrue(query.contains("popularity_lesser: \$popularityLesser"))
         assertTrue(query.contains("popularity_greater: \$popularityGreater"))
         assertTrue(query.contains("relations {"))
-        assertTrue(query.contains("node { id isAdult type format popularity }"))
+        assertTrue(query.contains("node {"))
+        assertTrue(query.contains("relations {"))
+        assertTrue(query.contains("node { id isAdult type format popularity }").not())
         val variables = body.getJSONObject("variables")
         assertEquals(75_000, variables.getInt("popularityLesser"))
         assertEquals(1_000, variables.getInt("popularityGreater"))
+    }
+
+    @Test
+    fun discoverAnimeFiltersCountryOfOriginWithGraphQlVariable() = runBlocking {
+        for (country in listOf("JP", "CN", "KR")) {
+            val transport = FakeTransport(AniListHttpResponse(200, """
+                {"data":{"Page":{"media":[
+                  {"id":101,"isAdult":false,"countryOfOrigin":"$country",
+                   "title":{"romaji":"Anime $country"},"genres":["Comedy"],
+                   "popularity":8000,"averageScore":78,
+                   "coverImage":{"large":"https://img.example/$country.jpg"}}
+                ]}}}
+            """.trimIndent()))
+            val result = ReiAnixAniListClient(transport, 0).discoverAnime(
+                genre = "Comedy",
+                limit = 4,
+                countryOfOrigin = country,
+            )
+            assertTrue(result is AniListResult.Success)
+            val anime = (result as AniListResult.Success).value.single()
+            assertEquals(country, anime.countryOfOrigin)
+            val body = transport.requestBody!!
+            val query = body.getString("query")
+            assertTrue(query.contains("countryOfOrigin: \\$countryOfOrigin"))
+            assertTrue(query.contains("countryOfOrigin"))
+            assertFalse(query.contains("countryOfOrigin: $country"))
+            assertEquals(
+                country,
+                body.getJSONObject("variables").getString("countryOfOrigin"),
+            )
+        }
     }
 
     // Print 10779: romance+drama, sem filme, menos
