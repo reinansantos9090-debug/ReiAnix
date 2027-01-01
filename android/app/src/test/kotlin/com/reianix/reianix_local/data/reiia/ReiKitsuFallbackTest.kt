@@ -23,11 +23,11 @@ class ReiKitsuFallbackTest {
     @Test fun franquiaPopularNaoPassaComoDescobertaObscura() {
         // Missing verification is rejected; an explicitly empty relation set
         // is parsed as zero and remains eligible for niche recommendations.
-        assertFalse(relatedAnimeFitsLowPopularityBand(null, 75_000))
-        assertTrue(relatedAnimeFitsLowPopularityBand(0, 75_000))
-        assertTrue(relatedAnimeFitsLowPopularityBand(74_999, 75_000))
-        assertFalse(relatedAnimeFitsLowPopularityBand(75_000, 75_000))
-        assertFalse(relatedAnimeFitsLowPopularityBand(250_000, 75_000))
+        assertFalse(relatedAnimeFitsLowPopularityBand(null, 10_000))
+        assertTrue(relatedAnimeFitsLowPopularityBand(0, 10_000))
+        assertTrue(relatedAnimeFitsLowPopularityBand(9_999, 10_000))
+        assertFalse(relatedAnimeFitsLowPopularityBand(10_000, 10_000))
+        assertFalse(relatedAnimeFitsLowPopularityBand(250_000, 10_000))
     }
 
     @Test fun origemEPopularidadeSaoObrigatoriasParaRecomendacaoValidada() {
@@ -60,8 +60,9 @@ class ReiKitsuFallbackTest {
         assertFalse(recommendationCardHasRequiredFormat(null, movieOnly = false, noMovies = true))
         assertTrue(recommendationCardHasRequiredFormat("MOVIE", movieOnly = true, noMovies = false))
         assertFalse(recommendationCardHasRequiredFormat("TV", movieOnly = true, noMovies = false))
-        assertTrue(recommendationCardFitsLowPopularityBand(10_000, 0))
+        assertTrue(recommendationCardFitsLowPopularityBand(9_999, 0))
         assertFalse(recommendationCardFitsLowPopularityBand(0, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(10_000, 0))
         assertFalse(recommendationCardFitsLowPopularityBand(80_000, 0))
         assertFalse(recommendationCardFitsLowPopularityBand(10_000, null))
         assertFalse(recommendationCardFitsLowPopularityBand(null, 0))
