@@ -17900,7 +17900,9 @@ class ReiIaBrain(
             ) {
                 "$titleLimpo season $pAWSeasonNumber"
             } else {
-                titleLimpo
+                // Sem caso especial, deixa o extrator canonico resolver
+                // aliases e nomes alternativos como antes.
+                null
             }
             entries += pAWEntry(
                 kind, titleLimpo,
