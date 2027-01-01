@@ -98,10 +98,28 @@ class ReiIaBrainHarnessTest {
             AiAnimeCard(it.toLong(), "Obra Local $it", 2020,
                 listOf("Romance"), "8.$it")
         }
-        var ani = (1..12).map { // pAQ: fake ani var
-            AiAnimeCard(0, "Obra Externa $it", 2021,
-                listOf("Romance"), "8.$it", aniListId = 100 + it)
+        // Fake AniList fixtures represent Japanese anime unless a test
+        // explicitly supplies another country. Production cards must carry
+        // this field from the provider response.
+        var ani: List<AiAnimeCard> = (1..12).map { // pAQ: fake ani var
+            AiAnimeCard(
+                0, "Obra Externa $it", 2021,
+                listOf("Romance"), "8.$it", aniListId = 100 + it,
+                format = "TV", countryOfOrigin = "JP",
+                popularity = 5_000, relatedAnimeMaxPopularity = 0,
+            )
         }
+            set(value) {
+                field = value.map { card ->
+                    card.copy(
+                        countryOfOrigin = card.countryOfOrigin ?: "JP",
+                        format = card.format ?: "TV",
+                        popularity = card.popularity ?: 5_000,
+                        relatedAnimeMaxPopularity =
+                            card.relatedAnimeMaxPopularity ?: 0,
+                    )
+                }
+            }
         // Print 2026-12-23 16:43: cards factuais
         // configuraveis (episodios/estudio vem do
         // gateway, nunca inventados no cerebro).
@@ -185,21 +203,82 @@ class ReiIaBrainHarnessTest {
         longOnly: Boolean,
         avoidGenres: Set<String>,
         scoreSort: Boolean,
-        extraGenre: String?, extraGenres: List<String>, // pAI: gateway generos todos
-        // R3-A: ano/nota/duração/formato filtrados no resultado.
-        // p17: discover maxScore — teto da faixa entra na chave.
-        yearFrom: Int?, yearTo: Int?, minScore: Int?,
+        extraGenre: String?,
+        extraGenres: List<String>,
+        yearFrom: Int?,
+        yearTo: Int?,
+        minScore: Int?,
         maxScore: Int?,
-        minEpisodes: Int?, maxEpisodes: Int?,
+        minEpisodes: Int?,
+        maxEpisodes: Int?,
         movieOnly: Boolean,
-        // pA: gw cached params
-        noMovies: Boolean, finishedOnly: Boolean,
-        releasingOnly: Boolean, unfinishedOnly: Boolean,
-        startedOnly: Boolean, // pC: gw startedOnly
-        poucoConhecido: Boolean, // seq15: faixa popularidade
-        tags: List<String>, avoidTags: List<String>, // seq42
+        noMovies: Boolean,
+        finishedOnly: Boolean,
+        releasingOnly: Boolean,
+        unfinishedOnly: Boolean,
+        startedOnly: Boolean,
+        poucoConhecido: Boolean,
+        tags: List<String>,
+        avoidTags: List<String>,
         permitirFallbackKitsu: Boolean,
-    ): AiResult<List<AiAnimeCard>> = run { calls += "recomendarAniList:$limit"; if (!permitirFallbackKitsu) calls += "recomendarAniListSemFallbackKitsu"; calls += "generoAni:$genre"; calls += "tagsAni:$tags"; calls += "avoidTagsAni:$avoidTags"; calls += "curtoAni:$shortOnly"; calls += "avoidAni:$avoidGenres"; calls += "extraAni:$extraGenre"; calls += "extraAniList:$extraGenres"; calls += "maxEpisodesAni:$maxEpisodes"; calls += "noMoviesAni:$noMovies"; if (scoreSort) calls += "scoreSortAni"; if (poucoConhecido) calls += "poucoConhecido"; if (movieOnly) calls += "movieOnlyAni"; if (failAni) AiResult.Failure("harness anilist fora") else AiResult.Ok(ani.filter { card -> card.statusLabel != "NOT_YET_RELEASED" && (card.aniListId ?: 0) !in excludeAniListIds && (!filtrarAniPorCriterios || ( (!noMovies || card.detail?.contains("Filme", true) != true) && (maxEpisodes == null || (card.episodesOrDetail ?: Int.MAX_VALUE) <= maxEpisodes) && (genre.isNullOrBlank() || genre in card.genres) && (listOfNotNull(extraGenre) + extraGenres).all { it in card.genres } && card.genres.none { it in avoidGenres })) }.take(limit)) }
+        countryOfOrigin: String?,
+    ): AiResult<List<AiAnimeCard>> {
+        calls += "recomendarAniList:$limit"
+        if (!permitirFallbackKitsu) {
+            calls += "recomendarAniListSemFallbackKitsu"
+        }
+        calls += "generoAni:$genre"
+        calls += "tagsAni:$tags"
+        calls += "avoidTagsAni:$avoidTags"
+        calls += "curtoAni:$shortOnly"
+        calls += "avoidAni:$avoidGenres"
+        calls += "extraAni:$extraGenre"
+        calls += "extraAniList:$extraGenres"
+        calls += "maxEpisodesAni:$maxEpisodes"
+        calls += "noMoviesAni:$noMovies"
+        if (scoreSort) calls += "scoreSortAni"
+        if (poucoConhecido) calls += "poucoConhecido"
+        if (movieOnly) calls += "movieOnlyAni"
+        calls += "countryAni:$countryOfOrigin"
+        if (failAni) return AiResult.Failure("harness anilist fora")
+
+        val filtered = ani.filter { card ->
+            if (card.statusLabel == "NOT_YET_RELEASED") return@filter false
+            if ((card.aniListId ?: 0) in excludeAniListIds) return@filter false
+            if (excludeAniListId != null && card.aniListId == excludeAniListId) {
+                return@filter false
+            }
+            if (!filtrarAniPorCriterios) return@filter true
+            if (!recommendationCardHasRequiredFormat(card.format, movieOnly, noMovies)) {
+                return@filter false
+            }
+            if (maxEpisodes != null &&
+                (card.episodesOrDetail ?: Int.MAX_VALUE) > maxEpisodes
+            ) return@filter false
+            if (minEpisodes != null &&
+                (card.episodesOrDetail ?: 0) < minEpisodes
+            ) return@filter false
+            if (!genre.isNullOrBlank() && genre !in card.genres) return@filter false
+            if ((listOfNotNull(extraGenre) + extraGenres).any { it !in card.genres }) {
+                return@filter false
+            }
+            if (card.genres.any { it in avoidGenres }) return@filter false
+            if (countryOfOrigin != null &&
+                !recommendationCardHasRequiredOrigin(
+                    card.countryOfOrigin,
+                    countryOfOrigin,
+                )
+            ) return@filter false
+            if (poucoConhecido &&
+                !recommendationCardFitsLowPopularityBand(
+                    card.popularity,
+                    card.relatedAnimeMaxPopularity,
+                )
+            ) return@filter false
+            true
+        }
+        return AiResult.Ok(filtered.take(limit))
+    }
 
     override suspend fun recomendarKitsu(
         genre: String?, extraGenres: List<String>,
@@ -2237,7 +2316,12 @@ class ReiIaBrainHarnessTest {
                 "triste demais e tem que ter menos de " +
                 "24 episódios. O que você indica e por quê?",
         )
-        assertEquals("Voz do Kilo como Rei", rec.text)
+        assertTrue(
+            "texto da recomendacao deve citar os mesmos cards: ${rec.text} / ${rec.cards}",
+            ReiKiloClient.recomendacaoCardsConferemComTexto(
+                rec.text, rec.cards,
+            ),
+        )
         assertTrue(
             "recomendacao dificil cards: ${gwRec.calls}",
             rec.cards.isNotEmpty(),
@@ -5228,11 +5312,11 @@ class ReiIaBrainHarnessTest {
             val (r, _) = turn(gw, q, ReiIaSession())
             assertSemGenerico(r)
             assertEquals("$q calls=${gw.calls}",
-                listOf("nota:the ramparts of ice"),
+                listOf("nota:the ramparts of ice season 2"),
                 gw.calls.filter {
                     it.startsWith("nota:") })
             assertEquals("$q calls=${gw.calls}",
-                listOf("reviews:the ramparts of ice"),
+                listOf("reviews:the ramparts of ice season 2"),
                 gw.calls.filter {
                     it.startsWith("reviews:") })
             assertTrue("$q temporada: ${r.text}",
@@ -12242,6 +12326,109 @@ class ReiIaBrainHarnessTest {
         println("HARNESS slotgate-passar PASS")
     }
 
+    @Test
+    fun origemExplicitaSemGeneroTambemConsultaCatalogo() {
+        val gw = FakeGateway()
+        val (reply, _) = turn(
+            gw,
+            "me recomenda 4 animes japoneses",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "origem JP deve chegar ao gateway: ${gw.calls}",
+            gw.calls.contains("countryAni:JP"),
+        )
+        assertEquals(4, reply.cards.size)
+    }
+
+    @Test
+    fun recomendacaoDesconhecidaDescartaFranquiasPopularesENaoCompletaLista() {
+        val gw = FakeGateway().apply {
+            filtrarAniPorCriterios = true
+            ani = listOf(
+                AiAnimeCard(
+                    0, "Doraemon: Shin Nobita", 2011,
+                    listOf("Comedy"), "★ 8.2",
+                    aniListId = 801, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 7_000,
+                    relatedAnimeMaxPopularity = 280_000,
+                ),
+                AiAnimeCard(
+                    0, "Chiikawa The Movie", 2026,
+                    listOf("Comedy"), "★ 8.1",
+                    aniListId = 802, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 8_500,
+                    relatedAnimeMaxPopularity = 18_000,
+                ),
+                AiAnimeCard(
+                    0, "Ne Zha 2", 2025,
+                    listOf("Comedy"), "★ 8.3",
+                    aniListId = 805, format = "MOVIE",
+                    countryOfOrigin = "CN", popularity = 6_000,
+                    relatedAnimeMaxPopularity = 0,
+                ),
+                AiAnimeCard(
+                    0, "Gintama: Yoshiwara in Flames", 2026,
+                    listOf("Comedy"), "★ 8.8",
+                    aniListId = 806, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 45_000,
+                    relatedAnimeMaxPopularity = 250_000,
+                ),
+                AiAnimeCard(
+                    0, "Bocchi the Rock! Recap Part 2", 2024,
+                    listOf("Comedy"), "★ 8.4",
+                    aniListId = 807, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 12_000,
+                    relatedAnimeMaxPopularity = 150_000,
+                ),
+                AiAnimeCard(
+                    0, "Tamayura: Sotsugyou Shashin Part 4", 2016,
+                    listOf("Comedy"), "★ 8.1",
+                    aniListId = 803, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 4_500,
+                    relatedAnimeMaxPopularity = 0,
+                ),
+                AiAnimeCard(
+                    0, "Hidamari Sketch Sae & Hiro Graduation", 2013,
+                    listOf("Comedy"), "★ 8.2",
+                    aniListId = 804, format = "OVA",
+                    countryOfOrigin = "JP", popularity = 5_200,
+                    relatedAnimeMaxPopularity = 0,
+                ),
+            )
+        }
+        val (reply, _) = turn(
+            gw,
+            "me recomenda 4 animes de comedia bem desconhecidos",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "pedido deve chegar ao AniList como busca de baixa popularidade: ${gw.calls}",
+            gw.calls.contains("poucoConhecido"),
+        )
+        assertEquals(
+            "somente obras que passam nos criterios: ${reply.cards}",
+            listOf(
+                "Tamayura: Sotsugyou Shashin Part 4",
+                "Hidamari Sketch Sae & Hiro Graduation",
+            ),
+            reply.cards.map { it.title },
+        )
+        assertTrue(
+            "nao deve afirmar que encontrou quatro: ${reply.text}",
+            reply.text.contains("Encontrei 2 opções menos conhecidas de comédia (das 4 pedidas)"),
+        )
+        assertTrue(
+            "deve explicar que nao completou com incompatíveis: ${reply.text}",
+            reply.text.contains("Não completei a lista"),
+        )
+        assertFalse(reply.text.contains("Doraemon", ignoreCase = true))
+        assertFalse(reply.text.contains("Chiikawa", ignoreCase = true))
+        assertFalse(reply.text.contains("Ne Zha", ignoreCase = true))
+        assertFalse(reply.text.contains("Gintama", ignoreCase = true))
+        assertFalse(reply.text.contains("Bocchi", ignoreCase = true))
+    }
+
     // Correcao de entidade antes das Partes: desculpa 1x + busca do
     // certo na mesma mensagem; Y negado nunca e assunto/card.
     @Test
@@ -12349,6 +12536,74 @@ class ReiIaBrainHarnessTest {
             assertEquals("$q 3 cards: ${rv.text}",
                 3, rv.cards.size)
         }
+        // "bem desconhecidos" e a mesma restricao e conserva
+        // a quantidade solicitada (neste caso, quatro).
+        fun quatroComediasVerificadas() = (1..4).map { n ->
+            AiAnimeCard(
+                animeId = 0,
+                title = "Comedia de Nicho $n",
+                year = 2021,
+                genres = listOf("Comedy"),
+                scoreLabel = "★ 8.0",
+                aniListId = 8_000 + n,
+                format = "TV",
+                countryOfOrigin = "JP",
+                popularity = 4_000 + n,
+                relatedAnimeMaxPopularity = 0,
+            )
+        }
+        gw.ani = quatroComediasVerificadas()
+        gw.calls.clear()
+        val (desconhecidos, _) = turn(
+            gw,
+            "me recomenda 4 animes de comedia bem desconhecidos",
+            ReiIaSession(),
+        )
+        assertTrue(
+            "bem desconhecidos ativa a faixa: ${gw.calls}",
+            gw.calls.contains("poucoConhecido"),
+        )
+        assertTrue(
+            "comedia preservada: ${gw.calls}",
+            gw.calls.contains("generoAni:Comedy"),
+        )
+        assertEquals(4, desconhecidos.cards.size)
+
+        // Uma correcao apos uma primeira lista conserva o genero,
+        // mas gira os cards e liga o filtro de baixa popularidade.
+        val gwCorrecao = FakeGateway().apply {
+            ani = quatroComediasVerificadas()
+        }
+        val (_, primeiraSessao) = turn(
+            gwCorrecao,
+            "recomenda 4 animes de comedia",
+            ReiIaSession(),
+        )
+        gwCorrecao.calls.clear()
+        val (corrigida, sessaoCorrigida) = turn(
+            gwCorrecao,
+            "mas esses sao populares eu quero desconhecidos",
+            primeiraSessao,
+        )
+        assertTrue(
+            "correcao ativa baixa popularidade: ${gwCorrecao.calls}",
+            gwCorrecao.calls.contains("poucoConhecido"),
+        )
+        assertTrue(
+            "correcao conserva comedia: ${gwCorrecao.calls}",
+            gwCorrecao.calls.contains("generoAni:Comedy"),
+        )
+        assertEquals(4, corrigida.cards.size)
+
+        // O usuario pode trocar a preferencia novamente;
+        // a restricao antiga nao pode conflitar com "popular".
+        gwCorrecao.calls.clear()
+        turn(gwCorrecao, "popular", sessaoCorrigida)
+        assertFalse(
+            "preferencia popular desliga o filtro antigo: ${gwCorrecao.calls}",
+            gwCorrecao.calls.contains("poucoConhecido"),
+        )
+
         // Numero falado manda; so um continua 1; curtinho (p18)
         // continua 1; negacao desliga a faixa.
         val (r5, _) = turn(gw,

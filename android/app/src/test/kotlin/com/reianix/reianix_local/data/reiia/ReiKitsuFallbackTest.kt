@@ -20,6 +20,103 @@ class ReiKitsuFallbackTest {
         assertFalse(ReiKitsuFallback.deveConsultarKitsu(false, false))
     }
 
+    @Test fun franquiaPopularNaoPassaComoDescobertaObscura() {
+        // Missing verification is rejected; an explicitly empty relation set
+        // is parsed as zero and remains eligible for niche recommendations.
+        assertFalse(relatedAnimeFitsLowPopularityBand(null, 10_000))
+        assertTrue(relatedAnimeFitsLowPopularityBand(0, 10_000))
+        assertTrue(relatedAnimeFitsLowPopularityBand(9_999, 10_000))
+        assertFalse(relatedAnimeFitsLowPopularityBand(10_000, 10_000))
+        assertFalse(relatedAnimeFitsLowPopularityBand(250_000, 10_000))
+    }
+
+    @Test fun origemEPopularidadeSaoObrigatoriasParaRecomendacaoValidada() {
+        assertFalse(hasExplicitRecommendationOriginConstraint(
+            "me recomenda 4 animes de comédia desconhecidos",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me recomenda anime japonês de comédia",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me recomenda donghua de comédia",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me indica anime coreano de romance",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me recomenda anime de qualquer país",
+        ))
+        assertEquals("JP", countryOfOriginForRecommendation(
+            "me recomenda 4 animes de comédia desconhecidos",
+        ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "me recomenda donghua de comédia",
+        ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "quero anime chinês de fantasia",
+        ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "me recomenda anime da China",
+        ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "recommend Chinese anime",
+        ))
+        assertEquals("KR", countryOfOriginForRecommendation(
+            "me indica anime coreano de romance",
+        ))
+        assertEquals("KR", countryOfOriginForRecommendation(
+            "quero anime da Coreia",
+        ))
+        assertEquals("KR", countryOfOriginForRecommendation(
+            "recommend Korean anime",
+        ))
+        assertEquals(null, countryOfOriginForRecommendation(
+            "me recomenda comédia de qualquer país",
+        ))
+        assertTrue(isReiRecommendationRequest("me recomende quatro animes"))
+        assertTrue(isReiRecommendationRequest("me indique comédias"))
+        assertTrue(isReiRecommendationRequest("me sugira quatro animes"))
+        assertTrue(isReiRecommendationRequest("separa quatro animes"))
+        assertFalse(isReiRecommendationRequest("quantos episódios tem Naruto?"))
+        assertFalse(isReiRecommendationRequest(
+            "entendi, mas onde voce recomenda eu assistir esse anime?",
+        ))
+        assertTrue(isReiRecommendationRequest(
+            "me recomenda 4 animes de comedia bem desconhecidos",
+        ))
+        assertTrue(recommendationCardHasRequiredOrigin("JP", "JP"))
+        assertFalse(recommendationCardHasRequiredOrigin("CN", "JP"))
+        assertFalse(recommendationCardHasRequiredOrigin(null, "JP"))
+        assertTrue(recommendationCardHasRequiredOrigin(null, null))
+        assertTrue(recommendationCardHasRequiredFormat("TV", movieOnly = false, noMovies = true))
+        assertFalse(recommendationCardHasRequiredFormat("MOVIE", movieOnly = false, noMovies = true))
+        assertFalse(recommendationCardHasRequiredFormat(null, movieOnly = false, noMovies = true))
+        assertTrue(recommendationCardHasRequiredFormat("MOVIE", movieOnly = true, noMovies = false))
+        assertFalse(recommendationCardHasRequiredFormat("TV", movieOnly = true, noMovies = false))
+        assertTrue(recommendationCardFitsLowPopularityBand(1, 0))
+        assertTrue(recommendationCardFitsLowPopularityBand(999, 0))
+        assertTrue(recommendationCardFitsLowPopularityBand(9_999, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(0, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(10_000, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(80_000, 0))
+        assertFalse(recommendationCardFitsLowPopularityBand(10_000, null))
+        assertFalse(recommendationCardFitsLowPopularityBand(null, 0))
+    }
+
+    @Test fun fallbackKitsuNaoAfrouxaFiltroDeBaixaPopularidade() {
+        assertTrue(
+            ReiKitsuFallback.deveCompletarComKitsu(
+                aniListQtd = 2, cap = 4, toggleAtivo = true,
+            ),
+        )
+        assertFalse(
+            ReiKitsuFallback.deveCompletarComKitsu(
+                aniListQtd = 2, cap = 4,
+                toggleAtivo = true, poucoConhecido = true,
+            ),
+        )
+    }
+
     @Test fun cardDeclaraFonteCapaSinopse() {
         val card = ReiKitsuFallback.card(
             ReiAnixCatalogAnime(

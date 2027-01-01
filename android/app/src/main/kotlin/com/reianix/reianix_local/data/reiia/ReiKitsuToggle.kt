@@ -87,6 +87,7 @@ object ReiKitsuFallback {
             coverUrls = chain,
             statusLabel = anime.status,
             episodes = anime.episodes?.takeIf { it > 0 },
+            format = anime.format,
         )
     }
 
@@ -172,7 +173,8 @@ object ReiKitsuFallback {
         aniListQtd: Int,
         cap: Int,
         toggleAtivo: Boolean,
-    ): Boolean = toggleAtivo && aniListQtd < cap
+        poucoConhecido: Boolean = false,
+    ): Boolean = toggleAtivo && !poucoConhecido && aniListQtd < cap
 
     /** Vice-versa: Kitsu principal parcial, o
      * AniList preenche as vagas que faltam. */

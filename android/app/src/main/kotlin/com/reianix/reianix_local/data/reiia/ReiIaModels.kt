@@ -28,6 +28,8 @@ data class ReiConversationContext(
     val shortOnly: Boolean = false,
     val longOnly: Boolean = false,
     val trending: Boolean = false,
+    /** Preserva pedidos por títulos menos conhecidos nas continuações. */
+    val poucoConhecido: Boolean = false,
     val preferredQuantity: Int? = null,
     val lastQuantity: Int? = null,
     val pendingQuantity: Int? = null,
@@ -165,6 +167,11 @@ data class AiAnimeCard(
     val coverUrls: List<String> = emptyList(),
     /** Total de episodios estruturado (AniList/local); null = sem dado. */
     val episodes: Int? = null,
+    /** Metadados estruturados para validar recomendacoes antes da exibicao. */
+    val format: String? = null,
+    val countryOfOrigin: String? = null,
+    val popularity: Int? = null,
+    val relatedAnimeMaxPopularity: Int? = null,
 )
 
 /**

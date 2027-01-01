@@ -869,6 +869,28 @@ object ReiFontes {
      */
     fun rotaPrivada(qBruta: String): Boolean {
         val q = norm(qBruta)
+        // Exclusao de assistidos e filtro de recomendacao, mas a fonte
+        // explicita vence: biblioteca pedida = local; fora/sem fonte = AniList.
+        val pedidoDeRecomendacao = contem(
+            q, "recomenda", "recomendar", "indica",
+            "indicar", "sugere", "sugerir",
+        )
+        val excluiAssistidos = contem(
+            q, "que eu nao tenha", "que nao tenha",
+            "nada que eu ja assisti", "nada que eu ja vi",
+            "que eu nao assisti", "que eu nao vi",
+        )
+        val foraDaBiblioteca = contem(
+            q, "de fora da biblioteca", "fora da biblioteca",
+            "fora da minha biblioteca",
+        )
+        val bibliotecaPedida = contem(
+            q, "da biblioteca", "na biblioteca",
+            "minha biblioteca",
+        ) && !foraDaBiblioteca
+        if (pedidoDeRecomendacao && excluiAssistidos) {
+            return bibliotecaPedida
+        }
         // Sabe-tudo (2026-12-29): perfil, cenas,
         // conquistas, acompanhamento, ajustes e
         // poderes aprovados sao dado/acao do

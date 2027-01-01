@@ -20,6 +20,21 @@ class ReiFranchiseShortTest {
         assertTrue(reiIsLongFranchiseSeason(
             "Boku no Hero Academia 7th Season"))
     }
+    @Test fun continuacoesDaFranquiaNaoVoltamComoObraNova() {
+        assertEquals(
+            reiFranchiseKey("Naruto"),
+            reiFranchiseKey("Naruto: Shippuden"),
+        )
+        assertEquals(
+            reiFranchiseKey("Naruto"),
+            reiFranchiseKey("Boruto: Naruto Next Generations"),
+        )
+        assertEquals(
+            reiFranchiseKey("My Hero Academia"),
+            reiFranchiseKey("Boku no Hero Academia Season 7"),
+        )
+    }
+
     @Test fun obraCurtaPassa() {
         assertFalse(reiIsLongFranchiseSeason("Frieren"))
         assertTrue(reiIsLongFranchiseSeason("Mob Psycho 100"))

@@ -522,18 +522,19 @@ class ReiCaixinhaUiContractTest {
                 "reiDedupCards(cardsBaseMensagem)",
             ),
         )
-        // Parcial: boldText e guarda !=
-        // (menor corrigido entra).
+        // Parcial: a tela so aceita crescimento por prefixo;
+        // texto alternativo/menor espera a resposta final.
         assertTrue(
             fonte.contains("boldText(parcialRei)"),
         )
         assertTrue(
-            fonte.contains("parcial != parcialRei"),
+            fonte.contains("parcial.startsWith(parcialRei)"),
+        )
+        assertTrue(
+            fonte.contains("parcial.length > parcialRei.length"),
         )
         assertFalse(
-            fonte.contains(
-                "parcial.length >",
-            ),
+            fonte.contains("parcial != parcialRei"),
         )
         // Shikimori na corrida da capa junto
         // AniList+Kitsu: tela deriva o gate

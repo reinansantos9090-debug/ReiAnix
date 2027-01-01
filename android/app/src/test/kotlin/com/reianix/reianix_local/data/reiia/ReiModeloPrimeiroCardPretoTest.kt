@@ -1625,6 +1625,9 @@ class ReiModeloPrimeiroCardPretoTest {
     // limpo fica com os cards.
     @Test
     fun parcialExibidoNaoSomePraMensagemHumana() {
+        // Este teste simula uma segunda tentativa disponível. Limpa
+        // cooldowns globais deixados por outros testes da suíte.
+        ReiKiloClient.limparCooldowns()
         val gw = ReiIaBrainHarnessTest.FakeGateway()
         gw.factualCards = listOf(
             AiAnimeCard(

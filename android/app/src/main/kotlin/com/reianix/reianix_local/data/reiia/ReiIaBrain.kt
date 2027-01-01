@@ -244,7 +244,8 @@ class ReiIaBrain(
                     // menor recebido no fechamento/retry não pode apagar
                     // uma frase completa que já apareceu na conversa.
                     if (ultimoParcialTurno.isBlank() ||
-                        parcial.length > ultimoParcialTurno.length
+                        (parcial.length > ultimoParcialTurno.length &&
+                            parcial.startsWith(ultimoParcialTurno))
                     ) {
                         ultimoParcialTurno = parcial
                         onKiloPartial(ultimoParcialTurno)
@@ -2888,6 +2889,7 @@ class ReiIaBrain(
                     ": separei aventura pra você.",
                 genre = "Adventure",
                 excluirTitulo = excluido,
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Nada triste hoje: leve, sem drama.
@@ -2899,6 +2901,7 @@ class ReiIaBrain(
                     "coisa leve pra você, sem drama pesado.",
                 genre = "Comedy",
                 avoid = setOf("Drama"),
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Não gosta de antigos: recentes de verdade.
@@ -2911,6 +2914,7 @@ class ReiIaBrain(
                     "separei lançamentos recentes pra você.",
                 genre = null,
                 yearFrom = 2018,
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Gênero positivo pedido com exclusão de outro
@@ -2935,6 +2939,7 @@ class ReiIaBrain(
                     "separei outro gênero pra você.",
                 genre = null,
                 avoid = setOf(negado.second),
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Preferência negada sem pedido: reconhece e oferece.
@@ -2978,10 +2983,12 @@ class ReiIaBrain(
         avoid: Set<String> = emptySet(),
         yearFrom: Int? = null,
         excluirTitulo: String? = null,
+        countryOfOrigin: String? = "JP",
     ): ReiIaReply {
         val r = gateway.recomendarAniList(
             genre = genre, limit = REI_DEFAULT_CARDS,
             avoidGenres = avoid, yearFrom = yearFrom,
+            countryOfOrigin = countryOfOrigin,
         )
         val cards = (r as? AiResult.Ok)?.value.orEmpty()
             .filter { card ->
@@ -4055,6 +4062,7 @@ class ReiIaBrain(
                     avoidGenres = setOf(
                         "Drama", "Horror",
                     ),
+                    countryOfOrigin = countryOfOriginForRecommendation(q),
                 )
             ) {
                 is AiResult.Ok -> r.value
@@ -5899,6 +5907,9 @@ class ReiIaBrain(
             ).containsMatchIn(q)
         ) return true
         if (!recomendacao) return false
+        // Any explicit country/origin requirement must be resolved
+        // against catalogue metadata, never guessed by the model.
+        if (hasExplicitRecommendationOriginConstraint(q)) return true
         // Quantidade fora da faixa e limite/
         // capacidade, nao recomendacao
         // simples; "mais/outros" e rotacao.
@@ -6354,6 +6365,27 @@ class ReiIaBrain(
     ): Boolean {
         val q = normalizeInformal(rawQuestion)
         if (q.isBlank()) return false
+        if (isReiRecommendationRequest(q)) {
+            val constraints = recConstraints(q)
+            val requiresVerifiedCatalogue =
+                pedidoCanonicoRepesquisa(q) != null ||
+                    constraints.poucoConhecido ||
+                    constraints.bemAvaliado ||
+                    constraints.unfilterableLabel != null ||
+                    hasExplicitRecommendationOriginConstraint(q) ||
+                    containsAny(
+                        q,
+                        "curto", "curta", "curtinho", "curtinha",
+                        "longo", "longa", "filme", "filmes",
+                        "sem violencia", "sem gore", "sem sangue",
+                        "final triste", "final feliz",
+                        "dublado", "dublada", "dublagem",
+                        "legendado", "legendada", "legenda",
+                        "mais", "outros", "outras", "diferentes",
+                        "novos", "novas",
+                    )
+            return requiresVerifiedCatalogue
+        }
         if (isOndeAssistirQuestion(q)) return false
         if (containsAny(
                 q, "quem criou voce", "quem te criou",
@@ -6681,12 +6713,33 @@ class ReiIaBrain(
         val q = normalizeInformal(rawQuestion)
         val c = recConstraints(q)
         val detail = normalizeInformal(card.detail.orEmpty())
-        if (c.noMovies && (
-                "filme" in detail || "movie" in detail
-            )
-        ) return false
-        if (c.movieOnly && !(
-                "filme" in detail || "movie" in detail
+        val source = sourceOf(q)
+        val isRecommendation = isReiRecommendationRequest(q)
+        // A recommendation from the public catalogue must carry a verified
+        // origin. Ordinary title lookups and library-only requests stay intact.
+        val requiresOriginVerification =
+            hasExplicitRecommendationOriginConstraint(q) ||
+                c.poucoConhecido
+        if (isRecommendation && source != "library" &&
+            requiresOriginVerification
+        ) {
+            if (!recommendationCardHasRequiredOrigin(
+                    card.countryOfOrigin,
+                    countryOfOriginForRecommendation(q),
+                )
+            ) return false
+            if (c.poucoConhecido &&
+                (card.aniListId == null ||
+                    !recommendationCardFitsLowPopularityBand(
+                        card.popularity,
+                        card.relatedAnimeMaxPopularity,
+                    ))
+            ) return false
+        }
+        if (!recommendationCardHasRequiredFormat(
+                card.format,
+                movieOnly = c.movieOnly,
+                noMovies = c.noMovies,
             )
         ) return false
         val eps = card.episodesOrDetail
@@ -6788,7 +6841,8 @@ class ReiIaBrain(
             c.minScore == null && c.maxScore == null &&
             !c.finishedOnly && !c.releasingOnly &&
             !c.movieOnly &&
-            avoidedGenres(q).isEmpty()
+            avoidedGenres(q).isEmpty() &&
+            !hasExplicitRecommendationOriginConstraint(q)
         ) return null
         val quantidade = parseQuantity(q)
             ?.coerceIn(1, REI_MAX_CARDS) ?: 3
@@ -6878,6 +6932,7 @@ class ReiIaBrain(
             finishedOnly = c.finishedOnly,
             releasingOnly = c.releasingOnly,
             poucoConhecido = c.poucoConhecido,
+            countryOfOrigin = countryOfOriginForRecommendation(q),
             permitirFallbackKitsu = false,
         )
         return when (result) {
@@ -8108,7 +8163,6 @@ class ReiIaBrain(
         var diretoPausaTotal = false
         if (reusoCards == null &&
             (tituloDireto != null ||
-                recomendacaoDireta ||
                 comparacaoDireta) &&
             !privadaTurno &&
             fonteUnica == null &&
@@ -8275,7 +8329,8 @@ class ReiIaBrain(
             }
             // A resposta final não pode encolher uma frase completa já
             // validada e exibida durante o streaming.
-            if (ultimoParcialTurno.isNotBlank() &&
+            if (respostaDireta != null &&
+                ultimoParcialTurno.isNotBlank() &&
                 ReiKiloClient.textoFinalValido(
                     ultimoParcialTurno, rawQuestion,
                 )
@@ -8542,6 +8597,7 @@ class ReiIaBrain(
                                 c.poucoConhecido,
                             permitirFallbackKitsu =
                                 ReiFontes.fallbackKitsuPermitido(q),
+                            countryOfOrigin = countryOfOriginForRecommendation(q),
                         )
                     }
                 ) {
@@ -8788,6 +8844,7 @@ class ReiIaBrain(
                                 cRot.poucoConhecido,
                             permitirFallbackKitsu =
                                 ReiFontes.fallbackKitsuPermitido(qNormFontes),
+                            countryOfOrigin = countryOfOriginForRecommendation(qNormFontes),
                         )
                     }
                 ) {
@@ -9243,6 +9300,9 @@ class ReiIaBrain(
             ))
         }
         if (tool != null) {
+            val recomendacaoTurno =
+                tituloDireto == null &&
+                    isReiRecommendationRequest(qNormFontes)
             val cardsFinais =
                 if (comparacaoDireta) {
                     completarCardsComparacao(
@@ -9250,86 +9310,112 @@ class ReiIaBrain(
                         titulosCompOriginais,
                     )
                 } else {
-                    // Texto e cards batendo
-                    // (Rei, print 10971):
-                    // pediu 4, texto citou 3
-                    // e card intruso nao
-                    // citado entrou. Em
-                    // recomendacao, card so
-                    // fica se citado no texto
-                    // e no teto da quantidade
-                    // pedida; nenhum citado
-                    // (texto curto tipo Nyx
-                    // sem nomear) mantem
-                    // todos, nunca zera.
+                    // A lista pesquisada e a fonte de verdade dos cards.
+                    // Nao removemos cards so porque o modelo esqueceu um
+                    // titulo: quando texto e lista divergirem, o texto
+                    // final sera regenerado a partir destes mesmos cards.
                     val distintos = tool.cards
                         .distinctBy {
                             it.aniListId
-                                ?: it.title.lowercase()
+                                ?: normalizeInformal(it.title)
                         }
-                    val recomendacaoTurno =
-                        tituloDireto == null &&
-                            containsAny(
-                                qNormFontes,
-                                "recomenda", "indica",
-                                "sugere",
-                                "quero um anime",
-                                "algo pra assistir",
-                                "algo para assistir",
-                                "anime de",
-                                "animes de",
-                            )
-                    if (recomendacaoTurno &&
-                        distintos.size > 1
-                    ) {
-                        val textoNorm =
-                            normalizeInformal(
-                                resposta,
-                            )
-                        val citados =
-                            distintos.filter { card ->
-                                val tituloNorm =
-                                    normalizeInformal(
-                                        card.title,
-                                    )
-                                val cabeca =
-                                    normalizeInformal(
-                                        card.title
-                                            .substringBefore(
-                                                ":",
-                                            )
-                                            .substringBefore(
-                                                " - ",
-                                            ),
-                                    )
-                                tituloNorm in
-                                    textoNorm ||
-                                    (cabeca.length >= 4 &&
-                                        cabeca in
-                                            textoNorm)
-                            }
-                        val baseCards =
-                            citados.ifEmpty {
-                                distintos
-                            }
-                        baseCards.take(
-                            parseQuantity(
-                                qNormFontes,
-                            )?.coerceIn(
-                                1, REI_MAX_CARDS,
-                            ) ?: baseCards.size,
-                        ).ifEmpty {
-                            placeholderNovo
+                        .filter { card ->
+                            !recomendacaoTurno ||
+                                cardCompativelPedido(
+                                    card, rawQuestion,
+                                )
                         }
+                    if (recomendacaoTurno) {
+                        distintos.take(
+                            parseQuantity(qNormFontes)
+                                ?.coerceIn(1, REI_MAX_CARDS)
+                                ?: distintos.size,
+                        )
                     } else {
-                        distintos.ifEmpty {
-                            placeholderNovo
-                        }
+                        distintos.ifEmpty { placeholderNovo }
                     }
                 }
+            if (recomendacaoTurno && cardsFinais.isEmpty()) {
+                val quantidadePedida = parseQuantity(qNormFontes)
+                    ?.coerceIn(1, REI_MAX_CARDS)
+                val quantidadeLabel = quantidadePedida?.let {
+                    " as $it opções que você pediu"
+                } ?: " opções com esses critérios"
+                return comAcaoMultiTurno(
+                    acaoMultiClausula,
+                    tool.copy(
+                        text = "Não encontrei$quantidadeLabel que " +
+                            "eu consiga confirmar no catálogo. " +
+                            "Prefiro não completar a lista com títulos " +
+                            "que não atendam ao seu pedido.",
+                        cards = emptyList(),
+                        chips = listOf(
+                            "Tentar outra comédia",
+                            "Outras opções fora do radar",
+                        ),
+                        context = (tool.context ?: session.context).copy(
+                            fallbackStreak = 0,
+                            pendingRequest = null,
+                        ),
+                    ),
+                )
+            }
+            val textoAlinhado = if (
+                recomendacaoTurno &&
+                cardsFinais.isNotEmpty()
+            ) {
+                val genero = genreOf(qNormFontes)
+                val quantidadePedida = parseQuantity(qNormFontes)
+                    ?.coerceIn(1, REI_MAX_CARDS)
+                val label = when {
+                    poucoConhecidoOf(qNormFontes) && genero != null ->
+                        "opções menos conhecidas de ${genrePt(genero).lowercase()}"
+                    poucoConhecidoOf(qNormFontes) ->
+                        "opções menos conhecidas"
+                    genero != null ->
+                        "opções de ${genrePt(genero).lowercase()}"
+                    else -> "opções"
+                }
+                "Encontrei ${cardsFinais.size} $label" +
+                    (quantidadePedida?.takeIf {
+                        it > cardsFinais.size
+                    }?.let { " (das $it pedidas)" } ?: "") +
+                    ": " +
+                    cardsFinais.joinToString(", ") {
+                        "**${it.title}**"
+                    } + "." +
+                    if (quantidadePedida != null &&
+                        cardsFinais.size < quantidadePedida
+                    ) {
+                        " Não completei a lista com títulos que não " +
+                            "comprovadamente atendem aos seus critérios."
+                    } else {
+                        " Os cards abaixo mostram os detalhes."
+                    }
+            } else {
+                resposta
+            }
+            val chipsFinais = if (
+                recomendacaoTurno && poucoConhecidoOf(qNormFontes) &&
+                cardsFinais.isNotEmpty()
+            ) {
+                val genero = genreOf(qNormFontes)
+                    ?.let { genrePt(it).lowercase() } ?: "animes"
+                listOf(
+                    if (genreOf(qNormFontes) == "Comedy") {
+                        "Mais comédias menos conhecidas"
+                    } else {
+                        "Mais animes menos conhecidos"
+                    },
+                    "Outras opções fora do radar",
+                    "Me conta mais sobre ${cardsFinais.first().title}",
+                )
+            } else {
+                chipsContextuais(rawQuestion, cardsFinais, titulo)
+            }
             return comAcaoMultiTurno(
                 acaoMultiClausula, tool.copy(
-                text = resposta,
+                text = textoAlinhado,
                 originLabel = tool.originLabel
                     ?.takeIf {
                         it.contains("Kitsu") ||
@@ -9345,10 +9431,7 @@ class ReiIaBrain(
                 // ferramenta (trio fixo de
                 // abertura) nunca vaza fora
                 // da abertura (print 10971).
-                chips = chipsContextuais(
-                    rawQuestion, cardsFinais,
-                    titulo,
-                ),
+                chips = chipsFinais,
                 focusTitle = titulo,
                 context = (
                     tool.context ?: session.context
@@ -9360,6 +9443,31 @@ class ReiIaBrain(
                         ?: session.context.seedTitle,
                 ),
             ))
+        }
+        val pedidoRecomendacaoSemFerramenta =
+            tool == null &&
+                tituloDireto == null &&
+                isReiRecommendationRequest(qNormFontes)
+        if (pedidoRecomendacaoSemFerramenta) {
+            val quantidade = parseQuantity(qNormFontes)
+                ?.coerceIn(1, REI_MAX_CARDS)
+            val pedido = quantidade?.let {
+                "Não consegui confirmar as $it recomendações pedidas."
+            } ?: "Não consegui confirmar recomendações para esse pedido."
+            return comAcaoMultiTurno(
+                acaoMultiClausula,
+                ReiIaReply(
+                    text = pedido +
+                        " Prefiro não inventar títulos nem apresentar " +
+                        "obras sem verificar os critérios.",
+                    cards = emptyList(),
+                    chips = listOf("Tentar novamente"),
+                    context = session.context.copy(
+                        pendingRequest = null,
+                        fallbackStreak = 0,
+                    ),
+                ),
+            )
         }
         return comAcaoMultiTurno(
                 acaoMultiClausula, ReiIaReply(
@@ -9973,6 +10081,27 @@ class ReiIaBrain(
         session: ReiIaSession,
     ): ReiIaReply? {
         val ctx = session.context
+        // Uma recomendacao externa que exclui obras ja assistidas
+        // e descoberta publica, nao consulta ao historico pessoal.
+        // O classificador de dados locais nao pode sequestrar esse pedido.
+        val perguntaNorm = normalizeInformal(rawQuestion)
+        val recomendacaoExternaExcluindoAssistidos =
+            containsAny(
+                perguntaNorm,
+                "recomenda", "recomendar", "indica",
+                "indicar", "sugere", "sugerir",
+            ) &&
+                sourceOf(perguntaNorm) == "anilist" &&
+                containsAny(
+                    perguntaNorm,
+                    "que eu nao tenha", "que nao tenha",
+                    "que eu nao assisti", "que eu nao vi",
+                    "nada que eu ja assisti",
+                    "nada que eu ja vi",
+                )
+        if (recomendacaoExternaExcluindoAssistidos) {
+            return null
+        }
         ReiSabeTudo.poderNaoAprovado(rawQuestion)
             ?.let { poder ->
                 return ReiIaReply(
@@ -10488,7 +10617,14 @@ class ReiIaBrain(
         // do withTimeoutOrNull externo.
         orcamentoMs: Long? = null,
     ): String? {
-        val ask = kiloAsk ?: return null
+        if (
+            kiloAsk == null &&
+            kiloAskRapido == null &&
+            kiloStreamAsk == null &&
+            kiloStreamAskRapido == null &&
+            kiloAskComOrcamento == null &&
+            kiloStreamAskComOrcamento == null
+        ) return null
         // kiloTentado bloqueia chamadas repetidas sem orçamento.
         // Com orçamento explícito, o retry é permitido: a camada
         // de transporte real verifica cooldown/disponibilidade e
@@ -10665,7 +10801,8 @@ class ReiIaBrain(
         }
         val parcial = onKiloPartialAtual
         val promptFinal = enxugarPromptKilo(pergunta)
-        val streamAsk = kiloStreamAsk
+        val streamAsk = kiloStreamAskRapido ?: kiloStreamAsk
+        val ask = kiloAskRapido ?: kiloAsk
         return try {
             when {
                 orcamentoMs != null &&
@@ -10681,7 +10818,7 @@ class ReiIaBrain(
                     )
                 parcial != null && streamAsk != null ->
                     streamAsk(promptFinal, parcial)
-                else -> ask(promptFinal)
+                else -> ask?.invoke(promptFinal)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -17750,6 +17887,10 @@ class ReiIaBrain(
             val kind: String,
             val title: String?,
             val clause: String,
+            // Nome exato que deve chegar ao gateway. Pode carregar
+            // "season N" só quando a temporada foi pedida junto do
+            // título explícito num pedido direto, sem herança/slot.
+            val lookupTitle: String?,
         )
         // pAX: temporada global do pedido — um so
         // titulo, temporada citada num kind vale
@@ -17777,6 +17918,38 @@ class ReiIaBrain(
         }
         val pAXUmTitulo = pAXTitles.filterNotNull()
             .distinct().size <= 1
+        val pAWSeasonNumber = pAXSeasonNumQ
+            ?: pAXSeasonWordQ?.let {
+                mapOf(
+                    "primeira" to "1", "segunda" to "2",
+                    "terceira" to "3", "quarta" to "4",
+                    "quinta" to "5", "sexta" to "6",
+                    "setima" to "7", "oitava" to "8",
+                    "nona" to "9", "decima" to "10",
+                )[it]
+            }
+        // A temporada integra o termo de busca apenas no pedido direto
+        // nomeado, sem lote, sem slot e sem quantidades compostas.
+        // Em continuacoes/ordinais ela segue como filtro da clausula.
+        val pAWSeasonIsLookupSuffix =
+            pAWSeasonNumber != null &&
+                // A temporada global so vale quando todos os kinds
+                // apontam para o mesmo anime; em pedidos mistos,
+                // cada titulo conserva sua propria consulta.
+                pAXUmTitulo &&
+                session.history.isEmpty() &&
+                session.context.pendingSlot.isNullOrBlank() &&
+                session.context.pendingSlotRequest.isNullOrBlank() &&
+                session.context.pendingRequest.isNullOrBlank() &&
+                session.context.communityTitle.isNullOrBlank() &&
+                kinds.none { (_, seg) ->
+                    Regex(
+                        """\b(\d+|dois|duas|tres|quatro|cinco|seis|sete|oito) (?:reviews?|resenhas?|criticas?|topicos?|discussoes|comentarios?|atividades|feed)\b""",
+                    ).containsMatchIn(seg)
+                } &&
+                kinds.any { (_, seg) ->
+                    extractCommunityTitle(seg, "nota") != null
+                }
         val entries = mutableListOf<pAWEntry>()
         for ((kind, seg) in kinds) {
             val title = titleFor(seg, inherit)
@@ -17830,6 +18003,16 @@ class ReiIaBrain(
                     RegexOption.IGNORE_CASE,
                 ), "",
             )?.trim()
+            val lookupTitle = if (
+                pAWSeasonIsLookupSuffix &&
+                !titleLimpo.isNullOrBlank()
+            ) {
+                "$titleLimpo season $pAWSeasonNumber"
+            } else {
+                // Sem caso especial, deixa o extrator canonico resolver
+                // aliases e nomes alternativos como antes.
+                null
+            }
             entries += pAWEntry(
                 kind, titleLimpo,
                 pAWClause(
@@ -17839,6 +18022,7 @@ class ReiIaBrain(
                     } ?: "__titulo__",
                     seasonWord, seasonNum, kindQty,
                 ),
+                lookupTitle,
             )
         }
         val parts = mutableListOf<ReiIaReply>()
@@ -17908,7 +18092,9 @@ class ReiIaBrain(
                     // factual (mesma clausula canonica
                     // do template/retry).
                     factualReply(entry.clause, session)
-                } else communityReply(entry.clause, session)
+                } else communityReply(
+                    entry.clause, session, entry.lookupTitle,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -40121,11 +40307,28 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityStats> {
         val norm = tituloComunidadeNorm(title)
-        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
-        return restaurarCaixa(
-            gateway.comunidadeNota(tituloBusca, knownId, language),
-            title, tituloBusca,
-        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
+        val exato = gateway.comunidadeNota(norm, knownId, language)
+        if (exato is AiResult.Ok) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val base = tituloBaseParaComunidadeAniList(norm)
+        if (base == norm) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val fallback = gateway.comunidadeNota(base, knownId, language)
+        return if (fallback is AiResult.Ok) {
+            restaurarCaixa(fallback, title, base) {
+                it.copy(card = caixaExibicao(it.card, title, base))
+            }
+        } else {
+            restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
     }
 
     private suspend fun comunidadeReviewsNorm(
@@ -40135,13 +40338,32 @@ class ReiIaBrain(
         language: String = "pt",
     ): AiResult<AiCommunityReviews> {
         val norm = tituloComunidadeNorm(title)
-        val tituloBusca = tituloBaseParaComunidadeAniList(norm)
-        return restaurarCaixa(
-            gateway.comunidadeReviews(
-                tituloBusca, limit, knownId, language,
-            ),
-            title, tituloBusca,
-        ) { it.copy(card = caixaExibicao(it.card, title, tituloBusca)) }
+        val exato = gateway.comunidadeReviews(
+            norm, limit, knownId, language,
+        )
+        if (exato is AiResult.Ok) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val base = tituloBaseParaComunidadeAniList(norm)
+        if (base == norm) {
+            return restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
+        val fallback = gateway.comunidadeReviews(
+            base, limit, knownId, language,
+        )
+        return if (fallback is AiResult.Ok) {
+            restaurarCaixa(fallback, title, base) {
+                it.copy(card = caixaExibicao(it.card, title, base))
+            }
+        } else {
+            restaurarCaixa(exato, title, norm) {
+                it.copy(card = caixaExibicao(it.card, title, norm))
+            }
+        }
     }
 
     private suspend fun comunidadeForumNorm(
@@ -46930,6 +47152,28 @@ class ReiIaBrain(
             .asReversed().firstNotNullOfOrNull {
                 genreOf(normalizeInformal(it))
             }
+        // Correcao de recomendacao: "esses sao populares, quero
+        // desconhecidos" herda genero/quantidade/fonte, mas troca o
+        // filtro explicitamente e exclui os cards ja exibidos.
+        if (poucoConhecidoOf(q) &&
+            (ctx.intent == "recommend" || hasCardsHistory)
+        ) {
+            return synthesizeRecommend(
+                personality, session, memories, memoryEnabled,
+                quantity = qty ?: ctx.lastQuantity
+                    ?: ctx.preferredQuantity ?: REI_DEFAULT_CARDS,
+                genre = genreOf(q) ?: ctx.genre ?: historyGenreCont,
+                source = sourceOf(q) ?: ctx.source ?: "anilist",
+                seedTitle = null,
+                shortOnly = ctx.shortOnly,
+                longOnly = ctx.longOnly,
+                trending = false,
+                excludeShown = true,
+                avoidGenres = ctx.avoidGenres.toSet() +
+                    avoidedGenres(q),
+                poucoConhecido = true,
+            )
+        }
         // Gênero negado: "romance nao" / "sem romance" / "nao quero acao,
         // comedia" — nunca repete o gênero rejeitado.
         val negGenre = avoidedGenre(q) ?: genreOf(q)?.takeIf {
@@ -47994,6 +48238,11 @@ class ReiIaBrain(
         // seq42: tema-tag ("isekai") na frase canonica;
         // sem ele a reserva perdia a tag e voltava generico.
         tema: String? = null,
+        poucoConhecido: Boolean =
+            session.context.poucoConhecido &&
+                (!trending ||
+                    poucoConhecidoOf(normalizeInformal(perguntaTurnoAtual))) &&
+                !poucoConhecidoNegado(normalizeInformal(perguntaTurnoAtual)),
     ): ReiIaReply {
         val genrePtName = tema ?: genre?.let { genrePt(it) }
         val request = buildString {
@@ -48007,6 +48256,7 @@ class ReiIaBrain(
             if (genrePtName != null) append(" de ").append(genrePtName)
             if (seedTitle != null) append(" parecido com ").append(seedTitle)
             if (trending) append(" em alta")
+            if (poucoConhecido) append(" pouco conhecidos")
             if (bemAvaliado) append(" bem avaliados")
             if (shortOnly) append(" curtinho")
             if (longOnly) append(" longo")
@@ -48025,7 +48275,11 @@ class ReiIaBrain(
             if (extraConstraints.isNotBlank()) append(extraConstraints)
         }
         val nextSession = session.copy(
-            context = session.context.copy(excludeShownNext = excludeShown, pendingSlot = null),
+            context = session.context.copy(
+                excludeShownNext = excludeShown,
+                pendingSlot = null,
+                poucoConhecido = poucoConhecido,
+            ),
         )
         return replyInternal(request, personality, nextSession, memories, memoryEnabled)
     }
@@ -49122,27 +49376,58 @@ class ReiIaBrain(
                 """\b(ordenad\w+ (pela|por) nota|em ordem de nota|ordem (decrescente|crescente) de nota|do maior pro menor|da maior nota|melhores notas primeiro)\b""",
             ).containsMatchIn(q)
 
-    // seq15: "pouco conhecido" e filtro (faixa de popularidade),
-    // nao enfeite ignorado que entrega o famoso do topo.
-    // Negacao explicita desliga a faixa.
+    // Negacoes explicitas desligam o filtro de baixa popularidade.
+    private fun poucoConhecidoNegado(q: String): Boolean =
+        containsAny(
+            q,
+            "nao precisa ser pouco conhecido",
+            "nao precisa ser pouco conhecida",
+            "nao quero pouco conhecido",
+            "nao quero pouco conhecida",
+            "nao precisa ser desconhecido",
+            "nao precisa ser desconhecida",
+            "nao quero desconhecido",
+            "nao quero desconhecida",
+            "pode ser famoso", "pode ser famosa",
+            "pode ser conhecido", "pode ser conhecida",
+            "quero famoso", "quero famosa",
+            "pode ser popular",
+            "quero animes conhecidos",
+            "quero animes populares",
+            "quero mais conhecidos",
+            "quero mais conhecidas",
+            "mais conhecidos",
+            "mais conhecidas",
+            "quero animes famosos",
+            "quero comedias famosas",
+        )
+
+    // Linguagem natural ampla: "bem desconhecidos", "obscuros",
+    // "menos falados" e "fora do radar" ativam o filtro real.
     private fun poucoConhecidoOf(q: String): Boolean {
-        if (containsAny(
-                q, "nao precisa ser pouco conhecido",
-                "nao precisa ser pouco conhecida",
-                "nao quero pouco conhecido",
-                "nao quero pouco conhecida",
-                "pode ser famoso", "pode ser famosa",
-                "pode ser conhecido", "pode ser conhecida",
-                "quero famoso", "quero famosa",
-            )
-        ) return false
+        if (poucoConhecidoNegado(q)) return false
+        val normalized = q.lowercase(Locale.ROOT)
+        val explicitPhrases = listOf(
+            "bem desconhecido", "bem desconhecida",
+            "bem desconhecidos", "bem desconhecidas",
+            "pouco conhecido", "pouca conhecida",
+            "pouco conhecidos", "pouco conhecidas",
+            "menos conhecido", "menos conhecida",
+            "menos conhecidos", "menos conhecidas",
+            "desconhecido", "desconhecida",
+            "desconhecidos", "desconhecidas",
+            "fora do radar", "fora do circuito",
+            "joia escondida", "joias escondidas",
+        )
+        if (explicitPhrases.any { it in normalized }) return true
         return Regex(
-            """\b(pouco|pouca|menos) (conhecid|famos|falad)[oa]s?\b""" +
+            """\b(pouco|pouca|menos|bem) (conhecid|famos|falad|desconhecid|obscur)[oa]s?\b""" +
+                """|\b(desconhecid|obscur)[oa]s?\b""" +
                 """|\bnao (muito|tao) (conhecid|famos)[oa]s?\b""" +
                 """|\bfora do radar\b|\bjoias? escondidas?\b""" +
                 """|\bsubestimad[oa]s?\b|\bunderrated\b""" +
                 """|\bhidden gems?\b|\bninguem (conhece|fala)\b""",
-        ).containsMatchIn(q)
+        ).containsMatchIn(normalized)
     }
 
     private fun recConstraints(q: String): RecConstraints {
@@ -51407,6 +51692,7 @@ class ReiIaBrain(
                     genre = genre ?: session.context.genre?.takeIf { seed != null },
                     seedTitle = seed, shortOnly = shortOnly, longOnly = longOnly,
                     trending = containsAny(q, "em alta", "trending", "bombando"),
+                    poucoConhecido = poucoConhecidoOf(q),
                     lastQuantity = quantity, pendingQuantity = null,
                     shownAniListIds = (session.context.shownAniListIds +
                         cards.mapNotNull { it.aniListId }).distinct().takeLast(64),
@@ -52226,6 +52512,7 @@ class ReiIaBrain(
                 } else {
                     (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, recAvoidGenres - setOfNotNull(pairGenre), bemAvaliado, /* pA: par ani avoid */ null, poucoConhecido = constraints.poucoConhecido, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly, /* pA: passa params */
                     tags = tagsOf(q, pairGenre), avoidTags = avoidTagsOf(q), // seq42
+                    countryOfOrigin = countryOfOriginForRecommendation(q),
                 ) as? AiResult.Ok)?.value.orEmpty()
                 }
                 multiCards += got
@@ -52450,6 +52737,7 @@ class ReiIaBrain(
             val localCards = (gateway.recomendar(null, localGenre, shortOnly, localQty, excludeLocal, longOnly, recAvoidGenres - setOfNotNull(localGenre), localExtra, extraGenres = localExtras, /* pAIfix: gateway todos local */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
             val aniCards = (gateway.recomendarAniList(aniGenre, trending, shortOnly, null, aniQty, excludeAni, longOnly, recAvoidGenres - setOfNotNull(aniGenre), bemAvaliado, aniExtra, extraGenres = aniExtras, /* pAIfix: gateway todos ani */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly,
                 tags = tagsOf(q, null), avoidTags = avoidTagsOf(q), // seq42
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             ) as? AiResult.Ok)?.value.orEmpty()
             val all = localCards + aniCards
             if (all.isNotEmpty()) {
@@ -52775,6 +53063,7 @@ class ReiIaBrain(
             movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */,
             poucoConhecido = constraints.poucoConhecido, // seq15: faixa
             tags = tagsOf(q, null), avoidTags = avoidTagsOf(q), // seq42
+            countryOfOrigin = countryOfOriginForRecommendation(q),
         )
         // FrenteA treino100: genero coordenado que filtra
         // junto e nomeado na entrega ("fantasia com muita
@@ -52823,7 +53112,10 @@ class ReiIaBrain(
                 chips = listOf("Recomenda um romance curto no AniList", "Recomenda um anime da minha biblioteca"),
                 clearFocus = true,
                 context = recContext(result.value, "anilist", effectiveSeedTitle)
-                    .copy(genre = effectiveGenre ?: tasteGenre),
+                    .copy(
+                        genre = effectiveGenre ?: tasteGenre,
+                        poucoConhecido = constraints.poucoConhecido,
+                    ),
             )
             is AiResult.Empty -> if (reserveSource == "library") {
                 // pA: reserva anilist — idem, sentido inverso.

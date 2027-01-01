@@ -375,6 +375,21 @@ object ReiSabeTudo {
             "ou so ta na biblioteca",
         )
         if (consultaStatus) return null
+        // "Nada que eu ja assisti" e filtro de recomendacao,
+        // nao ordem para marcar um episodio como assistido.
+        // Impede que o verbo "assisti" dentro da exclusao
+        // transforme a recomendacao em acao local pendente.
+        val recomendacaoExcluindoAssistidos = tem(
+            q, "recomenda", "recomendar", "indica",
+            "indicar", "sugere", "sugerir",
+        ) && tem(
+            q, "nada que eu ja assisti",
+            "nada que eu ja vi",
+            "que eu nao assisti",
+            "que eu nao vi",
+            "que nao tenha",
+        )
+        if (recomendacaoExcluindoAssistidos) return null
         val marca = tem(
             q, "marca como assistido",
             "marcar como assistido",

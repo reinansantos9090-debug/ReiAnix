@@ -1515,6 +1515,13 @@ object ReiKiloClient {
                                     comparacaoReputacaoEscolheuLado(
                                         clean, limpo,
                                     )
+                            val reputacaoCurta =
+                                comparacaoReputacaoCurtaDemais(
+                                    clean, evento.texto,
+                                ) ||
+                                    comparacaoReputacaoCurtaDemais(
+                                        clean, limpo,
+                                    )
                             val aberturaFora =
                                 prefixoAberturaFora(
                                     clean, evento.texto,
@@ -1628,6 +1635,7 @@ object ReiKiloClient {
                                     acelerarProximo()
                                 }
                             } else if (vencedor == null &&
+                                !reputacaoCurta &&
                                 parcialValido(
                                     limpo, clean,
                                 )
@@ -1674,6 +1682,7 @@ object ReiKiloClient {
                                 !vazou &&
                                 !capacidadeFalsa &&
                                 !escolheuLado &&
+                                !reputacaoCurta &&
                                 !aberturaFora &&
                                 !foraDoPedido &&
                                 !longaOuIdentidade &&
@@ -3737,7 +3746,10 @@ object ReiKiloClient {
             return true
         }
         if (Regex(
-                "(?i)(a ferramenta (?:nao|não) " +
+                "(?i)(\\b(?:a |essa |minha )?ferramenta\\s+" +
+                    "(?:encontrou|achou|buscou|pesquisou|consultou|" +
+                    "retornou|localizou|trouxe|identificou|selecionou)\\b|" +
+                    "a ferramenta (?:nao|não) " +
                     "(?:separa|trouxe|achou)|" +
                     "cards? anexados?|os cards|" +
                     "a pergunta se |" +
@@ -5125,11 +5137,18 @@ object ReiKiloClient {
         }
         if (incompleta) return true
         if (pedeCapacidade(q)) {
+            // "fui criado para ajudar" e parte da identidade, nao
+            // responde a pergunta "voce consegue fazer isso?".
+            // A resposta precisa declarar a capacidade no presente.
             val capacidade = listOf(
-                "consigo", "consegue",
-                "recomendo", "recomendar",
-                "ajudo", "ajudar", "consulto",
-                "biblioteca",
+                "consigo sim", "sim, consigo",
+                "posso sim", "sim, posso",
+                "consigo fazer", "posso fazer",
+                "eu consigo", "eu posso",
+                "consigo recomendar", "posso recomendar",
+                "consigo consultar", "posso consultar",
+                "consigo ajudar", "posso ajudar",
+                "eu faço", "eu faco",
             ).any { it in t }
             if (!capacidade) return true
         }
@@ -5648,6 +5667,46 @@ object ReiKiloClient {
         }
         return repetidos >= 2 &&
             repetidos * 2 >= negritos.size
+    }
+
+    /** Confere se o texto lista todos os cards e se os titulos
+     * destacados correspondem somente a itens dessa lista.
+     */
+    fun recomendacaoCardsConferemComTexto(
+        texto: String?,
+        cards: List<AiAnimeCard>,
+    ): Boolean {
+        if (cards.isEmpty()) return true
+        val textoNorm = ReiRespostaCurta.norm(
+            texto.orEmpty(),
+        ).replace("**", "")
+        if (textoNorm.isBlank()) return false
+        fun titulos(card: AiAnimeCard): List<String> =
+            listOf(
+                card.title,
+                card.title.substringBefore(":"),
+                card.title.substringBefore(" - "),
+            ).map { ReiRespostaCurta.norm(it) }
+                .filter { it.length >= 4 }
+                .distinct()
+        if (!cards.all { card ->
+                titulos(card).any { it in textoNorm }
+            }
+        ) return false
+        val destacados = Regex(
+            "\\*\\*([^*\\n]{2,100})\\*\\*",
+        ).findAll(texto.orEmpty())
+            .map { ReiRespostaCurta.norm(it.groupValues[1]) }
+            .filter { it.length >= 4 }
+            .distinct()
+        return destacados.all { titulo ->
+            cards.any { card ->
+                titulos(card).any {
+                    it == titulo || it.contains(titulo) ||
+                        titulo.contains(it)
+                }
+            }
+        }
     }
 
     /** Parcial ainda e prefixo de

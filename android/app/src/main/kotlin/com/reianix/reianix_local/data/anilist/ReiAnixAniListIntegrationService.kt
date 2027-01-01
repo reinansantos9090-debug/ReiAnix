@@ -378,6 +378,8 @@ class ReiAnixAniListIntegrationService(
         excludedFormats: List<String> = emptyList(),
         page: Int = 1,
         avoidGenres: List<String> = emptyList(),
+        includeFranchisePopularity: Boolean = false,
+        countryOfOrigin: String? = null,
     ): AniListResult<List<AniListAnime>> {
         if (!isAniListEnabled()) {
             return AniListResult.Failure(AniListError.InvalidRequest("AniList integration is disabled in settings."))
@@ -387,6 +389,8 @@ class ReiAnixAniListIntegrationService(
             popularityLesser, popularityGreater, tags,
             avoidTags, extraGenres, excludedFormats, page,
             avoidGenres = avoidGenres,
+            includeFranchisePopularity = includeFranchisePopularity,
+            countryOfOrigin = countryOfOrigin,
         )
     }
 

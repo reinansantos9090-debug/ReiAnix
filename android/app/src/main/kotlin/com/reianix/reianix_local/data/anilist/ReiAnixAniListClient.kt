@@ -121,16 +121,41 @@ class ReiAnixAniListClient(
         // na consulta (genre_not_in), nao so
         // no pos-filtro do pool.
         avoidGenres: List<String> = emptyList(),
+        // Fetch related anime popularity only for explicit low-popularity searches.
+        // Normal discovery keeps its existing payload and response cost.
+        includeFranchisePopularity: Boolean = false,
+        countryOfOrigin: String? = null,
     ): AniListResult<List<AniListAnime>> {
         require(limit in 1..50) { "AniList result limit must be between 1 and 50." }
         require(page in 1..20) { "AniList page out of range." }
         require(maxEpisodes == null || maxEpisodes in 1..500) { "Episode cap out of range." }
         require(popularityLesser == null || popularityLesser > 0) { "Popularity cap out of range." }
         require(popularityGreater == null || popularityGreater >= 0) { "Popularity floor out of range." }
+        require(countryOfOrigin == null || countryOfOrigin.matches(Regex("[A-Z]{2}"))) {
+            "Country of origin must be a two-letter ISO code."
+        }
+        val franchiseRelationsField = if (includeFranchisePopularity) {
+            """
+                relations {
+                  edges {
+                    relationType(version: 2)
+                    node {
+                      id isAdult type format popularity
+                      relations {
+                        edges {
+                          relationType(version: 2)
+                          node { id isAdult type format popularity }
+                        }
+                      }
+                    }
+                  }
+                }
+            """.trimIndent()
+        } else ""
         val gql = """
-            query DiscoverAnime(${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}avoidGenres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String], ${'$'}excludedFormats: [MediaFormat]) {
+            query DiscoverAnime(${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}avoidGenres: [String], ${'$'}sort: [MediaSort], ${'$'}episodesLesser: Int, ${'$'}popularityLesser: Int, ${'$'}popularityGreater: Int, ${'$'}tags: [String], ${'$'}avoidTags: [String], ${'$'}excludedFormats: [MediaFormat], ${'$'}countryOfOrigin: CountryCode) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(type: ANIME, isAdult: false, format_not_in: ${'$'}excludedFormats,
+                media(type: ANIME, isAdult: false, countryOfOrigin: ${'$'}countryOfOrigin, format_not_in: ${'$'}excludedFormats,
                       status_not: NOT_YET_RELEASED,
                       genre_in: ${'$'}genres, genre_not_in: ${'$'}avoidGenres, tag_in: ${'$'}tags,
                       tag_not_in: ${'$'}avoidTags,
@@ -138,6 +163,7 @@ class ReiAnixAniListClient(
                       popularity_lesser: ${'$'}popularityLesser,
                       popularity_greater: ${'$'}popularityGreater, sort: ${'$'}sort) {
                   $MEDIA_FIELDS
+                  $franchiseRelationsField
                 }
               }
             }
@@ -146,6 +172,7 @@ class ReiAnixAniListClient(
             .put("page", page)
             .put("perPage", limit)
             .put("sort", JSONArray(listOf(sort.name)))
+        countryOfOrigin?.let { variables.put("countryOfOrigin", it) }
         val allGenres = (listOfNotNull(genre?.trim()?.takeIf { it.isNotEmpty() }) +
             extraGenres.map { it.trim() }.filter { it.isNotEmpty() }).distinct()
         if (allGenres.isNotEmpty()) {
@@ -1146,6 +1173,49 @@ class ReiAnixAniListClient(
 
     private fun parseAnime(media: JSONObject): AniListAnime? {
         val id = media.intOrNull("id")?.takeIf { it > 0 } ?: return null
+        val relatedAnimeMaxPopularity = media.objectOrNull("relations")
+            ?.arrayOrNull("edges")
+            ?.let { edges ->
+                buildList {
+                    for (index in 0 until edges.length()) {
+                        val edge = edges.optJSONObject(index) ?: continue
+                        val relation = edge.objectOrNull("node") ?: continue
+                        val relationType = edge.stringOrNull("relationType")
+                            ?: continue
+                        if (relation.optBoolean("isAdult", false)) continue
+                        if (relationType in DISCOVERY_FRANCHISE_RELATIONS &&
+                            relation.stringOrNull("type") == "ANIME"
+                        ) {
+                            relation.intOrNull("popularity")
+                                ?.takeIf { it > 0 }
+                                ?.let(::add)
+                        }
+                        // Film -> source manga/light novel -> anime adaptation.
+                        if (relationType in DISCOVERY_INTERMEDIATE_RELATIONS &&
+                            relation.stringOrNull("type") != "ANIME"
+                        ) {
+                            val nestedEdges = relation.objectOrNull("relations")
+                                ?.arrayOrNull("edges")
+                                ?: continue
+                            for (nestedIndex in 0 until nestedEdges.length()) {
+                                val nestedEdge = nestedEdges.optJSONObject(nestedIndex)
+                                    ?: continue
+                                if (nestedEdge.stringOrNull("relationType")
+                                        !in DISCOVERY_FRANCHISE_RELATIONS
+                                ) continue
+                                val nestedAnime = nestedEdge.objectOrNull("node")
+                                    ?: continue
+                                if (nestedAnime.stringOrNull("type") != "ANIME" ||
+                                    nestedAnime.optBoolean("isAdult", false)
+                                ) continue
+                                nestedAnime.intOrNull("popularity")
+                                    ?.takeIf { it > 0 }
+                                    ?.let(::add)
+                            }
+                        }
+                    }
+                }.maxOrNull() ?: 0
+            }
         val title = media.objectOrNull("title")
         val cover = media.objectOrNull("coverImage")
         val studioObject = media.objectOrNull("studios")
@@ -1192,6 +1262,8 @@ class ReiAnixAniListClient(
             averageScore = averageScore,
             // seq15: popularidade p/ faixa/ordem crescente.
             popularity = media.intOrNull("popularity")?.takeIf { it >= 0 },
+            countryOfOrigin = media.stringOrNull("countryOfOrigin")
+                ?.takeIf { it.matches(Regex("[A-Z]{2}")) },
             durationMinutes = duration,
             season = media.stringOrNull("season").nonBlankOrNull(),
             seasonYear = seasonYear,
@@ -1202,6 +1274,7 @@ class ReiAnixAniListClient(
             // ocupar o lugar de uma variante utilizável nos detalhes.
             bannerUrl = validReiAnixArtworkHttpUrl(media.stringOrNull("bannerImage").nonBlankOrNull()),
             studios = studioNames,
+            relatedAnimeMaxPopularity = relatedAnimeMaxPopularity,
             repairRelations = media.objectOrNull("relations")?.arrayOrNull("edges")?.let { edges ->
                 buildList {
                     for (i in 0 until edges.length()) {
@@ -1237,11 +1310,19 @@ class ReiAnixAniListClient(
     companion object {
         const val ENDPOINT = "https://graphql.anilist.co"
         const val DEFAULT_MINIMUM_REQUEST_INTERVAL_MS = 700L
+        private val DISCOVERY_FRANCHISE_RELATIONS = setOf(
+            "ADAPTATION", "PREQUEL", "SEQUEL", "PARENT",
+            "SIDE_STORY", "SUMMARY", "ALTERNATIVE", "SPIN_OFF",
+            "COMPILATION", "OTHER",
+        )
+        private val DISCOVERY_INTERMEDIATE_RELATIONS = setOf(
+            "SOURCE",
+        )
         private const val REPAIR_RELATIONS = """
             relations { edges { relationType(version: 2) node { id isAdult format title { romaji english native } } } }
         """
         private const val MEDIA_FIELDS = """
-            id isAdult title { romaji english native } synonyms
+            id isAdult title { romaji english native } synonyms countryOfOrigin
             description(asHtml: false) format episodes duration status averageScore popularity season seasonYear
             genres coverImage { large extraLarge } bannerImage
             studios(isMain: true) { nodes { name } }
@@ -1318,6 +1399,10 @@ data class AniListAnime(
     val popularity: Int? = null,
     // Null means relations were not requested; an empty list is a known result.
     val repairRelations: List<AniListRepairRelation>? = null,
+    // Maximum popularity among directly related anime franchise entries.
+    // Null means the lightweight discovery query did not request this data.
+    val relatedAnimeMaxPopularity: Int? = null,
+    val countryOfOrigin: String? = null,
 ) {
     /** Secure, de-duplicated variants ordered by preferred image quality. */
     internal val coverCandidates: List<ReiAnixAniListCoverCandidate>

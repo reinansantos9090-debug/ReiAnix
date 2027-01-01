@@ -36,6 +36,97 @@ import kotlin.math.roundToInt
  * season/part suffix is a discussion filter, not part of the media
  * identity used to resolve the AniList ID.
  */
+/**
+ * Shared recommendation contract. The gateway applies these limits in the
+ * AniList query; the Brain repeats the same checks against the metadata carried
+ * by every card so a model response or fallback cannot bypass them.
+ */
+internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_PISO = 1
+internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_TETO = 10_000
+
+/**
+ * A title is not a hidden discovery when a linked anime in its franchise is
+ * popular. Null means the provider did not verify relations and must fail closed.
+ */
+internal fun relatedAnimeFitsLowPopularityBand(
+    relatedAnimeMaxPopularity: Int?,
+    popularityCeiling: Int,
+): Boolean = relatedAnimeMaxPopularity != null &&
+    relatedAnimeMaxPopularity < popularityCeiling
+
+internal fun hasExplicitRecommendationOriginConstraint(
+    question: String,
+): Boolean {
+    val q = Normalizer.normalize(
+        question.lowercase(Locale.ROOT),
+        Normalizer.Form.NFD,
+    ).replace("\\p{M}+".toRegex(), "")
+    return Regex(
+        """\b(donghua|aeni|japones\w*|japao|japanese|chines\w*|china|chinese|corean\w*|coreia|korean|korea|de qualquer pais|qualquer pais|qualquer origem|qualquer nacionalidade)\b""",
+    ).containsMatchIn(q)
+}
+
+internal fun countryOfOriginForRecommendation(question: String): String? {
+    val q = Normalizer.normalize(
+        question.lowercase(Locale.ROOT),
+        Normalizer.Form.NFD,
+    ).replace("\\p{M}+".toRegex(), "")
+    return when {
+        Regex("""\b(qualquer pais|todos os paises|qualquer origem|qualquer nacionalidade|independente do pais|tanto faz o pais|de qualquer pais)\b""")
+            .containsMatchIn(q) -> null
+        Regex("""\b(donghua|china|chinese|chinese anime|chinese animation|anime chines\w*|animes chines\w*|animacao chines\w*|animacoes chines\w*)\b""")
+            .containsMatchIn(q) -> "CN"
+        Regex("""\b(aeni|coreia|korea|korean|korean anime|korean animation|anime corean\w*|animes corean\w*|animacao corean\w*|animacoes corean\w*)\b""")
+            .containsMatchIn(q) -> "KR"
+        else -> "JP"
+    }
+}
+
+internal fun isReiRecommendationRequest(question: String): Boolean {
+    val q = Normalizer.normalize(
+        question.lowercase(Locale.ROOT),
+        Normalizer.Form.NFD,
+    ).replace("\\p{M}+".toRegex(), "")
+    // Asking where/how to watch an anime is not a request for new titles.
+    if (Regex("""\b(onde|em que|qual plataforma|qual site)\b.{0,45}\b(recomend\w*|indic\w*)\b.{0,35}\bassistir\b""")
+            .containsMatchIn(q)
+    ) return false
+    return Regex("""\b(recomend\w*|indic\w*|suger\w*|recommend\w*|suggest\w*)\b""")
+        .containsMatchIn(q) ||
+        Regex("""\b(quero|queria) (?:um|uma|algo|alguns|algumas) (?:anime|animes|recomendacao|sugestao)\b""")
+            .containsMatchIn(q) ||
+        Regex("""\b(algo (?:pra|para) assistir|manda (?:um )?anime|anime de|animes de|separ\w*|manda|mostra|passa)\b""")
+            .containsMatchIn(q)
+}
+
+internal fun recommendationCardFitsLowPopularityBand(
+    popularity: Int?,
+    relatedAnimeMaxPopularity: Int?,
+): Boolean = popularity != null &&
+    popularity in REI_RECOMMENDATION_POUCO_CONHECIDO_PISO until
+        REI_RECOMMENDATION_POUCO_CONHECIDO_TETO &&
+    relatedAnimeFitsLowPopularityBand(
+        relatedAnimeMaxPopularity,
+        REI_RECOMMENDATION_POUCO_CONHECIDO_TETO,
+    )
+
+internal fun recommendationCardHasRequiredOrigin(
+    countryOfOrigin: String?,
+    requiredCountry: String?,
+): Boolean = requiredCountry == null ||
+    countryOfOrigin.equals(requiredCountry, ignoreCase = true)
+
+internal fun recommendationCardHasRequiredFormat(
+    format: String?,
+    movieOnly: Boolean,
+    noMovies: Boolean,
+): Boolean {
+    val normalized = format?.uppercase(Locale.ROOT)
+    if (movieOnly) return normalized == "MOVIE"
+    if (noMovies) return normalized != null && normalized != "MOVIE"
+    return true
+}
+
 internal fun tituloBaseParaComunidadeAniList(title: String): String {
     val value = title.trim()
     if (value.isBlank()) return value
@@ -69,8 +160,16 @@ internal fun reiFranchiseKey(title: String): String {
         Regex("\\b(season|part|cour|final|thousand year blood war|tybw)\\b.*"),
         " ",
     ).replace(Regex("\\b(2nd|3rd|4th|5th|6th|7th|ii|iii|iv)\\b.*"), " ")
-    return t.trim().replace(Regex("\\s+"), " ")
+    val normalized = t.trim().replace(Regex("\\s+"), " ")
         .split(" ").take(4).joinToString(" ")
+    return when {
+        normalized.startsWith("naruto shippuden") -> "naruto"
+        normalized == "boruto" ||
+            normalized.startsWith("boruto naruto") -> "naruto"
+        normalized.startsWith("boku no hero academia") ||
+            normalized.startsWith("my hero academia") -> "my hero academia"
+        else -> normalized
+    }
 }
 internal fun reiIsLongFranchiseSeason(title: String): Boolean {
     val t = reiFranchiseKey(title)
@@ -308,6 +407,7 @@ interface ReiIaGateway {
         // prioridade/card principal, fallback
         // ligado; fonte exclusiva pedida desliga.
         permitirFallbackKitsu: Boolean = true,
+        countryOfOrigin: String? = "JP",
     ): AiResult<List<AiAnimeCard>>
 
     /** Fonte pedida e ordem: recomendacao direto
@@ -525,6 +625,7 @@ class ReiIaGatewaySomenteLocal(
         startedOnly: Boolean, poucoConhecido: Boolean,
         tags: List<String>, avoidTags: List<String>,
         permitirFallbackKitsu: Boolean,
+        countryOfOrigin: String?,
     ): AiResult<List<AiAnimeCard>> =
         if (podeEnviar()) delegate.recomendarAniList(
             genre, trending, shortOnly, excludeAniListId,
@@ -535,7 +636,7 @@ class ReiIaGatewaySomenteLocal(
             movieOnly, noMovies, finishedOnly,
             releasingOnly, unfinishedOnly, startedOnly,
             poucoConhecido, tags, avoidTags,
-            permitirFallbackKitsu,
+            permitirFallbackKitsu, countryOfOrigin,
         ) else bloqueado()
 
     override suspend fun recomendarKitsu(
@@ -1395,12 +1496,14 @@ class AiLibraryGateway(
         poucoConhecido: Boolean, // seq15: faixa popularidade
         tags: List<String>, avoidTags: List<String>, // seq42
         permitirFallbackKitsu: Boolean,
+        countryOfOrigin: String?,
     ): AiResult<List<AiAnimeCard>> = cachedAniList(
         "discover:$genre:$extraGenre:${extraGenres.sorted()}:$trending:$shortOnly:$longOnly:$excludeAniListId:$limit:" +
             excludeAniListIds.sorted().joinToString(",") + ":" + avoidGenres.sorted().joinToString(",") +
             ":score=$scoreSort:pouco=$poucoConhecido:y=$yearFrom-$yearTo:s=$minScore-$maxScore:" +
             "e=$minEpisodes-$maxEpisodes:movie=$movieOnly:nm=$noMovies:f=$finishedOnly:r=$releasingOnly:u=$unfinishedOnly:st=$startedOnly" +
-            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}" + // seq42: tag na chave
+            ":tags=${tags.sorted()}:avoidTags=${avoidTags.sorted()}" +
+            ":origin=${countryOfOrigin ?: "any"}" + // country of origin is part of request identity
             if (permitirFallbackKitsu) "" else ":semKitsu",
     ) {
         recomendarAniListUncached(
@@ -1419,6 +1522,7 @@ class AiLibraryGateway(
             poucoConhecido = poucoConhecido, // seq15
             tags = tags, avoidTags = avoidTags, // seq42
             permitirFallbackKitsu = permitirFallbackKitsu,
+            countryOfOrigin = countryOfOrigin,
         )
     }
 
@@ -1445,6 +1549,7 @@ class AiLibraryGateway(
         tags: List<String> = emptyList(), // seq42
         avoidTags: List<String> = emptyList(),
         permitirFallbackKitsu: Boolean = true,
+        countryOfOrigin: String? = "JP",
     ): AiResult<List<AiAnimeCard>> = guard {
         val cap = limit.coerceIn(1, REI_MAX_CARDS)
         // pD: hasFilters discover — status/sem-filme ampliam o pool.
@@ -1508,10 +1613,12 @@ class AiLibraryGateway(
                 kotlinx.coroutines.SupervisorJob() +
                     Dispatchers.IO,
             )
-        val kitsuAsync = if (permitirFallbackKitsu &&
+        val kitsuAsync = if (countryOfOrigin == null &&
+            permitirFallbackKitsu &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = 0, cap = cap,
                 toggleAtivo = ReiKitsuToggle.ativo(),
+                poucoConhecido = poucoConhecido,
             )
         ) {
             kitsuScope.async {
@@ -1574,7 +1681,7 @@ class AiLibraryGateway(
                 // seq15: faixa de verdade na consulta, nao pos-filtro
                 // sobre o topo famoso.
                 popularityLesser = if (poucoConhecido) POUCO_CONHECIDO_TETO else null,
-                popularityGreater = if (poucoConhecido) POUCO_CONHECIDO_PISO else null,
+                popularityGreater = if (poucoConhecido) (POUCO_CONHECIDO_PISO - 1).coerceAtLeast(0) else null,
                 tags = tags, avoidTags = avoidTags, // seq42
                 extraGenres = (listOfNotNull(extraGenre) +
                     extraGenres).distinct(),
@@ -1585,6 +1692,10 @@ class AiLibraryGateway(
                 // Grupo 3 D: avoidGenres na
                 // consulta (genre_not_in).
                 avoidGenres = avoidGenres.toList(),
+                // Titulos derivados nao sao tratados como desconhecidos
+                // quando a franquia de anime relacionada e muito popular.
+                includeFranchisePopularity = poucoConhecido,
+                countryOfOrigin = countryOfOrigin,
                         )
                     }
                 }.awaitAll()
@@ -1641,6 +1752,18 @@ class AiLibraryGateway(
                         if (!genre.isNullOrBlank() && genre !in anime.genres) continue
                         if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                         if (anime.genres.any { it in avoidGenres }) continue
+                        if (countryOfOrigin != null &&
+                            !recommendationCardHasRequiredOrigin(
+                                anime.countryOfOrigin,
+                                countryOfOrigin,
+                            )
+                        ) continue
+                        if (poucoConhecido &&
+                            !recommendationCardFitsLowPopularityBand(
+                                anime.popularity,
+                                anime.relatedAnimeMaxPopularity,
+                            )
+                        ) continue
                         if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                         fresh += anime.popularity to aniListCard(anime)
                         if (fresh.size >= collectCap) break
@@ -1662,11 +1785,13 @@ class AiLibraryGateway(
         // que faltam (dedupe por titulo, capa
         // AniList principal). Fonte no card.
         if (delivered.size < cap &&
+            countryOfOrigin == null &&
             permitirFallbackKitsu &&
             ReiKitsuFallback.deveCompletarComKitsu(
                 aniListQtd = delivered.size,
                 cap = cap,
                 toggleAtivo = ReiKitsuToggle.ativo(),
+                poucoConhecido = poucoConhecido,
             )
         ) {
             val kitsu = kitsuAsync?.await()
@@ -3630,6 +3755,10 @@ class AiLibraryGateway(
             } else anime.status,
             studio = anime.studios.firstOrNull(),
             episodes = anime.episodes?.takeIf { it > 0 },
+            format = anime.format,
+            countryOfOrigin = anime.countryOfOrigin,
+            popularity = anime.popularity,
+            relatedAnimeMaxPopularity = anime.relatedAnimeMaxPopularity,
         )
     }
 
@@ -4331,8 +4460,8 @@ class AiLibraryGateway(
         // seq15: faixa "pouco conhecido" (usuarios com o titulo na
         // lista no AniList). Piso evita obscuro sem dado; teto corta
         // o famoso. Calibrar apos teste no aparelho.
-        private const val POUCO_CONHECIDO_PISO = 1_000
-        private const val POUCO_CONHECIDO_TETO = 75_000
+        private const val POUCO_CONHECIDO_PISO = REI_RECOMMENDATION_POUCO_CONHECIDO_PISO
+        private const val POUCO_CONHECIDO_TETO = REI_RECOMMENDATION_POUCO_CONHECIDO_TETO
         private val aniListCache =
             mutableMapOf<String, Pair<Long, AiResult<*>>>()
         @Volatile private var aniListCooldownUntil: Long = 0L

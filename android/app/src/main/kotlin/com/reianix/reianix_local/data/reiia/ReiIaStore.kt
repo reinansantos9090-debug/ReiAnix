@@ -945,6 +945,7 @@ class ReiIaStore(context: Context) {
         .put("genre", c.genre ?: "").put("seedTitle", c.seedTitle?.take(80) ?: "")
         .put("shortOnly", c.shortOnly).put("longOnly", c.longOnly)
         .put("trending", c.trending)
+        .put("poucoConhecido", c.poucoConhecido)
         .put("preferredQuantity", c.preferredQuantity ?: 0)
         .put("lastQuantity", c.lastQuantity ?: 0)
         .put("pendingQuantity", c.pendingQuantity ?: 0)
@@ -1011,6 +1012,7 @@ class ReiIaStore(context: Context) {
             shortOnly = json.optBoolean("shortOnly"),
             longOnly = json.optBoolean("longOnly"),
             trending = json.optBoolean("trending"),
+            poucoConhecido = json.optBoolean("poucoConhecido"),
             preferredQuantity = qty("preferredQuantity"),
             lastQuantity = qty("lastQuantity"),
             pendingQuantity = qty("pendingQuantity"),
