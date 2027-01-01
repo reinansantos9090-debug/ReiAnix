@@ -37,16 +37,52 @@ import kotlin.math.roundToInt
  * identity used to resolve the AniList ID.
  */
 /**
- * An entry with low individual popularity is not a hidden discovery when
- * AniList links it to a highly popular anime in the same franchise.
- * Missing relation data stays neutral; the discovery query requests it only
- * for explicit low-popularity searches.
+ * Shared recommendation contract. The gateway applies these limits in the
+ * AniList query; the Brain repeats the same checks against the metadata carried
+ * by every card so a model response or fallback cannot bypass them.
+ */
+internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_PISO = 1_000
+internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_TETO = 75_000
+
+/**
+ * A title is not a hidden discovery when a linked anime in its franchise is
+ * popular. Null means the provider did not verify relations and must fail closed.
  */
 internal fun relatedAnimeFitsLowPopularityBand(
     relatedAnimeMaxPopularity: Int?,
     popularityCeiling: Int,
 ): Boolean = relatedAnimeMaxPopularity != null &&
     relatedAnimeMaxPopularity < popularityCeiling
+
+internal fun countryOfOriginForRecommendation(question: String): String {
+    val q = Normalizer.normalize(
+        question.lowercase(Locale.ROOT),
+        Normalizer.Form.NFD,
+    ).replace("\\p{M}+".toRegex(), "")
+    return when {
+        Regex("""\\b(donghua|anime chines|animes chineses|animacao chinesa|animacoes chinesas)\\b""")
+            .containsMatchIn(q) -> "CN"
+        Regex("""\\b(aeni|anime corean|animes coreanos|animacao coreana|animacoes coreanas)\\b""")
+            .containsMatchIn(q) -> "KR"
+        else -> "JP"
+    }
+}
+
+internal fun recommendationCardFitsLowPopularityBand(
+    popularity: Int?,
+    relatedAnimeMaxPopularity: Int?,
+): Boolean = popularity != null &&
+    popularity in REI_RECOMMENDATION_POUCO_CONHECIDO_PISO until
+        REI_RECOMMENDATION_POUCO_CONHECIDO_TETO &&
+    relatedAnimeFitsLowPopularityBand(
+        relatedAnimeMaxPopularity,
+        REI_RECOMMENDATION_POUCO_CONHECIDO_TETO,
+    )
+
+internal fun recommendationCardHasRequiredOrigin(
+    countryOfOrigin: String?,
+    requiredCountry: String,
+): Boolean = countryOfOrigin.equals(requiredCountry, ignoreCase = true)
 
 internal fun tituloBaseParaComunidadeAniList(title: String): String {
     val value = title.trim()
@@ -4362,8 +4398,8 @@ class AiLibraryGateway(
         // seq15: faixa "pouco conhecido" (usuarios com o titulo na
         // lista no AniList). Piso evita obscuro sem dado; teto corta
         // o famoso. Calibrar apos teste no aparelho.
-        private const val POUCO_CONHECIDO_PISO = 1_000
-        private const val POUCO_CONHECIDO_TETO = 75_000
+        private const val POUCO_CONHECIDO_PISO = REI_RECOMMENDATION_POUCO_CONHECIDO_PISO
+        private const val POUCO_CONHECIDO_TETO = REI_RECOMMENDATION_POUCO_CONHECIDO_TETO
         private val aniListCache =
             mutableMapOf<String, Pair<Long, AiResult<*>>>()
         @Volatile private var aniListCooldownUntil: Long = 0L
