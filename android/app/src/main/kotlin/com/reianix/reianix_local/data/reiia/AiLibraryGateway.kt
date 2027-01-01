@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
 internal fun relatedAnimeFitsLowPopularityBand(
     relatedAnimeMaxPopularity: Int?,
     popularityCeiling: Int,
-): Boolean = relatedAnimeMaxPopularity == null ||
+): Boolean = relatedAnimeMaxPopularity != null &&
     relatedAnimeMaxPopularity < popularityCeiling
 
 internal fun tituloBaseParaComunidadeAniList(title: String): String {
