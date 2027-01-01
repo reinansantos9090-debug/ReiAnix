@@ -54,6 +54,18 @@ internal fun relatedAnimeFitsLowPopularityBand(
 ): Boolean = relatedAnimeMaxPopularity != null &&
     relatedAnimeMaxPopularity < popularityCeiling
 
+internal fun hasExplicitRecommendationOriginConstraint(
+    question: String,
+): Boolean {
+    val q = Normalizer.normalize(
+        question.lowercase(Locale.ROOT),
+        Normalizer.Form.NFD,
+    ).replace("\\p{M}+".toRegex(), "")
+    return Regex(
+        """\\b(donghua|aeni|japones\\w*|japao|japanese|chines\\w*|china|chinese|corean\\w*|coreia|korean|korea|de qualquer pais|qualquer pais|qualquer origem|qualquer nacionalidade)\\b""",
+    ).containsMatchIn(q)
+}
+
 internal fun countryOfOriginForRecommendation(question: String): String? {
     val q = Normalizer.normalize(
         question.lowercase(Locale.ROOT),
