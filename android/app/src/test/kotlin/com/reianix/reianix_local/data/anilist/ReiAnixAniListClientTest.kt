@@ -491,7 +491,7 @@ class ReiAnixAniListClientTest {
         val transport = FakeTransport(AniListHttpResponse(200, """
             {"data":{"Page":{"media":[
               {"id":101,"isAdult":false,"title":{"romaji":"Romance A"},"genres":["Romance"],
-               "averageScore":82,"popularity":12345,"episodes":12,"seasonYear":2020,"countryOfOrigin":"JP",
+               "averageScore":82,"popularity":8234,"episodes":12,"seasonYear":2020,"countryOfOrigin":"JP",
                "relations":{"edges":[
                  {"relationType":"SEQUEL","node":{"id":202,"isAdult":false,"type":"ANIME","format":"TV","popularity":250000}},
                  {"relationType":"SOURCE","node":{"id":303,"isAdult":false,"type":"MANGA","format":null,"popularity":900000,"relations":{"edges":[{"relationType":"ADAPTATION","node":{"id":505,"isAdult":false,"type":"ANIME","format":"TV","popularity":400000}}]}}},
@@ -511,7 +511,7 @@ class ReiAnixAniListClientTest {
         )
         assertTrue(result is AniListResult.Success)
         val anime = (result as AniListResult.Success).value
-        assertEquals(12345, anime.single().popularity)
+        assertEquals(8234, anime.single().popularity)
         // Related anime affect franchise popularity; manga and character links do not.
         assertEquals(550000, anime.single().relatedAnimeMaxPopularity)
         assertEquals("JP", anime.single().countryOfOrigin)
