@@ -1313,7 +1313,7 @@ class ReiAnixAniListClient(
         private val DISCOVERY_FRANCHISE_RELATIONS = setOf(
             "ADAPTATION", "PREQUEL", "SEQUEL", "PARENT",
             "SIDE_STORY", "SUMMARY", "ALTERNATIVE", "SPIN_OFF",
-            "COMPILATION",
+            "COMPILATION", "OTHER",
         )
         private val DISCOVERY_INTERMEDIATE_RELATIONS = setOf(
             "SOURCE",
