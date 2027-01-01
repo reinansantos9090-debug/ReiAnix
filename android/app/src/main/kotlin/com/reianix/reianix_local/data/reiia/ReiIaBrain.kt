@@ -4054,9 +4054,9 @@ class ReiIaBrain(
                     shortOnly = true,
                     limit = REI_DEFAULT_CARDS,
                     avoidGenres = setOf(
-                    countryOfOrigin = countryOfOriginForRecommendation(q),
                         "Drama", "Horror",
                     ),
+                    countryOfOrigin = countryOfOriginForRecommendation(q),
                 )
             ) {
                 is AiResult.Ok -> r.value
@@ -6683,6 +6683,23 @@ class ReiIaBrain(
         val q = normalizeInformal(rawQuestion)
         val c = recConstraints(q)
         val detail = normalizeInformal(card.detail.orEmpty())
+        val source = sourceOf(q)
+        // A recommendation from the public catalogue must carry a verified
+        // origin. Library-only requests keep using local metadata unchanged.
+        if (source != "library") {
+            if (!recommendationCardHasRequiredOrigin(
+                    card.countryOfOrigin,
+                    countryOfOriginForRecommendation(q),
+                )
+            ) return false
+            if (c.poucoConhecido &&
+                (card.aniListId == null ||
+                    !recommendationCardFitsLowPopularityBand(
+                        card.popularity,
+                        card.relatedAnimeMaxPopularity,
+                    ))
+            ) return false
+        }
         if (c.noMovies && (
                 "filme" in detail || "movie" in detail
             )
@@ -8111,7 +8128,6 @@ class ReiIaBrain(
         var diretoPausaTotal = false
         if (reusoCards == null &&
             (tituloDireto != null ||
-                recomendacaoDireta ||
                 comparacaoDireta) &&
             !privadaTurno &&
             fonteUnica == null &&
