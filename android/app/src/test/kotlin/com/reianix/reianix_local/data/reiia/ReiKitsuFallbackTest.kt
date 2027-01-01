@@ -31,6 +31,21 @@ class ReiKitsuFallbackTest {
     }
 
     @Test fun origemEPopularidadeSaoObrigatoriasParaRecomendacaoValidada() {
+        assertFalse(hasExplicitRecommendationOriginConstraint(
+            "me recomenda 4 animes de comédia desconhecidos",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me recomenda anime japonês de comédia",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me recomenda donghua de comédia",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me indica anime coreano de romance",
+        ))
+        assertTrue(hasExplicitRecommendationOriginConstraint(
+            "me recomenda anime de qualquer país",
+        ))
         assertEquals("JP", countryOfOriginForRecommendation(
             "me recomenda 4 animes de comédia desconhecidos",
         ))
