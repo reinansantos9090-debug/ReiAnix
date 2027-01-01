@@ -6365,7 +6365,27 @@ class ReiIaBrain(
     ): Boolean {
         val q = normalizeInformal(rawQuestion)
         if (q.isBlank()) return false
-        if (isReiRecommendationRequest(q)) return true
+        if (isReiRecommendationRequest(q)) {
+            val constraints = recConstraints(q)
+            val requiresVerifiedCatalogue =
+                pedidoCanonicoRepesquisa(q) != null ||
+                    constraints.poucoConhecido ||
+                    constraints.bemAvaliado ||
+                    constraints.unfilterableLabel != null ||
+                    hasExplicitRecommendationOriginConstraint(q) ||
+                    containsAny(
+                        q,
+                        "curto", "curta", "curtinho", "curtinha",
+                        "longo", "longa", "filme", "filmes",
+                        "sem violencia", "sem gore", "sem sangue",
+                        "final triste", "final feliz",
+                        "dublado", "dublada", "dublagem",
+                        "legendado", "legendada", "legenda",
+                        "mais", "outros", "outras", "diferentes",
+                        "novos", "novas",
+                    )
+            return requiresVerifiedCatalogue
+        }
         if (isOndeAssistirQuestion(q)) return false
         if (containsAny(
                 q, "quem criou voce", "quem te criou",
