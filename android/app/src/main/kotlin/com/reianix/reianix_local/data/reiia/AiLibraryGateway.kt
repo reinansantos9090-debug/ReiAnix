@@ -74,9 +74,9 @@ internal fun countryOfOriginForRecommendation(question: String): String? {
     return when {
         Regex("""\b(qualquer pais|todos os paises|qualquer origem|qualquer nacionalidade|independente do pais|tanto faz o pais|de qualquer pais)\b""")
             .containsMatchIn(q) -> null
-        Regex("""\b(donghua|anime chines\w*|animes chines\w*|animacao chines\w*|animacoes chines\w*)\b""")
+        Regex("""\b(donghua|china|chinese|chinese anime|chinese animation|anime chines\w*|animes chines\w*|animacao chines\w*|animacoes chines\w*)\b""")
             .containsMatchIn(q) -> "CN"
-        Regex("""\b(aeni|anime corean\w*|animes corean\w*|animacao corean\w*|animacoes corean\w*)\b""")
+        Regex("""\b(aeni|korea|korean|korean anime|korean animation|anime corean\w*|animes corean\w*|animacao corean\w*|animacoes corean\w*)\b""")
             .containsMatchIn(q) -> "KR"
         else -> "JP"
     }
