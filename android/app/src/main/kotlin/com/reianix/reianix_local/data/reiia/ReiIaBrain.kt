@@ -2889,6 +2889,7 @@ class ReiIaBrain(
                     ": separei aventura pra você.",
                 genre = "Adventure",
                 excluirTitulo = excluido,
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Nada triste hoje: leve, sem drama.
@@ -2900,6 +2901,7 @@ class ReiIaBrain(
                     "coisa leve pra você, sem drama pesado.",
                 genre = "Comedy",
                 avoid = setOf("Drama"),
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Não gosta de antigos: recentes de verdade.
@@ -2912,6 +2914,7 @@ class ReiIaBrain(
                     "separei lançamentos recentes pra você.",
                 genre = null,
                 yearFrom = 2018,
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Gênero positivo pedido com exclusão de outro
@@ -2936,6 +2939,7 @@ class ReiIaBrain(
                     "separei outro gênero pra você.",
                 genre = null,
                 avoid = setOf(negado.second),
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             )
         }
         // Preferência negada sem pedido: reconhece e oferece.
@@ -2979,10 +2983,12 @@ class ReiIaBrain(
         avoid: Set<String> = emptySet(),
         yearFrom: Int? = null,
         excluirTitulo: String? = null,
+        countryOfOrigin: String? = "JP",
     ): ReiIaReply {
         val r = gateway.recomendarAniList(
             genre = genre, limit = REI_DEFAULT_CARDS,
             avoidGenres = avoid, yearFrom = yearFrom,
+            countryOfOrigin = countryOfOrigin,
         )
         val cards = (r as? AiResult.Ok)?.value.orEmpty()
             .filter { card ->
@@ -6684,9 +6690,16 @@ class ReiIaBrain(
         val c = recConstraints(q)
         val detail = normalizeInformal(card.detail.orEmpty())
         val source = sourceOf(q)
+        val isRecommendation = containsAny(
+            q,
+            "recomenda", "indica", "sugere",
+            "quero um anime", "quero uma anime",
+            "algo pra assistir", "algo para assistir",
+            "anime de", "animes de",
+        )
         // A recommendation from the public catalogue must carry a verified
-        // origin. Library-only requests keep using local metadata unchanged.
-        if (source != "library") {
+        // origin. Ordinary title lookups and library-only requests stay intact.
+        if (isRecommendation && source != "library") {
             if (!recommendationCardHasRequiredOrigin(
                     card.countryOfOrigin,
                     countryOfOriginForRecommendation(q),
@@ -9413,6 +9426,37 @@ class ReiIaBrain(
                         ?: session.context.seedTitle,
                 ),
             ))
+        }
+        val pedidoRecomendacaoSemFerramenta =
+            tool == null &&
+                tituloDireto == null &&
+                containsAny(
+                    qNormFontes,
+                    "recomenda", "indica", "sugere",
+                    "quero um anime", "quero uma anime",
+                    "algo pra assistir", "algo para assistir",
+                    "anime de", "animes de",
+                )
+        if (pedidoRecomendacaoSemFerramenta) {
+            val quantidade = parseQuantity(qNormFontes)
+                ?.coerceIn(1, REI_MAX_CARDS)
+            val pedido = quantidade?.let {
+                "Não consegui confirmar as $it recomendações pedidas."
+            } ?: "Não consegui confirmar recomendações para esse pedido."
+            return comAcaoMultiTurno(
+                acaoMultiClausula,
+                ReiIaReply(
+                    text = pedido +
+                        " Prefiro não inventar títulos nem apresentar " +
+                        "obras sem verificar os critérios.",
+                    cards = emptyList(),
+                    chips = listOf("Tentar novamente"),
+                    context = session.context.copy(
+                        pendingRequest = null,
+                        fallbackStreak = 0,
+                    ),
+                ),
+            )
         }
         return comAcaoMultiTurno(
                 acaoMultiClausula, ReiIaReply(
