@@ -36,6 +36,18 @@ import kotlin.math.roundToInt
  * season/part suffix is a discussion filter, not part of the media
  * identity used to resolve the AniList ID.
  */
+/**
+ * An entry with low individual popularity is not a hidden discovery when
+ * AniList links it to a highly popular anime in the same franchise.
+ * Missing relation data stays neutral; the discovery query requests it only
+ * for explicit low-popularity searches.
+ */
+internal fun relatedAnimeFitsLowPopularityBand(
+    relatedAnimeMaxPopularity: Int?,
+    popularityCeiling: Int,
+): Boolean = relatedAnimeMaxPopularity == null ||
+    relatedAnimeMaxPopularity < popularityCeiling
+
 internal fun tituloBaseParaComunidadeAniList(title: String): String {
     val value = title.trim()
     if (value.isBlank()) return value
@@ -1654,8 +1666,10 @@ class AiLibraryGateway(
                         if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                         if (anime.genres.any { it in avoidGenres }) continue
                         if (poucoConhecido &&
-                            (anime.relatedAnimeMaxPopularity
-                                ?: 0) >= POUCO_CONHECIDO_TETO
+                            !relatedAnimeFitsLowPopularityBand(
+                                anime.relatedAnimeMaxPopularity,
+                                POUCO_CONHECIDO_TETO,
+                            )
                         ) continue
                         if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                         fresh += anime.popularity to aniListCard(anime)
