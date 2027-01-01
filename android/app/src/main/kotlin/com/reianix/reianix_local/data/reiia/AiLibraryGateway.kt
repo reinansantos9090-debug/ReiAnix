@@ -60,9 +60,9 @@ internal fun countryOfOriginForRecommendation(question: String): String {
         Normalizer.Form.NFD,
     ).replace("\\p{M}+".toRegex(), "")
     return when {
-        Regex("""\\b(donghua|anime chines|animes chineses|animacao chinesa|animacoes chinesas)\\b""")
+        Regex("""\b(donghua|anime chines\w*|animes chines\w*|animacao chines\w*|animacoes chines\w*)\b""")
             .containsMatchIn(q) -> "CN"
-        Regex("""\\b(aeni|anime corean|animes coreanos|animacao coreana|animacoes coreanas)\\b""")
+        Regex("""\b(aeni|anime corean\w*|animes corean\w*|animacao corean\w*|animacoes corean\w*)\b""")
             .containsMatchIn(q) -> "KR"
         else -> "JP"
     }
