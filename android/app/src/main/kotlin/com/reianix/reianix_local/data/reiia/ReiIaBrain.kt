@@ -4054,6 +4054,7 @@ class ReiIaBrain(
                     shortOnly = true,
                     limit = REI_DEFAULT_CARDS,
                     avoidGenres = setOf(
+                    countryOfOrigin = countryOfOriginForRecommendation(q),
                         "Drama", "Horror",
                     ),
                 )
@@ -6879,6 +6880,7 @@ class ReiIaBrain(
             finishedOnly = c.finishedOnly,
             releasingOnly = c.releasingOnly,
             poucoConhecido = c.poucoConhecido,
+            countryOfOrigin = countryOfOriginForRecommendation(q),
             permitirFallbackKitsu = false,
         )
         return when (result) {
@@ -8544,6 +8546,7 @@ class ReiIaBrain(
                                 c.poucoConhecido,
                             permitirFallbackKitsu =
                                 ReiFontes.fallbackKitsuPermitido(q),
+                            countryOfOrigin = countryOfOriginForRecommendation(q),
                         )
                     }
                 ) {
@@ -8790,6 +8793,7 @@ class ReiIaBrain(
                                 cRot.poucoConhecido,
                             permitirFallbackKitsu =
                                 ReiFontes.fallbackKitsuPermitido(qNormFontes),
+                            countryOfOrigin = countryOfOriginForRecommendation(qNormFontes),
                         )
                     }
                 ) {
@@ -52393,6 +52397,7 @@ class ReiIaBrain(
                 } else {
                     (gateway.recomendarAniList(pairGenre, trending, shortOnly, null, takeQty, seenAni, longOnly, recAvoidGenres - setOfNotNull(pairGenre), bemAvaliado, /* pA: par ani avoid */ null, poucoConhecido = constraints.poucoConhecido, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly, /* pA: passa params */
                     tags = tagsOf(q, pairGenre), avoidTags = avoidTagsOf(q), // seq42
+                    countryOfOrigin = countryOfOriginForRecommendation(q),
                 ) as? AiResult.Ok)?.value.orEmpty()
                 }
                 multiCards += got
@@ -52617,6 +52622,7 @@ class ReiIaBrain(
             val localCards = (gateway.recomendar(null, localGenre, shortOnly, localQty, excludeLocal, longOnly, recAvoidGenres - setOfNotNull(localGenre), localExtra, extraGenres = localExtras, /* pAIfix: gateway todos local */ bemAvaliado = bemAvaliado, yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly) as? AiResult.Ok)?.value.orEmpty()
             val aniCards = (gateway.recomendarAniList(aniGenre, trending, shortOnly, null, aniQty, excludeAni, longOnly, recAvoidGenres - setOfNotNull(aniGenre), bemAvaliado, aniExtra, extraGenres = aniExtras, /* pAIfix: gateway todos ani */ yearFrom = constraints.yearFrom, yearTo = constraints.yearTo, minScore = constraints.minScore, maxScore = constraints.maxScore, minEpisodes = constraints.minEpisodes, maxEpisodes = constraints.maxEpisodes, movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly,
                 tags = tagsOf(q, null), avoidTags = avoidTagsOf(q), // seq42
+                countryOfOrigin = countryOfOriginForRecommendation(q),
             ) as? AiResult.Ok)?.value.orEmpty()
             val all = localCards + aniCards
             if (all.isNotEmpty()) {
@@ -52942,6 +52948,7 @@ class ReiIaBrain(
             movieOnly = constraints.movieOnly, noMovies = constraints.noMovies, finishedOnly = constraints.finishedOnly, releasingOnly = constraints.releasingOnly, unfinishedOnly = constraints.unfinishedOnly, startedOnly = constraints.startedOnly /* pA: passa params */,
             poucoConhecido = constraints.poucoConhecido, // seq15: faixa
             tags = tagsOf(q, null), avoidTags = avoidTagsOf(q), // seq42
+            countryOfOrigin = countryOfOriginForRecommendation(q),
         )
         // FrenteA treino100: genero coordenado que filtra
         // junto e nomeado na entrega ("fantasia com muita
