@@ -55,8 +55,20 @@ class ReiKitsuFallbackTest {
         assertEquals("CN", countryOfOriginForRecommendation(
             "quero anime chinês de fantasia",
         ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "me recomenda anime da China",
+        ))
+        assertEquals("CN", countryOfOriginForRecommendation(
+            "recommend Chinese anime",
+        ))
         assertEquals("KR", countryOfOriginForRecommendation(
             "me indica anime coreano de romance",
+        ))
+        assertEquals("KR", countryOfOriginForRecommendation(
+            "quero anime da Coreia",
+        ))
+        assertEquals("KR", countryOfOriginForRecommendation(
+            "recommend Korean anime",
         ))
         assertEquals(null, countryOfOriginForRecommendation(
             "me recomenda comédia de qualquer país",
