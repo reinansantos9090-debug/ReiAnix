@@ -87,6 +87,7 @@ object ReiKitsuFallback {
             coverUrls = chain,
             statusLabel = anime.status,
             episodes = anime.episodes?.takeIf { it > 0 },
+            format = anime.format,
         )
     }
 
