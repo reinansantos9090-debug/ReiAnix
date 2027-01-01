@@ -12359,6 +12359,27 @@ class ReiIaBrainHarnessTest {
                     relatedAnimeMaxPopularity = 18_000,
                 ),
                 AiAnimeCard(
+                    0, "Ne Zha 2", 2025,
+                    listOf("Comedy"), "★ 8.3",
+                    aniListId = 805, format = "MOVIE",
+                    countryOfOrigin = "CN", popularity = 6_000,
+                    relatedAnimeMaxPopularity = 0,
+                ),
+                AiAnimeCard(
+                    0, "Gintama: Yoshiwara in Flames", 2026,
+                    listOf("Comedy"), "★ 8.8",
+                    aniListId = 806, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 45_000,
+                    relatedAnimeMaxPopularity = 250_000,
+                ),
+                AiAnimeCard(
+                    0, "Bocchi the Rock! Recap Part 2", 2024,
+                    listOf("Comedy"), "★ 8.4",
+                    aniListId = 807, format = "MOVIE",
+                    countryOfOrigin = "JP", popularity = 12_000,
+                    relatedAnimeMaxPopularity = 150_000,
+                ),
+                AiAnimeCard(
                     0, "Tamayura: Sotsugyou Shashin Part 4", 2016,
                     listOf("Comedy"), "★ 8.1",
                     aniListId = 803, format = "MOVIE",
@@ -12397,6 +12418,9 @@ class ReiIaBrainHarnessTest {
         )
         assertFalse(reply.text.contains("Doraemon", ignoreCase = true))
         assertFalse(reply.text.contains("Chiikawa", ignoreCase = true))
+        assertFalse(reply.text.contains("Ne Zha", ignoreCase = true))
+        assertFalse(reply.text.contains("Gintama", ignoreCase = true))
+        assertFalse(reply.text.contains("Bocchi", ignoreCase = true))
     }
 
     // Correcao de entidade antes das Partes: desculpa 1x + busca do
