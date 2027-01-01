@@ -12362,7 +12362,7 @@ class ReiIaBrainHarnessTest {
         )
         assertTrue(
             "nao deve afirmar que encontrou quatro: ${reply.text}",
-            reply.text.contains("Encontrei 2 das 4 opções pedidas"),
+            reply.text.contains("Encontrei 2 opções menos conhecidas de comédia (das 4 pedidas)"),
         )
         assertTrue(
             "deve explicar que nao completou com incompatíveis: ${reply.text}",
