@@ -1163,14 +1163,20 @@ class ReiAnixAniListClient(
         val relatedAnimeMaxPopularity = media.objectOrNull("relations")
             ?.arrayOrNull("edges")
             ?.let { edges ->
-                edges.mapNotNull { edge ->
-                    val relation = edge.objectOrNull("node") ?: return@mapNotNull null
-                    val relationType = edge.stringOrNull("relationType")
-                    if (relationType !in DISCOVERY_FRANCHISE_RELATIONS ||
-                        relation.stringOrNull("type") != "ANIME" ||
-                        relation.optBoolean("isAdult", false)
-                    ) return@mapNotNull null
-                    relation.intOrNull("popularity")?.takeIf { it > 0 }
+                buildList {
+                    for (index in 0 until edges.length()) {
+                        val edge = edges.optJSONObject(index) ?: continue
+                        val relation = edge.objectOrNull("node") ?: continue
+                        val relationType = edge.stringOrNull("relationType")
+                        if (relationType == null ||
+                            relationType !in DISCOVERY_FRANCHISE_RELATIONS ||
+                            relation.stringOrNull("type") != "ANIME" ||
+                            relation.optBoolean("isAdult", false)
+                        ) continue
+                        relation.intOrNull("popularity")
+                            ?.takeIf { it > 0 }
+                            ?.let(::add)
+                    }
                 }.maxOrNull()
             }
         val title = media.objectOrNull("title")
