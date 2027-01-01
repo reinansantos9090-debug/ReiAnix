@@ -9347,11 +9347,11 @@ class ReiIaBrain(
                         "opções de ${genrePt(genero).lowercase()}"
                     else -> "opções"
                 }
-                "Encontrei ${cardsFinais.size}" +
+                "Encontrei ${cardsFinais.size} $label" +
                     (quantidadePedida?.takeIf {
                         it > cardsFinais.size
-                    }?.let { " das $it opções pedidas" } ?: "") +
-                    " $label: " +
+                    }?.let { " (das $it pedidas)" } ?: "") +
+                    ": " +
                     cardsFinais.joinToString(", ") {
                         "**${it.title}**"
                     } + "." +
