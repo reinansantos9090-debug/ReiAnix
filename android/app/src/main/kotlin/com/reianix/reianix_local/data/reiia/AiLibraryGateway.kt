@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
  * AniList query; the Brain repeats the same checks against the metadata carried
  * by every card so a model response or fallback cannot bypass them.
  */
-internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_PISO = 1_000
+internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_PISO = 1
 internal const val REI_RECOMMENDATION_POUCO_CONHECIDO_TETO = 10_000
 
 /**
