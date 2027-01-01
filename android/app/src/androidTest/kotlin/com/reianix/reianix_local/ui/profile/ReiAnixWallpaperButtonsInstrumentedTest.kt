@@ -30,7 +30,7 @@ class ReiAnixWallpaperButtonsInstrumentedTest {
     @Test
     fun optedInButtonsRevealWallpaperAndRestoreOriginalStyle() {
         val active = mutableStateOf(true)
-        val wallpaper = Color(0xFF244A66)
+        val wallpaper = Color(0xFFF4F6FA)
         val labels = listOf("Selecionar pasta", "Adicionar pasta", "Atualizar")
         var clicks = 0
         composeRule.setContent {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -73,14 +74,14 @@ internal fun ReiAnixPaletteRow(selected: ReiAnixPalette, onConfirm: (ReiAnixPale
     )
 
     val draft = draftKey?.let { ReiAnixPalette.fromKey(it) } ?: return
-    val dialogAccent = reiAnixDarkPaletteScheme().primary
+    val dialogAccent = MaterialTheme.colorScheme.primary
     val buttonColors = ButtonDefaults.textButtonColors(contentColor = dialogAccent)
     AlertDialog(
         onDismissRequest = { draftKey = null },
         shape = RoundedCornerShape(18.dp),
-        containerColor = Color.Black,
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         title = { Text(title) },
         text = {
@@ -104,13 +105,13 @@ internal fun ReiAnixPaletteRow(selected: ReiAnixPalette, onConfirm: (ReiAnixPale
                             onClick = null,
                             colors = RadioButtonDefaults.colors(
                                 selectedColor = dialogAccent,
-                                unselectedColor = Color.White.copy(alpha = 0.75f),
+                                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                         )
                         Box(
                             Modifier.padding(start = 12.dp).size(14.dp)
                                 .background(palette.swatch, CircleShape)
-                                .border(1.dp, Color.White.copy(alpha = 0.75f), CircleShape),
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                         )
                         Text(stringResource(palette.label), Modifier.padding(start = 8.dp))
                     }

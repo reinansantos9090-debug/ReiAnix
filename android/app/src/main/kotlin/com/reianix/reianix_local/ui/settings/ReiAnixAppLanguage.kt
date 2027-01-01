@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -132,9 +133,9 @@ internal fun ReiAnixAppLanguageRow() {
         AlertDialog(
             onDismissRequest = { showDialog = false },
             shape = RoundedCornerShape(18.dp),
-            containerColor = Color.Black,
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
             title = { Text(stringResource(R.string.locale_title)) },
             text = {
@@ -164,7 +165,7 @@ internal fun ReiAnixAppLanguageRow() {
                                 selected = selected == tag,
                                 onClick = null,
                                 colors = RadioButtonDefaults.colors(
-                                    unselectedColor = Color.White.copy(alpha = 0.75f),
+                                    unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
                             )
                             appLanguageFlags[tag]?.let { flag ->

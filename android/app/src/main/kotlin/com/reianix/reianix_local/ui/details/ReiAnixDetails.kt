@@ -1552,7 +1552,7 @@ private fun DetailsHero(
                         Text(
                             text = localizedGenreLabel(genre.name),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

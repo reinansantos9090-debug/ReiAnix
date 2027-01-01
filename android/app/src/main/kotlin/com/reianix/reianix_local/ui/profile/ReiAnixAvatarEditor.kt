@@ -75,7 +75,7 @@ internal fun ReiAnixAvatarEditor(
     val bitmap = loaded.bitmap
     BackHandler { if (!busy) onCancel() }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding(),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
@@ -90,7 +90,7 @@ internal fun ReiAnixAvatarEditor(
                 enabled = !busy,
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("avatar-editor-cancel"),
             ) {
-                Text(stringResource(R.string.locale_cancel), color = Color.White, fontSize = 18.sp)
+                Text(stringResource(R.string.locale_cancel), color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp)
             }
             TextButton(
                 onClick = {
@@ -99,7 +99,7 @@ internal fun ReiAnixAvatarEditor(
                 enabled = !busy && bitmap != null,
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("avatar-editor-save"),
             ) {
-                Text(stringResource(R.string.pref_save), color = Color.White, fontSize = 18.sp)
+                Text(stringResource(R.string.pref_save), color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp)
             }
         }
         // Reserve the same height throughout loading, editing and saving.
@@ -193,11 +193,11 @@ internal fun ReiAnixAvatarEditor(
             } else if (loadingSelection || loaded.loading) {
                 CircularProgressIndicator(Modifier.testTag("avatar-editor-loading"))
             } else {
-                Text(stringResource(R.string.tail_avatar_open_failed), color = Color.White)
+                Text(stringResource(R.string.tail_avatar_open_failed), color = MaterialTheme.colorScheme.onSurface)
             }
         }
         if (bitmap != null) {
-            Text(stringResource(R.string.tail_avatar_crop), color = Color.White,
+            Text(stringResource(R.string.tail_avatar_crop), color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
             Slider(value = fraction, onValueChange = { fraction = it }, valueRange = .15f..1f,
                 enabled = !busy, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))

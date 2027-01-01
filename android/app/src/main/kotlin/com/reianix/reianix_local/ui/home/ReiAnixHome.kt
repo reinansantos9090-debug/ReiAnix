@@ -1224,7 +1224,7 @@ private fun HomeHero(
                     Text(
                         text = anime.title,
                         style = ReiAnixTokens.TypographyTokens.heroTitle,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1254,7 +1254,7 @@ private fun HomeHero(
                                 Text(
                                     text = metadata.joinToString(" • "),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f, fill = false),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1269,7 +1269,7 @@ private fun HomeHero(
                                             (score / 10.0).coerceIn(0.0, 10.0),
                                         ),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFFFD54F),
+                                    color = Color(0xFFFFB300),
                                     maxLines = 1,
                                 )
                             }
@@ -1282,7 +1282,7 @@ private fun HomeHero(
                             Text(
                                 text = description,
                                 style = ReiAnixTokens.TypographyTokens.bodySecondary,
-                                color = Color.White.copy(alpha = 0.92f),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )

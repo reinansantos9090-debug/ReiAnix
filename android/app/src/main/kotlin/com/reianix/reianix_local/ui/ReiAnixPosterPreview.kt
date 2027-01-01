@@ -286,9 +286,9 @@ private fun PosterPreviewDialog(
                                 contentScale = ContentScale.Fit,
                             )
                         } else if (characterLoading) {
-                            CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White.copy(alpha = .4f), modifier = Modifier.size(48.dp))
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
                         }
                     }
                 } else {
@@ -302,12 +302,12 @@ private fun PosterPreviewDialog(
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp))
                     if (!year.isNullOrBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text(year, color = Color(0xFFAAAAAA), style = MaterialTheme.typography.bodyMedium,
+                        Text(year, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center)
                     }
                 }
@@ -327,10 +327,10 @@ private fun PosterPreviewDialog(
                         scaleX = .62f + .38f * progress
                         scaleY = scaleX
                         transformOrigin = TransformOrigin(.5f, 0f)
-                    }.clip(RoundedCornerShape(20.dp)).background(Color.Black),
+                    }.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     PreviewAction(stringResource(R.string.common_add_mylist), Icons.Filled.Add, !closing) { close(onList) }
-                    HorizontalDivider(color = Color.White.copy(alpha = .08f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     PreviewAction(
                         stringResource(if (favorite) R.string.poster_preview_remove_favorite else R.string.poster_preview_add_favorite),
                         if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -350,10 +350,10 @@ private fun PreviewAction(label: String, icon: ImageVector, enabled: Boolean, on
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, modifier = Modifier.weight(1f), color = Color.White,
+        Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
     }
 }
 
