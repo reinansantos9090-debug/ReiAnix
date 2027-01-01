@@ -17782,6 +17782,10 @@ class ReiIaBrain(
             val kind: String,
             val title: String?,
             val clause: String,
+            // Nome exato que deve chegar ao gateway. Pode carregar
+            // "season N" só quando a temporada foi pedida junto do
+            // título explícito num pedido direto, sem herança/slot.
+            val lookupTitle: String?,
         )
         // pAX: temporada global do pedido — um so
         // titulo, temporada citada num kind vale
@@ -17809,6 +17813,34 @@ class ReiIaBrain(
         }
         val pAXUmTitulo = pAXTitles.filterNotNull()
             .distinct().size <= 1
+        val pAWSeasonNumber = pAXSeasonNumQ
+            ?: pAXSeasonWordQ?.let {
+                mapOf(
+                    "primeira" to "1", "segunda" to "2",
+                    "terceira" to "3", "quarta" to "4",
+                    "quinta" to "5", "sexta" to "6",
+                    "setima" to "7", "oitava" to "8",
+                    "nona" to "9", "decima" to "10",
+                )[it]
+            }
+        // A temporada integra o termo de busca apenas no pedido direto
+        // nomeado, sem lote, sem slot e sem quantidades compostas.
+        // Em continuacoes/ordinais ela segue como filtro da clausula.
+        val pAWSeasonIsLookupSuffix =
+            pAWSeasonNumber != null &&
+                session.history.isEmpty() &&
+                session.context.pendingSlot.isNullOrBlank() &&
+                session.context.pendingSlotRequest.isNullOrBlank() &&
+                session.context.pendingRequest.isNullOrBlank() &&
+                session.context.communityTitle.isNullOrBlank() &&
+                kinds.none { (_, seg) ->
+                    Regex(
+                        """\b(\d+|dois|duas|tres|quatro|cinco|seis|sete|oito) (?:reviews?|resenhas?|criticas?|topicos?|discussoes|comentarios?|atividades|feed)\b""",
+                    ).containsMatchIn(seg)
+                } &&
+                kinds.any { (_, seg) ->
+                    extractCommunityTitle(seg, "nota") != null
+                }
         val entries = mutableListOf<pAWEntry>()
         for ((kind, seg) in kinds) {
             val title = titleFor(seg, inherit)
@@ -17862,6 +17894,14 @@ class ReiIaBrain(
                     RegexOption.IGNORE_CASE,
                 ), "",
             )?.trim()
+            val lookupTitle = if (
+                pAWSeasonIsLookupSuffix &&
+                !titleLimpo.isNullOrBlank()
+            ) {
+                "$titleLimpo season $pAWSeasonNumber"
+            } else {
+                titleLimpo
+            }
             entries += pAWEntry(
                 kind, titleLimpo,
                 pAWClause(
@@ -17871,6 +17911,7 @@ class ReiIaBrain(
                     } ?: "__titulo__",
                     seasonWord, seasonNum, kindQty,
                 ),
+                lookupTitle,
             )
         }
         val parts = mutableListOf<ReiIaReply>()
@@ -17940,7 +17981,9 @@ class ReiIaBrain(
                     // factual (mesma clausula canonica
                     // do template/retry).
                     factualReply(entry.clause, session)
-                } else communityReply(entry.clause, session)
+                } else communityReply(
+                    entry.clause, session, entry.lookupTitle,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -42366,19 +42409,9 @@ class ReiIaBrain(
         // mas sozinha nunca pode virar o nome de um anime ("nota da
         // segunda temporada" após escolher o segundo card).
         val q = traduzTemporadaBusca(q0)
-        val seasonNumber = Regex(
-            """\bseason\s+(\d{1,2})\b""",
-            RegexOption.IGNORE_CASE,
-        ).find(q)?.groupValues?.get(1)
-        fun attachRequestedSeason(title: String): String =
-            if (seasonNumber != null &&
-                !title.endsWith("season $seasonNumber", ignoreCase = true)
-            ) "$title season $seasonNumber" else title
         // p05: titulo-frase contido na frase vence o residuo ("quero comer
         // seu pancreas nota" nao procura nota de "comer").
-        ReiIaFuzzy.aliasInPhrase(q)?.let {
-            return attachRequestedSeason(it)
-        }
+        ReiIaFuzzy.aliasInPhrase(q)?.let { return it }
         val patterns = listOf(
             Regex("""episodio (?:\d+|[a-z]+(?: e [a-z]+){0,2}) (?:de|do|da) (.+)$"""),
             Regex("""episodio (?:de|do|da) (.+)$"""),
@@ -42434,7 +42467,7 @@ class ReiIaBrain(
             if (AiLibraryGateway.normalize(cleaned)
                     .matches(Regex("""season\s+\d{1,2}"""))
             ) continue
-            return attachRequestedSeason(cleaned)
+            return cleaned
         }
         // Último recurso: tira o token de temporada só durante a
         // extração residual. Se sobrar uma obra explícita, reanexa o
