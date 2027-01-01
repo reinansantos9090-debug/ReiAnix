@@ -1594,6 +1594,9 @@ class AiLibraryGateway(
                 // Grupo 3 D: avoidGenres na
                 // consulta (genre_not_in).
                 avoidGenres = avoidGenres.toList(),
+                // Titulos derivados nao sao tratados como desconhecidos
+                // quando a franquia de anime relacionada e muito popular.
+                includeFranchisePopularity = poucoConhecido,
                         )
                     }
                 }.awaitAll()
@@ -1650,6 +1653,10 @@ class AiLibraryGateway(
                         if (!genre.isNullOrBlank() && genre !in anime.genres) continue
                         if ((listOfNotNull(extraGenre) + extraGenres).any { it !in anime.genres }) continue // pAI: gw anilist todos
                         if (anime.genres.any { it in avoidGenres }) continue
+                        if (poucoConhecido &&
+                            (anime.relatedAnimeMaxPopularity
+                                ?: 0) >= POUCO_CONHECIDO_TETO
+                        ) continue
                         if (deps.aniListIntegrationService.findLocalAnimeIdsByAniListId(anime.id).isNotEmpty()) continue
                         fresh += anime.popularity to aniListCard(anime)
                         if (fresh.size >= collectCap) break
