@@ -17828,6 +17828,10 @@ class ReiIaBrain(
         // Em continuacoes/ordinais ela segue como filtro da clausula.
         val pAWSeasonIsLookupSuffix =
             pAWSeasonNumber != null &&
+                // A temporada global so vale quando todos os kinds
+                // apontam para o mesmo anime; em pedidos mistos,
+                // cada titulo conserva sua propria consulta.
+                pAXUmTitulo &&
                 session.history.isEmpty() &&
                 session.context.pendingSlot.isNullOrBlank() &&
                 session.context.pendingSlotRequest.isNullOrBlank() &&
