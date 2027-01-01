@@ -79,7 +79,7 @@ internal fun isReiRecommendationRequest(question: String): Boolean {
         .containsMatchIn(q) ||
         Regex("""\b(quero|queria) (?:um|uma|algo|alguns|algumas) (?:anime|animes|recomendacao|sugestao)\b""")
             .containsMatchIn(q) ||
-        Regex("""\b(algo (?:pra|para) assistir|manda (?:um )?anime|anime de|animes de)\b""")
+        Regex("""\b(algo (?:pra|para) assistir|manda (?:um )?anime|anime de|animes de|separ\w*|manda|mostra|passa)\b""")
             .containsMatchIn(q)
 }
 
