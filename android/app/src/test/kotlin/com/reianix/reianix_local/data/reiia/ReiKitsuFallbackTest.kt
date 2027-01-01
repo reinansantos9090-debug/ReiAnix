@@ -20,6 +20,13 @@ class ReiKitsuFallbackTest {
         assertFalse(ReiKitsuFallback.deveConsultarKitsu(false, false))
     }
 
+    @Test fun franquiaPopularNaoPassaComoDescobertaObscura() {
+        assertTrue(relatedAnimeFitsLowPopularityBand(null, 75_000))
+        assertTrue(relatedAnimeFitsLowPopularityBand(74_999, 75_000))
+        assertFalse(relatedAnimeFitsLowPopularityBand(75_000, 75_000))
+        assertFalse(relatedAnimeFitsLowPopularityBand(250_000, 75_000))
+    }
+
     @Test fun fallbackKitsuNaoAfrouxaFiltroDeBaixaPopularidade() {
         assertTrue(
             ReiKitsuFallback.deveCompletarComKitsu(
